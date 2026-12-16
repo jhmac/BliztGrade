@@ -16,9 +16,16 @@ function fileStore() {
   };
 }
 
+// Hosted databases (Supabase, Neon, Render) need SSL; a local one usually doesn't.
+function needSsl(url) {
+  if (process.env.PGSSL === '0') return false;
+  if (process.env.PGSSL === '1' || /sslmode=require/.test(url || '')) return true;
+  return !/@(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(url || '') && !/\.internal[:/]|@dpg-[^.]*[:/]/.test(url || '');
+}
+
 function pgStore() {
   const { Pool } = require('pg');
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSL === '1' ? { rejectUnauthorized: false } : false, max: 5 });
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: needSsl(process.env.DATABASE_URL) ? { rejectUnauthorized: false } : false, max: 5 });
   pool.on('error', e => console.error('postgres:', e.message));
   const ready = pool.query('CREATE TABLE IF NOT EXISTS blitz_kv (k TEXT PRIMARY KEY, v JSONB NOT NULL, updated TIMESTAMPTZ DEFAULT now())');
   return {
