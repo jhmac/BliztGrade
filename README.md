@@ -8,15 +8,14 @@ A 16-bit football study game. Every play is a question.
 
 ## Deploy to Render
 
-1. Push this folder to a new GitHub repo.
-2. In Render, choose **New → Blueprint**, pick the repo, and Render reads `render.yaml`.
-3. Create a database: **New → Postgres**. When it's ready, copy its **Internal Database URL**.
-4. Open the `blitz-grade` web service, go to **Environment**, and set `DATABASE_URL` to that URL. Save, and Render redeploys.
-5. Open the service URL. That's the link you share.
+1. Push this folder to a GitHub repo.
+2. In Render, choose **New → Blueprint** and pick the repo. `render.yaml` creates the free web service and a free Postgres database and links them.
+3. Leave `ANTHROPIC_API_KEY` blank, or paste a key so the app can read photos and PDFs of study material.
+4. Open the service URL. That's the link you share.
 
-Without `DATABASE_URL`, leagues are saved to a file on the server. Render wipes that file on every deploy or restart, so set up the database before real games.
-
-The free web plan sleeps after a while with no visitors. The first person to open it then waits up to about a minute. A paid instance stays awake.
+Render's free plan has two catches:
+- **The free database expires 30 days after it's created.** After that you get 14 days to upgrade it to a paid plan before Render deletes it, and each workspace can have only one free database.
+- **The free web service sleeps after 15 minutes without visitors.** The next visit takes about a minute to wake it up.
 
 ## Adding the week's study material
 

@@ -1,3 +1,10 @@
+# Render Blueprint: one free web service plus one free Postgres database, already linked.
+databases:
+  - name: blitz-grade-db
+    plan: free
+    databaseName: blitzgrade
+    user: blitzgrade
+
 services:
   - type: web
     name: blitz-grade
@@ -9,9 +16,10 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      # Paste your Render Postgres "Internal Database URL" here (Dashboard → blitz-grade → Environment)
       - key: DATABASE_URL
-        sync: false
-      # Optional: lets the app read photos and PDFs of study material (console.anthropic.com → API keys)
+        fromDatabase:
+          name: blitz-grade-db
+          property: connectionString
+      # Optional: lets the app read photos and PDFs of study material (console.anthropic.com → API keys). Leave blank to skip.
       - key: ANTHROPIC_API_KEY
         sync: false
