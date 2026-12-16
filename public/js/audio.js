@@ -10,7 +10,7 @@ function unlockAudio(){wake();try{if(navigator.audioSession&&navigator.audioSess
  if(!unlockEl){const n=4000,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
   w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i++)v.setUint8(44+i,128);
   unlockEl=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));unlockEl.loop=true;unlockEl.volume=0.01;unlockEl.setAttribute('playsinline','')}
- if(unlockEl.paused)unlockEl.play().catch(()=>{});loadClip('tdCrowd');loadClip('tdCrowd2')}
+ if(unlockEl.paused)unlockEl.play().catch(()=>{});loadClip('tdCrowd');loadClip('tdCrowd2');loadClip('play')}
 ['touchend','pointerdown','keydown'].forEach(e=>addEventListener(e,unlockAudio,{passive:true}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
 function audBus(){const a=ac();if(!a)return null;if(AUD.bus)return AUD.bus;
@@ -61,7 +61,7 @@ function crowdOn(lv){if(AUD.crowdSrc||quiet())return;const a=ac(),bus=audBus();i
  const s=a.createBufferSource(),g=a.createGain(),t=a.currentTime;s.buffer=AUD.crowd;s.loop=true;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(lv,t+.8);s.connect(g).connect(bus);s.start(0,Math.random()*5);AUD.crowdSrc={s,g}}
 function crowdOff(){chantOff();const c=AUD.crowdSrc;if(!c)return;const a=ac(),t=a.currentTime;AUD.crowdSrc=null;c.g.gain.cancelScheduledValues(t);c.g.gain.setValueAtTime(c.g.gain.value,t);c.g.gain.linearRampToValueAtTime(.0001,t+.9);c.s.stop(t+1)}
 // Reactions: size 0..1
-function cheer(size=.6){if(quiet()||!AUD.ready)return;playBuf(AUD.cheer,.25+size*.75,.95+Math.random()*.1);if(size>.4)claps(Math.round(10+size*30));if(size>.7)whistles(2+Math.round(size*3))}
+function cheer(size=.6){if(quiet())return;if(typeof CLIPBUF!=='undefined'&&CLIPBUF.play){playClip('play',.3+size*.7,1.1);return}if(!AUD.ready)return;playBuf(AUD.cheer,.25+size*.75,.95+Math.random()*.1);if(size>.4)claps(Math.round(10+size*30));if(size>.7)whistles(2+Math.round(size*3))}
 function groan(){if(quiet()||!AUD.ready)return;playBuf(AUD.groan,.7,.95+Math.random()*.1)}
 
 /* ---- fight tunes: original, generated from the team's name ---- */
@@ -117,8 +117,8 @@ function themeTick(){const inGame=!!((G&&G.phase!=='over')||(typeof HG!=='undefi
 setInterval(themeTick,400);
 
 /* ---- real recordings for the biggest moments (made with ElevenLabs) ---- */
-const CLIPS={tdCrowd:'/audio/td-crowd.mp3',tdCrowd2:'/audio/td-crowd2.mp3'},CLIPBUF={};
+const CLIPS={tdCrowd:'/audio/td-crowd.mp3',tdCrowd2:'/audio/td-crowd2.mp3',play:'/audio/play-crowd.mp3'},CLIPBUF={};
 async function loadClip(k){if(k in CLIPBUF)return CLIPBUF[k];CLIPBUF[k]=null;const a=ac();if(!a)return null;
  try{const ab=await fetch(CLIPS[k]).then(r=>r.arrayBuffer());CLIPBUF[k]=await new Promise((ok,no)=>a.decodeAudioData(ab,ok,no))}catch(e){CLIPBUF[k]=null}return CLIPBUF[k]}
 // tdCrowd picks one of the touchdown roars at random, so it isn't the same every time
-function playClip(k,vol=1){if(quiet())return null;if(k==='tdCrowd'){const ks=['tdCrowd','tdCrowd2'].filter(x=>CLIPBUF[x]);if(ks.length)k=pick(ks)}const a=ac(),b=CLIPBUF[k];if(!a||!b)return null;audBus();wake();const s=a.createBufferSource(),g=a.createGain();s.buffer=b;g.gain.value=vol;s.connect(g).connect(AUD.comp||a.destination);s.start();return{s,g}}
+function playClip(k,vol=1,from=0){if(quiet())return null;if(k==='tdCrowd'){const ks=['tdCrowd','tdCrowd2'].filter(x=>CLIPBUF[x]);if(ks.length)k=pick(ks)}const a=ac(),b=CLIPBUF[k];if(!a||!b)return null;audBus();wake();const s=a.createBufferSource(),g=a.createGain();s.buffer=b;g.gain.value=vol;s.connect(g).connect(AUD.comp||a.destination);s.start(0,from);return{s,g}}
