@@ -84,6 +84,7 @@ module.exports = function routes(ctx) {
     const L = req.L, s = req.body.settings || {};
     if (s.name != null) L.name = clean(s.name, 30) || L.name;
     if (s.drives === 2 || s.drives === 4) L.settings.drives = s.drives;
+    if (s.subjMode === 'random' || s.subjMode === 'pick') L.settings.subjMode = s.subjMode;
     if ([15, 20, 25, 30].includes(s.clock)) L.settings.clock = s.clock;
     if ([2, 4, 8].includes(s.playoff) && !L.games.some(g => g.stage != null)) { L.settings.playoff = s.playoff; if (L.locked) L.bracket = lg.bracketSize(L); }
     if (Array.isArray(s.subjects)) {

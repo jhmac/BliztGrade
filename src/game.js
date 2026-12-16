@@ -19,15 +19,23 @@ module.exports = function game(ctx) {
   const liveInfo = id => { const r = rooms.get(id); return r && r.st ? { score: r.st.score, off: r.st.off, drive: r.st.drive, paused: !!r.paused, watchers: r.spec.size } : null; };
   function roomFor(L, g) {
     let r = rooms.get(g.id);
-    if (!r) { r = { L, g, sock: { a: null, b: null }, ready: { a: false, b: false }, seen: new Set(), away: { a: null, b: null }, spec: new Set(), st: null, timer: null, paused: false }; rooms.set(g.id, r); }
+    if (!r) { r = { L, g, pick: { a: null, b: null }, sock: { a: null, b: null }, ready: { a: false, b: false }, seen: new Set(), away: { a: null, b: null }, spec: new Set(), st: null, timer: null, paused: false }; rooms.set(g.id, r); }
     return r;
   }
   const clockFor = (g, base) => (g.kind === 'final' ? Math.max(10, base - 8) : g.kind === 'semi' ? Math.max(12, base - 5) : g.kind === 'qf' ? Math.max(12, base - 3) : base);
   const toPlayers = r => io.to([r.sock.a, r.sock.b].filter(Boolean));
-  const presence = r => io.to(r.g.id).emit('presence', { a: !!r.sock.a, b: !!r.sock.b, ready: r.ready, watchers: r.spec.size, paused: r.paused });
+  const presence = r => io.to(r.g.id).emit('presence', { a: !!r.sock.a, b: !!r.sock.b, ready: r.ready, watchers: r.spec.size, paused: r.paused, pick: r.pick });
+  const subsOf = L => (L.settings.subjects || ['math']).filter(x => QB.SUBJECTS[x]);
+  // Which subject this play uses: a random turned-on subject, or in 'pick' mode player A's pick for the 1st half and B's for the 2nd
+  function halfInfo(r) {
+    const s = r.st; if (!s || r.L.settings.subjMode !== 'pick') return null;
+    const half = s.ot ? 2 : (s.drive.a + s.drive.b <= s.drives ? 0 : 1);
+    const subj = half === 2 ? null : s.halfSubj[half];
+    return { half, subj, name: subj ? (QB.SUBJECTS[subj] || {}).name || 'Math' : 'Both picks', by: half === 2 ? null : (half === 0 ? 'a' : 'b') };
+  }
   const pubState = r => {
     const s = r.st; if (!s) return null;
-    return { off: s.off, y: s.y, down: s.down, fd: s.fd, score: s.score, drive: s.drive, drives: s.drives, ot: s.ot, phase: s.phase, blitz: s.blitz, clock: s.clock, qid: s.qid, play: s.play, paused: r.paused };
+    return { off: s.off, y: s.y, down: s.down, fd: s.fd, score: s.score, drive: s.drive, drives: s.drives, ot: s.ot, phase: s.phase, blitz: s.blitz, clock: s.clock, qid: s.qid, play: s.play, paused: r.paused, half: halfInfo(r) };
   };
   const emitState = r => io.to(r.g.id).emit('state', pubState(r));
   const liveScore = r => io.to('L:' + r.L.code).emit('live', { gid: r.g.id, score: r.st.score, off: r.st.off });
@@ -38,6 +46,8 @@ module.exports = function game(ctx) {
     if (r.st || r.g.status !== 'scheduled') return;
     const base = r.L.settings.clock || 20;
     r.st = { off: 'a', y: 25, down: 1, fd: 35, score: { a: 0, b: 0 }, drive: { a: 0, b: 0 }, drives: r.L.settings.drives || 2, ot: 0, phase: 'call', blitz: false, play: null, q: null, qid: 0, ans: {}, plays: 0, total: 0, clock: clockFor(r.g, base), stats: { a: blankStats(), b: blankStats() }, big: null, last: null };
+    const subs = subsOf(r.L), fallback = () => QB.pick(subs.length ? subs : ['math']);
+    r.st.halfSubj = [subs.includes(r.pick.a) ? r.pick.a : fallback(), subs.includes(r.pick.b) ? r.pick.b : fallback()];
     ctx.emitLeague(r.L);
     startDrive(r, 'a', 25);
   }
@@ -60,8 +70,9 @@ module.exports = function game(ctx) {
     s.play = choice === 'two' ? 'two' : 'kick'; ask(r, s.play === 'two' ? 'hard' : 'easy');
   }
   function ask(r, tier) {
-    const s = r.st, subs = (r.L.settings.subjects || ['math']).filter(x => QB.SUBJECTS[x]);
-    const q = QB.make(QB.pick(subs.length ? subs : ['math']), tier, s.lastCat);
+    const s = r.st, subs = subsOf(r.L), h = halfInfo(r);
+    const subj = h ? (h.subj || QB.pick(s.halfSubj)) : QB.pick(subs.length ? subs : ['math']);
+    const q = QB.make(subj, tier, s.lastCat);
     s.tier = tier; s.lastCat = q.cat; s.q = q; s.qid++; s.ans = {}; s.phase = 'q';
     s.lim = s.clock * (q.kind === 'ord' ? 2 : 1); s.qAt = Date.now();
     // Only the two players get the question now; watchers see it with the result, so nobody can feed answers
@@ -250,6 +261,11 @@ module.exports = function game(ctx) {
       const j = mine(); if (!j || j.r.st) return; const r = j.r;
       r.ready[j.side] = true; presence(r);
       if (r.ready.a && r.ready.b && r.sock.a && r.sock.b) start(r);
+    }));
+    sock.on('pick-subject', act(subj => {
+      const j = mine(); if (!j || j.r.st || typeof subj !== 'string') return;
+      if (!subsOf(j.r.L).includes(subj)) return;
+      j.r.pick[j.side] = subj; presence(j.r);
     }));
     sock.on('call', act(play => { const j = mine(); if (j && j.r.st) onCall(j.r, j.side, String(play)); }));
     sock.on('pat', act(choice => { const j = mine(); if (j && j.r.st) onPat(j.r, j.side, String(choice)); }));

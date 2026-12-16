@@ -28,7 +28,7 @@ module.exports = function leagues(ctx) {
   }
   // Bring leagues saved by older versions up to date
   function migrate(L) {
-    L.settings = Object.assign({ drives: 2, clock: 20, subjects: ['math'], playoff: 4 }, L.settings || {});
+    L.settings = Object.assign({ drives: 2, clock: 20, subjects: ['math'], playoff: 4, subjMode: 'random' }, L.settings || {});
     L.games = L.games || []; L.packs = L.packs || []; L.packMeta = L.packMeta || [];
     for (const p of L.players) p.av = p.av || { skin: 0, num: 7, visor: 'none', cleat: '#1a1a1a', sleeve: 'skin', celebrate: 'jump' };
     const semis = L.games.filter(g => g.kind === 'semi' && g.stage == null), fin = L.games.find(g => g.kind === 'final' && g.stage == null);

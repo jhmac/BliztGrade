@@ -46,6 +46,7 @@ Quotient: the answer to a division problem
 - **Watch live games**: league members can watch any live game. Watchers see each question only after the play, so they can't feed answers.
 - **Live scores** on the league page.
 - **Who's online**, plus **exhibition challenges**: friendly games that don't count. A challenge expires after 15 minutes.
+- **Subjects per half** (commissioner setting): either a random turned-on subject every play, or each player picks one subject in the lobby: the home player's pick is the 1st half, the away player's the 2nd, overtime mixes both.
 - **Quick chat**: preset messages only ("Nice play!", "GG"…). There's no free typing.
 - **Pause on disconnect**: the game waits up to 5 minutes, then the player who stayed wins. When both players are back, the next question is fresh.
 - **Box score** for every game: accuracy, average speed of right answers, touchdowns, best streak and the biggest play.
