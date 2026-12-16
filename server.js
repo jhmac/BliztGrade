@@ -19,7 +19,7 @@ app.use('/api/packs/build', express.json({ limit: '30mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, 'public'), {
   extensions: ['html'],
-  setHeaders: (res, file) => res.set('Cache-Control', /\.html$/.test(file) ? 'no-cache' : 'public, max-age=300'),
+  setHeaders: (res, file) => res.set('Cache-Control', /\.(html|js|css)$/.test(file) ? 'no-cache' : 'public, max-age=300'), // code always revalidates, so updates show up right away
 }));
 app.get('/healthz', (req, res) => res.send('ok'));
 
