@@ -10,11 +10,11 @@ function unlockAudio(){wake();try{if(navigator.audioSession&&navigator.audioSess
  if(!unlockEl){const n=4000,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
   w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i++)v.setUint8(44+i,128);
   unlockEl=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));unlockEl.loop=true;unlockEl.volume=0.01;unlockEl.setAttribute('playsinline','')}
- if(unlockEl.paused)unlockEl.play().catch(()=>{})}
+ if(unlockEl.paused)unlockEl.play().catch(()=>{});loadClip('tdCrowd');loadClip('tdCrowd2')}
 ['touchend','pointerdown','keydown'].forEach(e=>addEventListener(e,unlockAudio,{passive:true}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
 function audBus(){const a=ac();if(!a)return null;if(AUD.bus)return AUD.bus;
- const comp=a.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=4;comp.connect(a.destination);
+ const comp=a.createDynamicsCompressor();AUD.comp=comp;comp.threshold.value=-18;comp.ratio.value=4;comp.connect(a.destination);
  // stadium echo: a convolver with a made-up 2.4 s decaying impulse
  const len=a.sampleRate*2.4,ir=a.createBuffer(2,len,a.sampleRate);for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3.2)}
  const verb=a.createConvolver();verb.buffer=ir;const wet=a.createGain();wet.gain.value=.32;verb.connect(wet).connect(comp);
@@ -115,3 +115,10 @@ function themeTick(){const inGame=!!((G&&G.phase!=='over')||(typeof HG!=='undefi
  if(want&&!THEME.on){if(!themeSetup())return;THEME.on=true;wake();const p=THEME.el.play();if(p&&p.catch)p.catch(()=>{THEME.on=false});themeFade(.38,1.5)}
  else if(!want&&THEME.on){THEME.on=false;themeFade(0,1.2);const el=THEME.el;setTimeout(()=>{if(!THEME.on&&el)el.pause()},1500)}}
 setInterval(themeTick,400);
+
+/* ---- real recordings for the biggest moments (made with ElevenLabs) ---- */
+const CLIPS={tdCrowd:'/audio/td-crowd.mp3',tdCrowd2:'/audio/td-crowd2.mp3'},CLIPBUF={};
+async function loadClip(k){if(k in CLIPBUF)return CLIPBUF[k];CLIPBUF[k]=null;const a=ac();if(!a)return null;
+ try{const ab=await fetch(CLIPS[k]).then(r=>r.arrayBuffer());CLIPBUF[k]=await new Promise((ok,no)=>a.decodeAudioData(ab,ok,no))}catch(e){CLIPBUF[k]=null}return CLIPBUF[k]}
+// tdCrowd picks one of the touchdown roars at random, so it isn't the same every time
+function playClip(k,vol=1){if(quiet())return null;if(k==='tdCrowd'){const ks=['tdCrowd','tdCrowd2'].filter(x=>CLIPBUF[x]);if(ks.length)k=pick(ks)}const a=ac(),b=CLIPBUF[k];if(!a||!b)return null;audBus();wake();const s=a.createBufferSource(),g=a.createGain();s.buffer=b;g.gain.value=vol;s.connect(g).connect(AUD.comp||a.destination);s.start();return{s,g}}
