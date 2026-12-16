@@ -23,11 +23,20 @@ app.use(express.static(path.join(__dirname, 'public'), {
 }));
 app.get('/healthz', (req, res) => res.send('ok'));
 
+// Commissioner sign-in with Clerk. Only the adult who creates a league signs in (with an email);
+// players join with the league code and a nickname, no account.
+const CLERK = !!(process.env.CLERK_SECRET_KEY && process.env.CLERK_PUBLISHABLE_KEY);
+const authMode = CLERK ? 'clerk' : process.env.RENDER ? 'off' : 'dev';
+let getAuth = null;
+if (CLERK) { const ck = require('@clerk/express'); getAuth = ck.getAuth; app.use('/api', ck.clerkMiddleware()); }
+app.get('/api/config', (req, res) => res.set('Cache-Control', 'no-store').json({ auth: authMode, clerkKey: CLERK ? process.env.CLERK_PUBLISHABLE_KEY : null }));
+
 // Shared context the modules use to reach each other
 const ctx = {
   app, io, QB, store: require('./src/store')(),
   bad: (res, msg, code = 400) => res.status(code).json({ error: msg }),
   tokenOf: req => req.get('x-player-token') || (req.body && req.body.token) || '',
+  authMode, userOf: req => { try { return getAuth ? getAuth(req).userId || null : null; } catch (e) { return null; } },
   emitLeague: L => io.to('L:' + L.code).emit('league-changed'),
   limits: { create: limiter(10, 3600e3), join: limiter(40, 3600e3), build: limiter(30, 3600e3), save: limiter(40, 3600e3), challenge: limiter(6, 60e3) },
 };

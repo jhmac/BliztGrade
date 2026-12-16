@@ -83,7 +83,7 @@ async function doToss(call){const g0=G,res=Math.random()<.5?'heads':'tails',won=
  const t=won?`It's ${res}. You win the toss and take the ball.`:`It's ${res}. ${esc(TM[G.opp].n)} win the toss and defer to the second half. You receive.`;
  ban(won?'YOU WIN THE TOSS':'THEY DEFER',won?'#ffe14d':'#fff');announce(won?`It is ${res}. ${school(SEA.team)} wins the toss and will receive.`:`It is ${res}. ${school(G.opp)} wins the toss and defers. ${school(SEA.team)} will receive.`);
  P.innerHTML=`<h2>${won?'You won the toss!':'They deferred'}</h2><p class="sub">${t}</p><p class="sub"><b>Opening kickoff:</b> answer the warm-up question to set up your return. Right and fast breaks a big one. A rushed wrong answer draws a block-in-the-back flag.</p><div class="row"><button class="btn go" data-a="kr" id="nx">Kickoff!</button></div>`;$('#nx').focus({preventScroll:true})}
-function openingKick(){G.phase='kr';persist();const me=TM[SEA.team],op=TM[G.opp];const hs=homeSide();
+function openingKick(){G.phase='kr';hud();persist();const me=TM[SEA.team],op=TM[G.opp];const hs=homeSide();
  scene=kickScene({rec:hs==='R'?away(me):home(me),kick:hs==='R'?home(op):away(op),L:me,R:op,recDir:1,home:hs});say('KICKOFF! RETURN TEAM, GET READY.');ask('kr')}
 // After a score: a quick kickoff with no question, usually a touchback
 async function autoKick(recUser){const me=TM[SEA.team],op=TM[G.opp],hs=homeSide(),g0=G;

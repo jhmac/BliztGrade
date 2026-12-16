@@ -23,3 +23,8 @@ services:
           property: connectionString
       - key: ANTHROPIC_API_KEY
         sync: false
+      # Commissioner sign-in (Clerk). Both are needed before anyone can create a league.
+      - key: CLERK_PUBLISHABLE_KEY
+        sync: false
+      - key: CLERK_SECRET_KEY
+        sync: false

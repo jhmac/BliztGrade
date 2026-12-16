@@ -13,7 +13,7 @@ module.exports = function routes(ctx) {
   // Load the league, and who is asking
   const load = (need) => wrap(async (req, res, next) => {
     const L = await lg.get(req.params.code); if (!L) return bad(res, 'No league with that code', 404);
-    req.L = L; req.me = lg.byToken(L, ctx.tokenOf(req)); req.admin = !!req.get('x-admin-token') && req.get('x-admin-token') === L.admin;
+    req.L = L; req.me = lg.byToken(L, ctx.tokenOf(req)); req.admin = (!!req.get('x-admin-token') && req.get('x-admin-token') === L.admin) || (!!L.owner && ctx.userOf(req) === L.owner);
     if (need === 'player' && !req.me) return bad(res, 'You are not in this league', 403);
     if (need === 'admin' && !req.admin) return bad(res, 'Only the commissioner can do that', 403);
     next();
@@ -21,6 +21,10 @@ module.exports = function routes(ctx) {
   const changed = L => { lg.save(L); ctx.emitLeague(L); };
 
   app.post('/api/league', wrap(async (req, res) => {
+    // Only a signed-in commissioner can start a league
+    if (ctx.authMode === 'off') return bad(res, 'Commissioner sign-in is not set up on this server yet.', 503);
+    const owner = ctx.userOf(req);
+    if (ctx.authMode === 'clerk' && !owner) return bad(res, 'Sign in with your email first. Only the commissioner needs an account.', 401);
     if (!limits.create(req.ip)) return bad(res, 'Too many new leagues from here. Try again later.', 429);
     const { name, player, team, settings = {}, av } = req.body || {};
     const nick = clean(player, 16), e = nameErr(nick); if (e) return bad(res, e);
@@ -28,10 +32,22 @@ module.exports = function routes(ctx) {
     let code; do code = Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[crypto.randomInt(32)]).join(''); while (await store.get('league:' + code));
     const p = { id: tok(4), name: nick, team, token: tok(), av: cleanAvatar(av) };
     const L = await lg.create({
-      code, name: clean(name, 30) || 'Friends League', created: Date.now(), admin: tok(), locked: false, players: [p], games: [], packs: [], packMeta: [],
+      code, name: clean(name, 30) || 'Friends League', created: Date.now(), admin: tok(), owner: owner || null, ownerPlayer: p.id, locked: false, players: [p], games: [], packs: [], packMeta: [],
       settings: { drives: settings.drives === 4 ? 4 : 2, clock: [15, 20, 25, 30].includes(settings.clock) ? settings.clock : 20, playoff: [2, 4, 8].includes(settings.playoff) ? settings.playoff : 4, subjects: ['math'] },
     });
+    if (owner) { const mine = ((await store.get('owner:' + owner)) || {}).codes || []; mine.push(L.code); await store.set('owner:' + owner, { codes: mine.slice(-50) }); }
     res.json({ code: L.code, playerId: p.id, token: p.token, admin: L.admin });
+  }));
+  // A signed-in commissioner gets their leagues back on any device
+  app.get('/api/my-leagues', wrap(async (req, res) => {
+    const owner = ctx.userOf(req); if (!owner) return bad(res, 'Sign in first', 401);
+    const out = [];
+    for (const code of ((await store.get('owner:' + owner)) || {}).codes || []) {
+      const L = await lg.get(code); if (!L || L.owner !== owner) continue;
+      const p = L.players.find(x => x.id === L.ownerPlayer);
+      out.push({ code, name: L.name, admin: L.admin, playerId: p ? p.id : null, token: p ? p.token : null });
+    }
+    res.set('Cache-Control', 'no-store').json({ leagues: out });
   }));
   app.post('/api/league/:code/join', load(), wrap(async (req, res) => {
     if (!limits.join(req.ip)) return bad(res, 'Too many tries. Wait a bit.', 429);

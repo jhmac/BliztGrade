@@ -45,15 +45,15 @@ function refOf(sc){if(!sc.ref){const x=(sc.los!=null?sc.los:sc.x0)-sc.d*64;sc.re
 // Show a signal; it moves the referee toward the ball first
 function refSignal(sc,sig,ms=2600,dir){if(!sc||sc.silent)return;const r=refOf(sc),b=sc.ball;r.tx=clamp(b.x-sc.d*30,20,940);r.ty=clamp(b.y+30,FY0+30,FY1-4);r.sig=sig;r.sT=NOW;r.sEnd=NOW+ms;r.dir=dir==null?sc.d:dir}
 function drawRef(sc,ox){const r=refOf(sc);r.x+=(r.tx-r.x)*.08;r.y+=(r.ty-r.y)*.08;
- const X=Math.round(r.x)+ox-9,Y=Math.round(r.y)-27,u=(x,y,w,h,c)=>{cx.fillStyle=c;cx.fillRect(X+x*2,Y+y*2,w*2,h*2)};
- if(X<-20||X>W+20)return;
- cx.fillStyle='rgba(0,0,0,.3)';cx.fillRect(X+1,Y+26,18,3);
- u(3,0,3,1,'#fff');u(2,1,5,1,'#fff');u(3,2,3,2,r.skin);
- for(let c=2;c<=6;c++)u(c,4,1,4,c%2?'#111':'#f4f4f4');
- u(2,8,5,1,'#111');u(2,9,2,3,'#f4f4f4');u(5,9,2,3,'#f4f4f4');u(2,12,2,1,'#111');u(5,12,2,1,'#111');u(2,13,2,1,'#000');u(5,13,2,1,'#000');
+ const X=r.x+ox-9,Y=r.y-27;if(X<-20||X>W+20)return;
+ cx.fillStyle='rgba(0,0,0,.28)';cx.beginPath();cx.ellipse(X+10,r.y,7,2.2,0,0,7);cx.fill();
+ cx.drawImage(refSprite(r.skin),X,Y,18,28);
  const t=(NOW-r.sT)/1000,key=r.sig&&NOW<r.sEnd?r.sig:'idle';let[la,ra,len]=(POSE[key]||POSE.idle)(t);if(key==='first'&&r.dir<0)[la,ra]=[ra,la];
- const arm=(side,ang)=>{const sx=side<0?1:7,a=ang*Math.PI/180;for(let i=1;i<=len;i++){const ux=Math.round(sx+side*Math.sin(a)*i),uy=Math.round(4+Math.cos(a)*i);u(ux,uy,1,1,i===len?r.skin:i%2?'#111':'#f4f4f4')}};
- arm(-1,la);arm(1,ra)}
+ const Lh=len*1.3,ln=(a,b,c,d)=>{cx.beginPath();cx.moveTo(a,b);cx.lineTo(c,d);cx.stroke()};cx.lineCap='round';
+ const arm=(side,ang)=>{const sx=X+(side<0?7.6:19.4)*2/3,sy=Y+15.8*2/3,a=ang*Math.PI/180,ex=sx+side*Math.sin(a)*Lh,ey=sy+Math.cos(a)*Lh,mx=sx+(ex-sx)*.45,my=sy+(ey-sy)*.45;
+  cx.strokeStyle='#0c0c10';cx.lineWidth=2.9;ln(sx,sy,ex,ey);cx.lineWidth=1.9;cx.strokeStyle='#f2f2f2';ln(sx,sy,mx,my);cx.strokeStyle=r.skin;ln(mx,my,ex,ey);
+  cx.fillStyle='#0c0c10';cx.beginPath();cx.arc(ex,ey,1.25,0,7);cx.fill();cx.fillStyle=r.skin;cx.beginPath();cx.arc(ex,ey,.85,0,7);cx.fill()};
+ arm(-1,la);arm(1,ra);cx.lineCap='butt'}
 // A yellow flag thrown from the referee to the spot of the foul
 function throwFlag(sc,tx){if(!sc||sc.silent)return;const r=refOf(sc);sc.flag={fx:r.x,fy:r.y-22,tx:clamp(tx,20,940),ty:MID+R(-34,34),t0:NOW,dur:560};r.sig='flag';r.sT=NOW;r.sEnd=NOW+600}
 function drawFlag(sc,ox){const f=sc.flag;if(!f)return;const p=Math.min(1,(NOW-f.t0)/f.dur),x=Math.round(lerp(f.fx,f.tx,p))+ox,y=Math.round(lerp(f.fy,f.ty,p)-46*4*p*(1-p));

@@ -54,7 +54,8 @@ async function lgHome(){scrollTo(0,0);stopLeague();SCR='';HG=null;
  <div id="mine"></div>
  <div class="card"><h3 class="h3">Join a league</h3><div class="row"><input id="jcode" class="inp" maxlength="6" placeholder="Code" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;width:8em"><button class="btn go" data-a="lg-join">Join</button></div><p class="note" id="jerr" aria-live="polite"></p></div>
  <div class="card"><h3 class="h3">Start a new league</h3><p class="note">You become the commissioner. Once everyone has joined, you pick the game days and the app makes the schedule.</p><button class="btn go" data-a="lg-new">Create a league</button></div>
- <div class="row"><button class="btn dk" data-a="title">Back</button></div>`;
+ <div id="authbar"></div><div class="row"><button class="btn dk" data-a="title">Back</button></div>`;
+ AUTH.ready.then(async()=>{const b=$('#authbar');if(!b||AUTH.mode!=='clerk')return;if(signedIn()){b.innerHTML=`<p class="note">Commissioner: <b>${esc(userEmail())}</b> · <button class="lnk" data-a="au-out">Sign out</button></p>`;if(await restoreMine()&&SCR==='')lgHome()}else b.innerHTML=`<p class="note">Commissioner? <button class="lnk" data-a="au-in">Sign in</button> to see your leagues on this device.</p>`});
  if(!MY.length)return;
  const v=await Promise.all(MY.map(m=>fetch(`/api/league/${m.code}`,{headers:{'X-Player-Token':m.token}}).then(r=>r.ok?r.json():null).catch(()=>null)));const el=$('#mine');if(!el)return;
  el.innerHTML=`<div class="lab">Your leagues</div><div class="teams" style="margin-bottom:14px">${MY.map((m,i)=>{const x=v[i];if(!x)return'';const me=x.players.find(p=>p.id===m.playerId);const live=x.games.some(g=>g.status==='live');return`<button class="tb" data-a="lg-open" data-v="${m.code}">${me?avImg(me.team,me.av):''}<span>${esc(x.name)}<small>Code ${m.code} · ${x.players.length} players${live?' · LIVE':''}</small></span></button>`}).join('')}</div>`}
@@ -63,7 +64,14 @@ function teamForm(title,taken,submit,extra){PICK=null;
  const grp=c=>`<div class="lab">${CONF[c]}</div><div class="teams">${TEAMS.filter(x=>x.c===c).map(x=>`<button class="tb" data-a="pickteam" data-v="${x.id}" aria-pressed="false" ${taken.includes(x.id)?'disabled':''}>${hm(x)}<span>${esc(x.n)}${taken.includes(x.id)?'<small>Taken</small>':''}</span></button>`).join('')}</div>`;
  P.innerHTML=`<h2>${title}</h2>${extra||''}<label class="lab" for="nick">Your nickname</label><input id="nick" class="inp" maxlength="16" autocomplete="off" placeholder="Not your real name">
  <p class="note">Pick your team. You can build your own player look after you join.</p>${grp('SEC')}${grp('B1G')}<div class="row" style="margin-top:16px"><button class="btn go" data-a="${submit}">Done</button><button class="btn dk" data-a="lg-home">Cancel</button></div><p class="note" id="ferr" aria-live="polite"></p>`}
-function lgNew(){teamForm('Create a league',[],'lg-create',`<label class="lab" for="lname">League name</label><input id="lname" class="inp" maxlength="30" placeholder="Finals Week League">
+// Creating a league needs a signed-in commissioner (an adult with an email)
+async function lgNew(){SCR='lgnew';P.innerHTML='<p class="lab">One moment…</p>';await AUTH.ready;if(SCR!=='lgnew')return;
+ if(AUTH.mode==='off')return P.innerHTML=`<h2>Almost ready</h2><p class="sub">Commissioner sign-in isn't switched on for this site yet, so new leagues can't be created. You can still join a league with a code.</p><button class="btn dk" data-a="lg-home">Back</button>`;
+ if(AUTH.mode==='clerk'&&!signedIn())return P.innerHTML=`<h2>Commissioner sign-in</h2><p class="sub">The person who sets up the league signs in with an email, so only a parent, teacher or coach can create a league. Your players don't need an account: you send them the league code or link, and they join with just a nickname.</p>
+ ${AUTH.clerk?`<div class="row"><button class="btn go" data-a="au-up">Sign up with email</button><button class="btn dk" data-a="au-in">I already have an account</button></div>`:`<p class="note bad3">Sign-in couldn't load. Check your connection and try again.</p>`}<div class="row"><button class="btn dk" data-a="lg-home">Back</button></div>`;
+ lgForm()}
+function onAuthChange(){const now=signedIn();if(now===AUTH.was)return;AUTH.was=now;if(SCR==='lgnew')lgNew();else if(SCR===''&&$('#authbar'))lgHome();if(signedIn())restoreMine()}
+function lgForm(){teamForm('Create a league',[],'lg-create',`${signedIn()?`<p class="note">Signed in as <b>${esc(userEmail())}</b>. You'll be the commissioner.</p>`:''}<label class="lab" for="lname">League name</label><input id="lname" class="inp" maxlength="30" placeholder="Finals Week League">
  <div class="frm"><label>Game length<select id="ldrv" class="inp"><option value="2">Short: 2 drives each</option><option value="4">Long: 4 drives each</option></select></label>
  <label>Seconds per question<select id="lclk" class="inp"><option>15</option><option selected>20</option><option>25</option><option>30</option></select></label>
  <label>Playoff teams<select id="lpo" class="inp"><option value="2">Top 2</option><option value="4" selected>Top 4</option><option value="8">Top 8</option></select></label></div>
@@ -202,8 +210,8 @@ function drawAv(){const a=AVE.av,sw=(k,v,bg,label)=>`<button class="swc" data-a=
 function avLoop(){if(SCR!=='avatar'||!AVE||!$('#avc'))return;const c=$('#avc'),g=c.getContext('2d'),a=AVE.av,t=performance.now(),dt=(t-AVE.demo)/1000;g.imageSmoothingEnabled=false;g.clearRect(0,0,100,150);
  let y=8,flip=false,x=5,f=Math.floor(t/260)%2;
  if(AVE.demo&&dt<1.8){if(a.celebrate==='jump')y=8-Math.abs(Math.sin(dt*9))*10;else if(a.celebrate==='spin')flip=Math.sin(dt*25)<0;else{x=5+Math.sin(dt*30)*2;f=Math.floor(t/90)%2}}
- const s=sprite(home(TM[AVE.team]),SK[a.skin],f,a);g.fillStyle='rgba(0,0,0,.25)';g.fillRect(14,144,72,5);
- if(flip){g.save();g.translate(100,0);g.scale(-1,1);g.drawImage(s,x,y,90,140);g.restore()}else g.drawImage(s,x,y,90,140);
+ const s=sprite(home(TM[AVE.team]),SK[a.skin],f,a,a.num);g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(50,146,34,4,0,0,7);g.fill();
+ if(flip){g.save();g.translate(100,0);g.scale(-1,1);g.drawImage(s,x+4,y+10,81,126);g.restore()}else g.drawImage(s,x+4,y+10,81,126);
  requestAnimationFrame(avLoop)}
 async function avSave(b){const a=Object.assign({},AVE.av);
  if(AVE.ctx==='league'){b.disabled=true;try{await api(`/api/league/${LG.code}/me`,{name:(AVE.name||'').trim(),av:a});AVE=null;await refreshLG();lgOpen(LME.code)}catch(e){b.disabled=false;$('#averr').textContent=e.message}}
@@ -356,7 +364,7 @@ function endPractice(){const g=G,me=TM[SEA.team],op=TM[g.opp],win=g.me>g.them,P0
 
 /* ---------- buttons ---------- */
 Object.assign(ACT,{
- 'lg-home':lgHome,'lg-new':lgNew,'lg-create':lgCreate,'lg-join':()=>lgJoin($('#jcode').value),'lg-joinsend':lgJoinSend,
+ 'lg-home':lgHome,'lg-new':lgNew,'au-in':openSignIn,'au-up':openSignUp,'au-out':async()=>{await signOut();lgHome()},'lg-create':lgCreate,'lg-join':()=>lgJoin($('#jcode').value),'lg-joinsend':lgJoinSend,
  pickteam:(v,b)=>{PICK=v;P.querySelectorAll('[data-a=pickteam]').forEach(x=>x.setAttribute('aria-pressed',x===b))},
  'lg-open':v=>lgOpen(v),'lg-back':()=>{leaveGame();if(G&&PRAC){SEA=PRAC.saved;savedG=PRAC.savedG;PRAC=null;G=null}lgOpen(LME.code)},
  'lg-day':(v,b)=>{DAYS.has(+v)?DAYS.delete(+v):DAYS.add(+v);b.setAttribute('aria-pressed',DAYS.has(+v))},
