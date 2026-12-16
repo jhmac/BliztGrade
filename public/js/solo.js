@@ -92,17 +92,17 @@ async function autoKick(recUser){const me=TM[SEA.team],op=TM[G.opp],hs=homeSide(
  await kickoffAnim(sc,{spot:spotY,touchback:tb,team:recUser?SEA.team:G.opp});crowdOff();sfx.whistle();return G===g0}
 const usScene=type=>dress(makeScene({home:homeSide(),avOff:myAv(),off:home(TM[SEA.team]),def:away(TM[G.opp]),d:1,x0:wx(type==='kick'&&G.phase==='pat'?97:G.ball),type,L:TM[SEA.team],R:TM[G.opp],los:wx(G.phase==='pat'?97:G.ball),fd:G.phase==='off'?wx(G.fd):null}),'off',type);
 const themScene=type=>dress(makeScene({home:homeSide(),avDef:myAv(),off:away(TM[G.opp]),def:home(TM[SEA.team]),d:-1,x0:wx(G.rb),type,L:TM[SEA.team],R:TM[G.opp],los:wx(G.rb),fd:null}),'def');
-function newDrive(y,msg){G.pending=null;G.phase='off';G.ball=y;G.down=1;G.fd=Math.min(y+10,100);say(msg);callPlay()}
+function newDrive(y,msg){G.pending=null;G.phase='off';G.ball=y;G.down=1;G.bombRun=0;G.runRun=0;G.pa=0;G.fd=Math.min(y+10,100);say(msg);callPlay()}
 const play=(v,n,y,s)=>`<button class="play" data-a="call" data-v="${v}"><b>${n}</b><span class="y">${y}</span><small>${s}</small></button>`;
 function callPlay(){hud();persist();scene=usScene('pass');const four=G.down===4,fg=four&&G.ball>=60;if(G.down>=3)announce(`${G.down===3?'Third':'Fourth'} down, ${G.fd>=100?'goal to go':sayNum(G.fd-G.ball)+' to go'}.`);
  P.innerHTML=`<h2>${ord(G.down)} &amp; ${G.fd>=100?'goal':G.fd-G.ball}</h2><p class="sub">Ball on the ${spot(G.ball).toLowerCase()}. ${four?'Last down: go for it, kick, or punt.':'Call your play.'} Play clock: <b>${G.clk||20} seconds</b>${rank(G.opp)?` against #${rank(G.opp)} ${esc(TM[G.opp].n)}`:''}.${G.streak>=3?' You are ON FIRE: yards × 1.5!':''}</p>
- <div class="plays">${play('run','Run','4–7 yds','Easy question. Miss = stuffed.')}${play('pass','Pass','10–18 yds','Medium question. Miss = sacked.')}${play('bomb','Deep bomb','30–45 yds','Hard question. Miss = picked off!')}
+ <div class="plays">${play('run','Run','4–7 yds','Easy question. Miss = stuffed.')}${play('pass','Pass','10–18 yds',`Medium question. Miss = sacked.${G.runRun>=1?' <b>Play-action: +4 yds after a run!</b>':''}`)}${play('bomb','Deep bomb','30–45 yds',`Hard question. Answer in the first half of the clock or it's broken up. Miss = picked off!${G.bombRun>=1?` <b>Defense is playing deep: ${3*G.bombRun} s less.</b>`:G.runRun>=2?' <b>Defense crept up: +8 yds and more time to complete.</b>':''}`)}
  ${fg?`<button class="play alt" data-a="call" data-v="fg"><b>Field goal</b><span class="y">3 pts</span><small>${100-G.ball+17}-yard try. Medium question.</small></button>`:''}${four?`<button class="play alt" data-a="call" data-v="punt"><b>Punt</b><small>No question. Give it away and play defense.</small></button>`:''}</div>`}
 const LBL={kr:'Kickoff return',run:'Run play',pass:'Pass play',bomb:'Deep bomb',fg:'Field goal',kick:'Extra point',two:'2-point try',def:'Defense'};
 let last='';
 function ask(mode){if(innerWidth<1000)scrollTo(0,0);const tier={kr:'easy',run:'easy',pass:'med',bomb:'hard',fg:'med',kick:'easy',two:'hard',def:'any'}[mode];
  const q=QB.make(pick(subs()),tier,last);last=q.cat;
- const ck=(G.clk||20)*1000,lim=ck+(q.kind==='ord'?ck:0),t0=performance.now()+700;
+ const ck=Math.max(6000,(G.clk||20)*1000-(mode==='bomb'?3000*Math.max(0,(G.bombRun||1)-1):0)),lim=ck+(q.kind==='ord'?ck:0),t0=performance.now()+700;
  G.cur={mode,q,t0,lim,done:0};G.sel=[];scene.lt0=t0;scene.ld=lim;setTimeout(()=>{if(G&&G.cur&&G.cur.q===q&&!G.cur.done){scene.mode='live';sfx.hut();crowdOn()}},650);
  let ui='';
  if(q.kind==='mc')ui=`<div class="choices${q.txt?' one':''}">${q.choices.map((h,i)=>`<button class="ch${q.txt?' txt':''}" data-a="ch" data-i="${i}"><span class="k">${i+1}</span><span>${h}</span></button>`).join('')}</div>`;
@@ -140,7 +140,11 @@ function resolve(ok,fast,f=.5,none=false){const m=G.cur.mode,sc=scene,me=TM[SEA.
   // A guess or a timeout: the play never happens
   if(J.pre){const e=RULES.enforce(J.pre,G.ball,G.fd,G.down);G.ball=e.y;G.fd=e.fd;G.down=e.down;say(`FLAG! ${e.n.toUpperCase()}.`);
    return flagRes(e,'',{next:callPlay,anim:async()=>{await preSnapAnim(sc,J.pre);await flagSequence(sc,e,sc.x0,num)}})}
-  if(ok){let g=R(...{run:[4,7],pass:[10,18],bomb:[30,45]}[m]);const notes=[];if(fast&&!J.bonus){g+=3;notes.push('+3 speed burst')}if(G.streak>=4){g=Math.round(g*1.5);notes.push('on fire × 1.5')}
+  // The deep ball needs time to develop: a right answer still has to come in the first half of the clock
+  if(ok&&m==='bomb'&&f>(G.pa>=2?.65:.5)){G.down++;say('BROKEN UP! THE SAFETY GOT THERE IN TIME.');const anim=async()=>{await incAnim(sc);ban('BROKEN UP','#ff6060');announce('Pass broken up. Incomplete.');refSignal(sc,'inc',2200);await wait(900)};
+   const t=`Right answer, but too slow for a deep ball: it needs an answer in the first ${G.pa>=2?'two-thirds':'half'} of the clock.`;
+   if(G.down>4)return{h:'Broken up!',t:t+' Turnover on downs.',next:defense,btn:'Play defense',anim};return{h:'Broken up!',t:`${t} ${ord(G.down)} down next.`,next:callPlay,anim}}
+  if(ok){let g=R(...{run:[4,7],pass:[10,18],bomb:[30,45]}[m]);const notes=[];if(fast&&!J.bonus){g+=3;notes.push('+3 speed burst')}if(m==='pass'&&G.pa>=1){g+=4;notes.push('play-action +4')}if(m==='bomb'&&G.pa>=2){g+=8;notes.push('defense crept up +8')}if(G.streak>=4){g=Math.round(g*1.5);notes.push('on fire × 1.5')}
    const from=G.ball;G.ball=Math.min(100,G.ball+g);g=G.ball-from;const td=G.ball>=100,ex=notes.length?` (${notes.join(', ')})`:'';
    const fn=m==='run'?runAnim:catchAnim;
    if(td){G.me+=6;say(`TOUCHDOWN ${esc(me.n.toUpperCase())}! ${g} YARDS!`);return{h:'Touchdown!',t:`${g}-yard score${ex}. Now the extra point.`,btn:'Extra point',next:pat,anim:async()=>{await fn(sc,g,true);await td_()}}}
@@ -240,7 +244,7 @@ Object.assign(ACT,{
  sim:()=>{simRound();poHub()},resume:()=>resume(),results:()=>results(),back:()=>SEA?hub():homeScreen(),
  mdsave:()=>{download('blitz-grade-results.md',md(),'text/markdown');$('#mdn').textContent='Saved blitz-grade-results.md to your downloads.'},
  mdcopy:()=>navigator.clipboard.writeText(md()).then(()=>{$('#mdn').textContent='Copied. Paste it anywhere.'},()=>{$('#mdn').textContent='Copy was blocked. Select the text below instead.'}),
- call:v=>{if(v==='punt'){const sc=scene;say(`${esc(TM[SEA.team].id)} PUNT IT AWAY.`);P.innerHTML='<p class="lab">Punt…</p>';crowdOn();puntAnim(sc).then(()=>{crowdOff();sfx.whistle();if(G)defense()});return}scene=usScene(v==='fg'||v==='kick'?'kick':v==='two'?'pass':v);ask(v)},
+ call:v=>{if(G&&['run','pass','bomb'].includes(v)){G.pa=v==='run'?0:G.runRun||0;G.runRun=v==='run'?(G.runRun||0)+1:0;G.bombRun=v==='bomb'?(G.bombRun||0)+1:0}if(v==='punt'){const sc=scene;say(`${esc(TM[SEA.team].id)} PUNT IT AWAY.`);P.innerHTML='<p class="lab">Punt…</p>';crowdOn();puntAnim(sc).then(()=>{crowdOff();sfx.whistle();if(G)defense()});return}scene=usScene(v==='fg'||v==='kick'?'kick':v==='two'?'pass':v);ask(v)},
  def:()=>defSnap(),toss:v=>doToss(v),kr:()=>openingKick(),
  ch:(v,b)=>finish(+b.dataset.i===G.cur.q.ans,b),cmp:(v,b)=>finish(v===G.cur.q.ans,b),
  chip:(v,b)=>{G.sel.push(+b.dataset.i);drawOrd()},slot:(v,b)=>{if(!G.cur.done){G.sel.splice(+b.dataset.i,1);drawOrd()}},

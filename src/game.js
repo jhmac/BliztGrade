@@ -36,7 +36,7 @@ module.exports = function game(ctx) {
   }
   const pubState = r => {
     const s = r.st; if (!s) return null;
-    return { off: s.off, y: s.y, down: s.down, fd: s.fd, score: s.score, drive: s.drive, drives: s.drives, ot: s.ot, phase: s.phase, toss: s.toss || null, halfDone: !!s.halfDone, blitz: s.blitz, clock: s.clock, qid: s.qid, play: s.play, paused: r.paused, half: halfInfo(r) };
+    return { bombRun: s.bombRun || 0, runRun: s.runRun || 0, off: s.off, y: s.y, down: s.down, fd: s.fd, score: s.score, drive: s.drive, drives: s.drives, ot: s.ot, phase: s.phase, toss: s.toss || null, halfDone: !!s.halfDone, blitz: s.blitz, clock: s.clock, qid: s.qid, play: s.play, paused: r.paused, half: halfInfo(r) };
   };
   const emitState = r => io.to(r.g.id).emit('state', pubState(r));
   const liveScore = r => io.to('L:' + r.L.code).emit('live', { gid: r.g.id, score: r.st.score, off: r.st.off });
@@ -59,7 +59,7 @@ module.exports = function game(ctx) {
   // Opening kickoff: both players get a warm-up question. The returner (offense) vs the coverage team (defense).
   function kickoff(r) { const s = r.st; if (!s) return; s.off = 'a'; s.play = 'kr'; s.y = 25; s.down = 1; s.fd = 35; ask(r, 'easy'); }
   function startDrive(r, team, y) {
-    const s = r.st; s.off = team; s.y = y; s.down = 1; s.fd = Math.min(100, y + 10); s.drive[team]++; s.plays = 0;
+    const s = r.st; s.off = team; s.y = y; s.down = 1; s.fd = Math.min(100, y + 10); s.drive[team]++; s.plays = 0; s.bombRun = 0; s.runRun = 0; s.pa = 0;
     callPhase(r);
   }
   function halftime(r, team, y) {
@@ -76,6 +76,8 @@ module.exports = function game(ctx) {
     if (play === 'punt' && four) return punt(r);
     if (play === 'fg' && !(four && s.y >= 60)) play = 'pass';
     if (!['run', 'pass', 'bomb', 'fg'].includes(play)) play = 'pass';
+    // Mixing plays matters: repeated deep bombs face a defense playing deep; runs set up play-action
+    if (play !== 'fg') { s.pa = play === 'run' ? 0 : s.runRun || 0; s.runRun = play === 'run' ? (s.runRun || 0) + 1 : 0; s.bombRun = play === 'bomb' ? (s.bombRun || 0) + 1 : 0; }
     s.play = play; ask(r, { run: 'easy', pass: 'med', bomb: 'hard', fg: 'med' }[play]);
   }
   function onPat(r, side, choice) {
@@ -87,7 +89,7 @@ module.exports = function game(ctx) {
     const subj = h ? (h.subj || QB.pick(s.halfSubj)) : QB.pick(subs.length ? subs : ['math']);
     const q = QB.make(subj, tier, s.lastCat);
     s.tier = tier; s.lastCat = q.cat; s.q = q; s.qid++; s.ans = {}; s.phase = 'q';
-    s.lim = s.clock * (q.kind === 'ord' ? 2 : 1); s.qAt = Date.now();
+    s.lim = Math.max(6, s.clock - (s.play === 'bomb' ? 3 * Math.max(0, (s.bombRun || 1) - 1) : 0)) * (q.kind === 'ord' ? 2 : 1); s.qAt = Date.now();
     // Only the two players get the question now; watchers see it with the result, so nobody can feed answers
     toPlayers(r).emit('question', { qid: s.qid, q: QB.pub(q), lim: s.lim, hut: HUT, play: s.play, blitz: s.blitz, off: s.off });
     io.to([...r.spec]).emit('spec-q', { qid: s.qid, cat: QB.CAT[q.cat] || 'Study', play: s.play, blitz: s.blitz, off: s.off, lim: s.lim });
@@ -147,6 +149,10 @@ module.exports = function game(ctx) {
       if (win === 'off') {
         const T = { sm: { run: [2, 3], pass: [5, 8], bomb: [10, 16] }, med: { run: [4, 7], pass: [10, 16], bomb: [24, 34] }, big: { run: [9, 13], pass: [18, 26], bomb: [40, 55] } };
         gain = R(...T[size][play]); if (bl) gain = Math.round(gain * 1.5); kind = 'gain';
+        if (play === 'pass' && s.pa >= 1) { gain += 4; res.pa = 'Play-action +4'; }
+        if (play === 'bomb' && s.pa >= 2) { gain += 8; res.pa = 'Defense crept up +8'; }
+        // A deep ball needs a fast answer: right but slow is broken up
+        if (play === 'bomb' && fO > (s.pa >= 2 ? 0.65 : 0.5)) { kind = 'inc'; gain = 0; res.broken = true; res.pa = null; }
       } else if (win === 'def') {
         if (size === 'sm') { kind = play === 'run' ? 'stuff' : 'inc'; gain = play === 'run' ? -R(0, 1) : 0; }
         else if (size === 'med') { kind = play === 'run' ? 'stuff' : 'sack'; gain = -(play === 'run' ? R(2, 4) : R(4, 7)); }

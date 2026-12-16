@@ -223,3 +223,10 @@ canvas#cv{height:min(38vh,56.25vw)}
 .acct{display:flex;gap:14px;align-items:center}.acct b{font-size:20px}.acimg{width:56px;height:56px;border-radius:50%;background:#333;flex:none;object-fit:cover}
 .kv{display:grid;grid-template-columns:7em minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid #2a2a2a;font-size:16px}.kv span{color:var(--mute)}.kv em{font-style:normal;font-size:13px;margin-left:6px}
 .acl{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #2a2a2a}.acl span{display:block;font-size:14px}
+
+/* top bar: HOME and LOG IN / ACCOUNT, always on screen */
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0a0a0a;border-bottom:2px solid #222;padding:4px 6px}
+.topbar .brand{font:400 10px 'Press Start 2P',monospace;color:var(--hi);letter-spacing:1px;white-space:nowrap;overflow:hidden}
+.nb{font:400 10px 'Press Start 2P',monospace;background:#1d1d1d;color:#fff;border:2px solid #555;padding:6px 10px;min-height:32px;cursor:pointer;white-space:nowrap}
+.nb:hover,.nb:focus-visible{border-color:var(--hi);color:var(--hi)}.nb[hidden]{display:none}
+@media (min-width:1000px){.topbar{width:min(100%,calc((100vh - 150px) * 16 / 9));margin:0 auto}canvas#cv{width:min(100%,calc((100vh - 190px) * 16 / 9))}.hud,.callbar,.topbar{width:min(100%,calc((100vh - 190px) * 16 / 9))}}

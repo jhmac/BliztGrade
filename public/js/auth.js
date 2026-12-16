@@ -7,6 +7,9 @@ AUTH.ready=(async()=>{try{const c=await fetch('/api/config').then(r=>r.json());A
  try{await add(`https://${fapi}/npm/@clerk/ui@1/dist/ui.browser.js`);await add(`https://${fapi}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`);
   await window.Clerk.load({ui:{ClerkUI:window.__internal_ClerkUICtor},appearance:{variables:{colorPrimary:'#ffd21f',colorText:'#111'}}});AUTH.clerk=window.Clerk;AUTH.was=signedIn();
   AUTH.clerk.addListener(()=>{if(typeof onAuthChange==='function')onAuthChange()})}catch(e){console.warn('Clerk did not load',e)}})();
+// The top bar's account button: LOG IN, or the signed-in commissioner's account
+function syncAcct(){const b=$('#acctB');if(!b)return;b.hidden=AUTH.mode!=='clerk';b.textContent=signedIn()?'ACCOUNT':'LOG IN';b.setAttribute('aria-label',signedIn()?`Account (${userEmail()})`:'Commissioner log in')}
+AUTH.ready.then(syncAcct);
 const signedIn=()=>!!(AUTH.clerk&&AUTH.clerk.user);
 const userEmail=()=>signedIn()?(AUTH.clerk.user.primaryEmailAddress||{}).emailAddress||'':'';
 async function authHeader(){try{if(AUTH.clerk&&AUTH.clerk.session){const t=await AUTH.clerk.session.getToken();if(t)return{Authorization:'Bearer '+t}}}catch(e){}return{}}

@@ -11,6 +11,12 @@ function syncSwitches(){const s=$('#sndB'),a=$('#annB');if(s){s.setAttribute('ar
  document.querySelectorAll('[data-a=mute]').forEach(b=>b.textContent=muted?'Sound off':'Sound on');document.querySelectorAll('[data-a=ann]').forEach(b=>b.textContent=ANN.on?'Announcer on':'Announcer off')}
 Object.assign(ACT,{pb:openPb,ann:()=>{annToggle();syncSwitches()},annq:()=>{annToggle();syncSwitches()},snd:()=>setMuted(!muted),mute:()=>setMuted(!muted)});
 syncSwitches();
+// HOME from anywhere. A solo game is saved and can be resumed; leaving a live league game needs a second tap.
+let homeArm=0;
+function goHome(b){if(typeof HG!=='undefined'&&HG&&!HG.spec&&HG.st&&Date.now()-homeArm>4000){homeArm=Date.now();b.textContent='TAP AGAIN TO LEAVE';toast('Leaving pauses your live game. You have 5 minutes to come back before it counts as a forfeit.',4000);setTimeout(()=>{b.innerHTML='&#8962; HOME'},4000);return}
+ homeArm=0;b.innerHTML='&#8962; HOME';if(typeof leaveGame==='function')leaveGame();if(PRAC){SEA=PRAC.saved;savedG=PRAC.savedG;PRAC=null}else if(G&&G.phase!=='over'){persist();savedG=G}
+ crowdOff();if('speechSynthesis' in window)speechSynthesis.cancel();const wk=$('#wk');if(wk)wk.hidden=true;homeScreen()}
+ACT.home=(v,b)=>goHome(b);
 // A new screen in the side panel starts at its top
 new MutationObserver(()=>{P.scrollTop=0}).observe(P,{childList:true});
 
