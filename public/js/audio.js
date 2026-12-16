@@ -104,3 +104,14 @@ function refWhistle(kind='end'){if(quiet())return;const a=ac(),bus=audBus();if(!
    g.gain.value=f===3270?.5:.3;o.connect(g).connect(env);o.start(t);o.stop(end+.05)}
   const nb=a.createBuffer(1,Math.ceil(a.sampleRate*(len+.1)),a.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
   const n=a.createBufferSource(),bp=a.createBiquadFilter(),ng=a.createGain();n.buffer=nb;bp.type='bandpass';bp.frequency.value=3300*shift;bp.Q.value=2.5;ng.gain.value=.35;n.connect(bp).connect(ng).connect(env);n.start(t);n.stop(end+.05)}}
+
+/* ---- theme music: plays on the menus and after the final whistle, fades out when a game starts ---- */
+const THEME={el:null,gain:null,on:false};
+function themeSetup(){if(THEME.el)return true;const a=ac();if(!a)return false;const el=new Audio('/audio/theme.mp3');el.loop=true;el.preload='auto';el.setAttribute('playsinline','');
+ try{const src=a.createMediaElementSource(el),g=a.createGain();g.gain.value=0;src.connect(g).connect(a.destination);THEME.gain=g}catch(e){}THEME.el=el;return true}
+function themeFade(v,sec){const a=ac();if(THEME.gain&&a){THEME.gain.gain.cancelScheduledValues(a.currentTime);THEME.gain.gain.setTargetAtTime(v,a.currentTime,sec/3)}else if(THEME.el)THEME.el.volume=v}
+function themeTick(){const inGame=!!((G&&G.phase!=='over')||(typeof HG!=='undefined'&&HG&&HG.st)||(scene&&scene.band));
+ const want=!inGame&&!muted&&!document.hidden&&!!unlockEl;
+ if(want&&!THEME.on){if(!themeSetup())return;THEME.on=true;wake();const p=THEME.el.play();if(p&&p.catch)p.catch(()=>{THEME.on=false});themeFade(.38,1.5)}
+ else if(!want&&THEME.on){THEME.on=false;themeFade(0,1.2);const el=THEME.el;setTimeout(()=>{if(!THEME.on&&el)el.pause()},1500)}}
+setInterval(themeTick,400);
