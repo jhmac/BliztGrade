@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Math Bowl</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Pixelify+Sans:wght@400;600;700&family=Lexend:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+
+<div class="app">
+<div class="stage">
+  <div class="hud" id="hud">
+    <div class="side"><span class="ab" id="hA">MATH</span><span class="sc" id="hS1">0</span></div>
+    <div class="cen"><b id="hQ">16-BIT</b><span id="hD">EDITION</span></div>
+    <div class="side r"><span class="ab" id="hB">BOWL</span><span class="sc" id="hS2">0</span></div>
+  </div>
+  <canvas id="cv" width="320" height="180" aria-label="Pixel football field with players"></canvas>
+  <div class="toast" id="toast" hidden aria-live="polite"></div>
+  <div class="call" id="call" aria-live="polite">PICK A TEAM. WIN THE TITLE.</div>
+</div>
+
+<main class="panel" id="panel"></main>
+</div>
+
+<div class="modal" id="wk" hidden role="dialog" aria-modal="true" aria-labelledby="wkT"><div class="wsheet">
+  <div class="whead"><h2 id="wkT">Let's work it out</h2><div class="row" style="margin:0"><button class="btn dk" id="wkR">Replay</button><button class="btn go" id="wkX">Got it</button></div></div>
+  <div id="wkH"></div><div class="steps" id="wkS"></div>
+</div></div>
+<div class="modal" id="pb" hidden role="dialog" aria-modal="true" aria-labelledby="pbT">
+  <div class="sheet">
+    <button class="x" id="pbX" aria-label="Close playbook">X</button>
+    <h2 id="pbT" class="ps" style="font-size:20px">Playbook</h2>
+    <p class="sub">Study up in the locker room.</p>
+    <h3>The big six</h3>
+    <div class="six">
+      <div><b>50%</b><span class="fr"><b>1</b><i>2</i></span> · 0.5</div>
+      <div><b>25%</b><span class="fr"><b>1</b><i>4</i></span> · 0.25</div>
+      <div><b>75%</b><span class="fr"><b>3</b><i>4</i></span> · 0.75</div>
+      <div><b>20%</b><span class="fr"><b>1</b><i>5</i></span> · 0.2</div>
+      <div><b>10%</b><span class="fr"><b>1</b><i>10</i></span> · 0.1</div>
+      <div><b>33.3%</b><span class="fr"><b>1</b><i>3</i></span> · 0.333…</div>
+    </div>
+    <h3>The moves</h3>
+    <ul class="moves">
+      <li><b>Decimal → percent:</b> slide the decimal point 2 places right. 0.85 → 85%, 1.25 → 125%.</li>
+      <li><b>Percent → decimal:</b> slide it 2 places left. 13% → 0.13, 8% → 0.08 (keep that zero).</li>
+      <li><b>Percent → fraction:</b> put it over 100, then simplify. 28% → 28/100 → 7/25.</li>
+      <li><b>Simplify:</b> divide top and bottom by the greatest common factor. 65/100 ÷ 5 → 13/20.</li>
+      <li><b>Fraction → percent:</b> divide top by bottom, then × 100. 14 ÷ 25 = 0.56 → 56%.</li>
+      <li><b>Mixed number → percent:</b> each whole is 100%. 3 ¾ → 300% + 75% = 375%.</li>
+      <li><b>Compare or order:</b> turn everything into percents first, then line them up.</li>
+    </ul>
+    <h3>Film room: vocab cards</h3>
+    <button class="flash front" id="fc" aria-live="polite">Product</button>
+    <div class="fnav"><button class="btn dk" id="fcP">Prev</button><span id="fcN" class="lab" style="margin:0">1 / 40</span><button class="btn dk" id="fcS">Shuffle</button><button class="btn go" id="fcF">Next</button></div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/questions.js"></script>
+<script src="/js/core.js"></script>
+<script src="/js/solo.js"></script>
+<script src="/js/league.js"></script>
+<script src="/js/upload.js"></script>
+<script src="/js/main.js"></script>
+</body>
+</html>

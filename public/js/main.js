@@ -1,0 +1,23 @@
+/* Start-up: playbook, button and key handling, and what to open first */
+let fc=V.map((_,i)=>i),fi=0,flip=false;
+function drawFc(){const[t,d]=V[fc[fi]];$('#fc').textContent=flip?d:t;$('#fc').className='flash'+(flip?'':' front');$('#fcN').textContent=`${fi+1} / ${V.length}`}
+$('#fc').onclick=()=>{flip=!flip;drawFc()};$('#fcF').onclick=()=>{fi=(fi+1)%V.length;flip=false;drawFc()};$('#fcP').onclick=()=>{fi=(fi-1+V.length)%V.length;flip=false;drawFc()};$('#fcS').onclick=()=>{fc=shuffle(fc);fi=0;flip=false;drawFc()};
+const pb=$('#pb'),openPb=()=>{pb.hidden=false;drawFc();$('#pbX').focus()};
+$('#pbX').onclick=()=>{pb.hidden=true};pb.addEventListener('click',e=>{if(e.target===pb)pb.hidden=true});
+$('#wkX').onclick=()=>{$('#wk').hidden=true;const n=$('#nx');n&&n.focus({preventScroll:true})};$('#wkR').onclick=()=>wkQ&&openWork(...wkQ);
+Object.assign(ACT,{pb:openPb,mute:(v,b)=>{muted=!muted;if(muted)crowdOff();b.textContent=muted?'Sound off':'Sound on'}});
+
+// Every button with data-a="name" runs ACT[name](value, button)
+P.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;ac();const f=ACT[b.dataset.a];if(f)f(b.dataset.v,b,e)});
+P.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='jcode')ACT['lg-join']()});
+addEventListener('keydown',e=>{
+ if(!$('#wk').hidden){if(e.key==='Escape'||e.key==='Enter'){e.preventDefault();$('#wkX').click()}return}
+ if(!pb.hidden){if(e.key==='Escape')pb.hidden=true;return}
+ if(/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement&&document.activeElement.tagName))return;
+ const h=HG&&HG.cur&&!HG.cur.done?['h2ch','h2cmp']:G&&G.cur&&!G.cur.done?['ch','cmp']:null;if(!h)return;
+ if(/^[1-4]$/.test(e.key)){const b=P.querySelector(`[data-a=${h[0]}][data-i="${+e.key-1}"]`);if(b&&!b.disabled){e.preventDefault();b.click()}}
+ if(['<','>','='].includes(e.key)){const b=P.querySelector(`[data-a=${h[1]}][data-v="${e.key}"]`);if(b&&!b.disabled)b.click()}});
+document.fonts&&document.fonts.load('8px "Press Start 2P"');
+
+// Open the right screen: an invite link, a "play on another device" link, or the start screen
+{const q=new URLSearchParams(location.search);if(q.get('claim'))claim(q.get('claim'));else if(q.get('join'))lgJoin(q.get('join'));else homeScreen()}

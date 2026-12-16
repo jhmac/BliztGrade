@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: math-bowl
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Paste your Render Postgres "Internal Database URL" here (Dashboard → math-bowl → Environment)
+      - key: DATABASE_URL
+        sync: false
+      # Optional: lets the app read photos and PDFs of study material (console.anthropic.com → API keys)
+      - key: ANTHROPIC_API_KEY
+        sync: false

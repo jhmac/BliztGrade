@@ -1,0 +1,113 @@
+# Math Bowl
+
+A 16-bit football study game. Every play is a question.
+
+- **Solo season**: pick an SEC or Big Ten team, climb the Top 25 and win the playoff against the computer. It saves on the device.
+- **Friends league**: friends play each other live, each on their own iPad. Both players get the same question. A right answer wins the play. If both are right, the faster player wins, and the bigger the time gap, the bigger the play.
+- **Practice**: between league games, play the computer as your next opponent's team. It doesn't count in the standings, but it feeds your scouting report.
+
+## Deploy to Render
+
+1. Push this folder to a new GitHub repo.
+2. In Render, choose **New → Blueprint**, pick the repo, and Render reads `render.yaml`.
+3. Create a database: **New → Postgres**. When it's ready, copy its **Internal Database URL**.
+4. Open the `math-bowl` web service, go to **Environment**, and set `DATABASE_URL` to that URL. Save, and Render redeploys.
+5. Open the service URL. That's the link you share.
+
+Without `DATABASE_URL`, leagues are saved to a file on the server. Render wipes that file on every deploy or restart, so set up the database before real games.
+
+The free web plan sleeps after a while with no visitors. The first person to open it then waits up to about a minute. A paid instance stays awake.
+
+## Adding the week's study material
+
+Tap **+ Add study material** on the home screen, or **+ Add this week's work** inside a league. There are three ways to add it:
+
+- **Upload**: choose files, or take a photo on an iPad. Works with photos, screenshots, PDFs and .txt files.
+- **Drag and drop**: drop files onto the box.
+- **Copy and paste**: paste text, or a screenshot, into the text box.
+
+The app turns the material into questions: terms, multiple choice, true/false and put-in-order. You check them, remove anything wrong, and save. Each upload becomes a subject the kids can turn on.
+
+- **In a solo season**: subjects are picked on the season setup screen.
+- **In a league**: uploads made inside the league are shared with everyone in it, and the commissioner turns subjects on or off for league games. Practice games use the league's subjects.
+
+**Photos and PDFs need an Anthropic API key.** Get one at console.anthropic.com, then set `ANTHROPIC_API_KEY` in the service's Environment on Render. Each upload is one Claude request. The cost depends on how many pages you send, so check Anthropic's pricing page. The model defaults to `claude-sonnet-5-5`; set `CLAUDE_MODEL` to use another. Uploads are limited to 30 per hour from one network.
+
+Without a key, pasted vocabulary still works, one term per line, like:
+
+```
+Product - the result of multiplying numbers
+Quotient: the answer to a division problem
+```
+
+## League features
+
+- **Live head-to-head games**: both players get the same question. Being right wins the play, and being faster makes it bigger.
+- **Watch live games**: league members can watch any live game. Watchers see each question only after the play, so they can't feed answers.
+- **Live scores** on the league page.
+- **Who's online**, plus **exhibition challenges**: friendly games that don't count. A challenge expires after 15 minutes.
+- **Quick chat**: preset messages only ("Nice play!", "GG"…). There's no free typing.
+- **Pause on disconnect**: the game waits up to 5 minutes, then the player who stayed wins. When both players are back, the next question is fresh.
+- **Box score** for every game: accuracy, average speed of right answers, touchdowns, best streak and the biggest play.
+- **League leaders** and **Player of the Week**.
+- **Standings**: win %, head-to-head tiebreaker, then point difference, plus win/loss streaks.
+- **Playoffs**: top 2, 4 or 8, seeded, with a bracket.
+- **My Player**: each kid picks a nickname, skin tone, jersey number, visor, cleats, sleeves and a touchdown celebration. Their player shows up in their games and next to their name everywhere. Nicknames pass a kid-safe word filter.
+- **Commissioner tools**: league name, clock, game length and playoff size; remove a player before the schedule is made; reset the schedule; move any game, or **Play now**; remove study material.
+- **Add my games to calendar** (.ics with a 15-minute reminder), **Play on another device** link, **Remove from this device**.
+
+## Code map
+
+- `server.js`: starts everything.
+- `src/league.js`: standings, schedule, playoffs, forfeits.
+- `src/game.js`: live games (plays, timing, pausing, watchers, chat).
+- `src/routes.js`: league API.
+- `src/packs.js`: study uploads.
+- `src/store.js`: database.
+- `src/util.js`: helpers and the name filter.
+- `public/questions.js`: all questions, shared by the server and the browser.
+- `public/js/`: `core.js` (pixel engine, sound, avatars), `solo.js`, `league.js`, `upload.js`, `main.js` (buttons and start-up).
+- `public/css/app.css`: styles.
+
+Buttons use `data-a="action"`, and each file adds its handlers to the `ACT` table.
+
+## How a league works
+
+1. One person taps **Friends league → Create a league**. They become the commissioner.
+2. They share the invite link (or the 5-letter code). Friends join with a nickname and a team. No emails or real names are collected.
+3. Once everyone is in, the commissioner picks the first game day, the kickoff time, the game days and the number of rounds. The app makes a round-robin schedule. With an odd number of players, one player sits out each round.
+4. The field opens 30 minutes before kickoff, and the game starts when both players tap **I'm ready**.
+5. Anyone not there 10 minutes after kickoff forfeits. If neither shows, it's a loss for both. The player who did show can still play the computer for practice.
+6. After the rounds, the top 2, 4 or 8 (the commissioner picks) play a seeded bracket. Playoff games use a shorter clock: quarterfinals 3 seconds less, semifinals 5 less, the championship 8 less.
+7. The commissioner can move any unplayed game, or tap **Play now** if both kids are ready early.
+
+## Head-to-head scoring
+
+| Offense | Defense | Result |
+|---|---|---|
+| Right | Wrong | Big gain (a deep bomb can score) |
+| Wrong | Right | Big defensive play: stuff, sack, or an interception on a deep bomb |
+| Both wrong | | No gain |
+| Both right, offense faster | | Gain grows with the time gap: under 1 s small, 1–3 s medium, over 3 s big |
+| Both right, defense faster | | Stop or loss, sized the same way |
+
+The defense can call a blitz before the snap. If the defense wins the play, the result is 50% bigger, and if the offense wins, the gain is 50% bigger.
+
+The server picks every question and decides every play. Each iPad times its own player from the moment the question appears on its screen, so a slow connection doesn't cost anyone time.
+
+## Adding built-in subjects in code
+
+Most subjects come from uploads (above). To build a subject into the code instead, edit `public/questions.js`:
+
+1. Write generators like the math ones in `G_`. Each returns a question object (`kind: 'mc'` for multiple choice, `'ord'` for put-in-order, `'cmp'` for compare).
+2. Add it to `SUBJECTS` with three tiers: `easy` (runs), `med` (passes) and `hard` (deep bombs).
+3. Leagues pick from `settings.subjects`, and the server already accepts any subject listed in `SUBJECTS`.
+
+## Run it locally
+
+```
+npm install
+npm start
+```
+
+Then open http://localhost:3000 in two browser windows to play yourself.
