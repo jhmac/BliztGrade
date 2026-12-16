@@ -10,7 +10,7 @@ function unlockAudio(){wake();try{if(navigator.audioSession&&navigator.audioSess
  if(!unlockEl){const n=4000,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
   w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i++)v.setUint8(44+i,128);
   unlockEl=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));unlockEl.loop=true;unlockEl.volume=0.01;unlockEl.setAttribute('playsinline','')}
- if(unlockEl.paused)unlockEl.play().catch(()=>{});loadClip('tdCrowd');loadClip('tdCrowd2');loadClip('play')}
+ if(unlockEl.paused)unlockEl.play().catch(()=>{});loadClips()}
 ['touchend','pointerdown','keydown'].forEach(e=>addEventListener(e,unlockAudio,{passive:true}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
 function audBus(){const a=ac();if(!a)return null;if(AUD.bus)return AUD.bus;
@@ -116,9 +116,26 @@ function themeTick(){const inGame=!!((G&&G.phase!=='over')||(typeof HG!=='undefi
  else if(!want&&THEME.on){THEME.on=false;themeFade(0,1.2);const el=THEME.el;setTimeout(()=>{if(!THEME.on&&el)el.pause()},1500)}}
 setInterval(themeTick,400);
 
-/* ---- real recordings for the biggest moments (made with ElevenLabs) ---- */
-const CLIPS={tdCrowd:'/audio/td-crowd.mp3',tdCrowd2:'/audio/td-crowd2.mp3',play:'/audio/play-crowd.mp3'},CLIPBUF={};
+/* ---- real crowd recordings (made with ElevenLabs) ---- */
+const CLIPS={tdCrowd:'/audio/td-crowd.mp3',tdCrowd2:'/audio/td-crowd2.mp3',tdCrowd3:'/audio/td-crowd3.mp3',play:'/audio/play-crowd.mp3',big:'/audio/big-crowd.mp3',
+ sack:'/audio/sack-crowd.mp3',sack2:'/audio/sack-crowd2.mp3',int:'/audio/int-crowd.mp3',broken:'/audio/broken-crowd.mp3'},CLIPBUF={};
+// Each moment picks one of its recordings at random, so it isn't the same every time
+const GROUPS={tdCrowd:['tdCrowd','tdCrowd2','tdCrowd3'],sack:['sack','sack2'],int:['int'],broken:['broken'],big:['big','play'],play:['play']};
 async function loadClip(k){if(k in CLIPBUF)return CLIPBUF[k];CLIPBUF[k]=null;const a=ac();if(!a)return null;
  try{const ab=await fetch(CLIPS[k]).then(r=>r.arrayBuffer());CLIPBUF[k]=await new Promise((ok,no)=>a.decodeAudioData(ab,ok,no))}catch(e){CLIPBUF[k]=null}return CLIPBUF[k]}
-// tdCrowd picks one of the touchdown roars at random, so it isn't the same every time
-function playClip(k,vol=1,from=0){if(quiet())return null;if(k==='tdCrowd'){const ks=['tdCrowd','tdCrowd2'].filter(x=>CLIPBUF[x]);if(ks.length)k=pick(ks)}const a=ac(),b=CLIPBUF[k];if(!a||!b)return null;audBus();wake();const s=a.createBufferSource(),g=a.createGain();s.buffer=b;g.gain.value=vol;s.connect(g).connect(AUD.comp||a.destination);s.start(0,from);return{s,g}}
+function loadClips(){Object.keys(CLIPS).forEach(loadClip)}
+function playClip(k,vol=1,from=0){if(quiet())return null;if(GROUPS[k]){const ks=GROUPS[k].filter(x=>CLIPBUF[x]);if(!ks.length)return null;k=pick(ks)}const a=ac(),b=CLIPBUF[k];if(!a||!b)return null;audBus();wake();
+ // a new reaction takes over from the last one instead of piling up
+ const L=AUD.lastClip;if(L){try{L.g.gain.setTargetAtTime(0,a.currentTime,.15);L.s.stop(a.currentTime+.8)}catch(e){}}
+ const s=a.createBufferSource(),g=a.createGain();s.buffer=b;g.gain.value=vol;s.connect(g).connect(AUD.comp||a.destination);s.start(0,from);AUD.lastClip={s,g};return{s,g}}
+// How the crowd reacts to what just happened (called with the on-field banner text)
+function crowdReact(t,c,n){if(quiet())return;const r=(g,v)=>!!playClip(g,v);
+ if(/^TOUCHDOWN/.test(t)&&c==='#ff6060')return groan();
+ if(/SACK/.test(t))return r('sack',1)||cheer(.6);
+ if(/INTERCEPT|PICKED/.test(t))return r('int',1)||cheer(.7);
+ if(/BROKEN UP|DEFENDED/.test(t))return r('broken',.9)||cheer(.4);
+ if(/STUFFED|STOPPED/.test(t))return r('big',.8)||cheer(.6);
+ if(n>=15)return r('big',1)||cheer(.7);
+ if(/FIRST DOWN/.test(t))return cheer(.4);
+ if(/IT'S GOOD|2 POINTS/.test(t))return cheer(.55);
+ if(/NO GOOD|BLOCKED/.test(t))groan()}

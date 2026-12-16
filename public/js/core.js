@@ -210,7 +210,7 @@ const tw=(a,x,y,dur,delay=0)=>{a.tw={fx:null,tx:x,ty:y,t0:performance.now()+dela
 function throwBall(sc,tx,ty,dur,h){const b=sc.ball;b.fly={fx:b.x,fy:b.y,tx,ty,t0:performance.now(),dur,h};b.carrier=null;sfx.throw()}
 function ban(t,c='#fff',sc=scene){if(!sc)return;sc.banner={t,c,t0:performance.now()};if(sc.silent||typeof cheer!=='function')return;
  // the crowd reacts to what just happened
- const n=+(/^\+(\d+)/.exec(t)||[])[1];if(/^TOUCHDOWN/.test(t)&&c==='#ff6060')groan();else if(/SACK|INTERCEPT|PICKED|STUFFED/.test(t))cheer(.6);else if(/FIRST DOWN/.test(t))cheer(.35);else if(n>=15)cheer(.7);else if(/IT'S GOOD|2 POINTS/.test(t))cheer(.55);else if(/NO GOOD|BLOCKED/.test(t))groan()}
+ const n=+(/^\+(\d+)/.exec(t)||[])[1];crowdReact(t,c,n)}
 function chase(sc,F,fy,dur,skip){[...sc.cb,...sc.s,...sc.lb,...sc.dl].forEach(a=>{if(a!==skip)tw(a,F-sc.d*R(10,44),fy+R(-34,34),dur+R(100,300))})}
 
 async function catchAnim(sc,g,td){const d=sc.d,x0=sc.x0,rec=sc.wr[0],bomb=sc.type==='bomb';
