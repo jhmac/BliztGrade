@@ -319,7 +319,7 @@ async function h2Result(r){const s=HG.st;if(!s)return;const g0=HG,c=HG.cur&&HG.c
  if(pen)flagSequence(sc,pen,pre?sc.x0:sc.ball.x,((pl(HG.g[pen.by])||{}).av||{}).num);
  else if(!['kr','krtd','touchback'].includes(k)){announce(callPlayText({kind:k,gain:gn,team:pl(HG.g[r.off]).team,first:r.first,play:r.play}));
   const sig={td:'td',fg:'td',pat:'td',inc:'inc',fgmiss:'inc',patmiss:'inc',blocked:'inc'}[k]||(k==='int'||r.first?'first':null);if(sig)refSignal(sc,sig,2400,k==='int'?-sc.d:sc.d)}
- if(['pat','patmiss','fg'].includes(k))HG.kickNext=true;
+ if(['pat','patmiss','fg'].includes(k))HG.kickNext=true;if(k==='fg')setTimeout(()=>fightSong(pl(HG.g[r.off]).team),600);
  s.score=r.score;h2Hud();const nm=x=>pname(HG.g[x]);
  const row=(sd,A)=>`<div class="rc${sd===HG.side?' me':''}">${pav(HG.g[sd],'av xs')}<b>${nm(sd)}</b><span class="${A.ok?'ok2':'bad3'}">${A.ok?'Right':'Wrong'}</span><span>${A.none?'no answer':(A.ms/1000).toFixed(1)+' s'}</span></div>`;
  let why='';if(r.a&&r.b){const A=r[r.off],D=r[other(r.off)],on=nm(r.off),dn=nm(other(r.off));

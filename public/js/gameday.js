@@ -8,7 +8,7 @@ function pickVoice(){if(!('speechSynthesis' in window))return null;const v=speec
  return v.find(x=>/Daniel|Alex|Fred|Aaron|Guy|David|Mark|Google US English/i.test(x.name))||v.find(x=>/en-US/i.test(x.lang))||v[0]||null}
 if('speechSynthesis' in window){ANN.voice=pickVoice();speechSynthesis.onvoiceschanged=()=>{ANN.voice=pickVoice()}}
 function announce(text,delay=0){if(!text||!ANN.on||muted||(scene&&scene.silent)||!('speechSynthesis' in window))return;
- const go=()=>{try{if(muted)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);if(ANN.voice)u.voice=ANN.voice;u.rate=1.05;u.pitch=.8;u.volume=1;speechSynthesis.speak(u)}catch(e){}};
+ const go=()=>{try{if(muted)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);if(ANN.voice)u.voice=ANN.voice;u.rate=1.05;u.pitch=.8;u.volume=1;u.onend=u.onerror=()=>{if(typeof wake==='function')wake()};speechSynthesis.speak(u)}catch(e){}};
  delay?setTimeout(go,delay):go()}
 function annToggle(b){ANN.on=!ANN.on;try{localStorage.setItem('bg-ann',JSON.stringify(ANN.on))}catch(e){}if(!ANN.on&&'speechSynthesis' in window)speechSynthesis.cancel();if(b)b.textContent=ANN.on?'Announcer on':'Announcer off';if(ANN.on)announce('Announcer is on.')}
 const annBtn=()=>`<button class="btn dk" data-a="ann">${ANN.on?'Announcer on':'Announcer off'}</button>`;
