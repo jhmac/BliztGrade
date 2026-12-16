@@ -3,14 +3,17 @@
    kickoffs, and the halftime band. Loaded after core.js and audio.js. */
 
 /* ---------- stadium announcer (the browser's own voice, no account or key) ---------- */
-const ANN={on:ls('bg-ann',true),voice:null};
+// On iPad and iPhone the browser's speaking voice takes over the sound system and silences the crowd,
+// whistles and music, so the announcer starts off there (it can still be switched on with MIC)
+const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const ANN={on:ls('bg-ann',!IOS),voice:null};
 function pickVoice(){if(!('speechSynthesis' in window))return null;const v=speechSynthesis.getVoices().filter(x=>/^en/i.test(x.lang));
  return v.find(x=>/Daniel|Alex|Fred|Aaron|Guy|David|Mark|Google US English/i.test(x.name))||v.find(x=>/en-US/i.test(x.lang))||v[0]||null}
 if('speechSynthesis' in window){ANN.voice=pickVoice();speechSynthesis.onvoiceschanged=()=>{ANN.voice=pickVoice()}}
 function announce(text,delay=0){if(!text||!ANN.on||muted||(scene&&scene.silent)||!('speechSynthesis' in window))return;
  const go=()=>{try{if(muted)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);if(ANN.voice)u.voice=ANN.voice;u.rate=1.05;u.pitch=.8;u.volume=1;u.onend=u.onerror=()=>{if(typeof wake==='function')wake()};speechSynthesis.speak(u)}catch(e){}};
  delay?setTimeout(go,delay):go()}
-function annToggle(b){ANN.on=!ANN.on;try{localStorage.setItem('bg-ann',JSON.stringify(ANN.on))}catch(e){}if(!ANN.on&&'speechSynthesis' in window)speechSynthesis.cancel();if(b)b.textContent=ANN.on?'Announcer on':'Announcer off';if(ANN.on)announce('Announcer is on.')}
+function annToggle(b){ANN.on=!ANN.on;if(ANN.on&&IOS)toast('Heads up: on iPad and iPhone the announcer voice can mute the crowd and music while it talks.',4500);try{localStorage.setItem('bg-ann',JSON.stringify(ANN.on))}catch(e){}if(!ANN.on&&'speechSynthesis' in window)speechSynthesis.cancel();if(b)b.textContent=ANN.on?'Announcer on':'Announcer off';if(ANN.on)announce('Announcer is on.')}
 const annBtn=()=>`<button class="btn dk" data-a="ann">${ANN.on?'Announcer on':'Announcer off'}</button>`;
 const sayNum=n=>RULES.NUM[n]||String(n);
 const school=id=>(TM[id]||{}).n||id;
