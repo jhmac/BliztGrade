@@ -35,7 +35,6 @@ ctx.packs = require('./src/packs')(ctx);
 ctx.leagues = require('./src/league')(ctx);
 ctx.game = require('./src/game')(ctx);
 require('./src/routes')(ctx);
-require('./src/backup')(app);
 
 app.use('/api', (req, res) => ctx.bad(res, 'Not found', 404));
 app.use((err, req, res, next) => {
