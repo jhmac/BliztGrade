@@ -21,7 +21,7 @@ ACT.home=(v,b)=>goHome(b);
 new MutationObserver(()=>{P.scrollTop=0}).observe(P,{childList:true});
 
 // Every button with data-a="name" runs ACT[name](value, button)
-P.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;ac();const f=ACT[b.dataset.a];if(f)f(b.dataset.v,b,e)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;ac();const f=ACT[b.dataset.a];if(f)f(b.dataset.v,b,e)});
 P.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='jcode')ACT['lg-join']()});
 addEventListener('keydown',e=>{
  if(!$('#wk').hidden){if(e.key==='Escape'||e.key==='Enter'){e.preventDefault();$('#wkX').click()}return}
