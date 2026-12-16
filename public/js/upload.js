@@ -2,7 +2,7 @@
 /* ================= STUDY MATERIAL UPLOADS ================= */
 const PKEY='mb-packs';let MYPACKS=ls(PKEY,[]),UP=null;
 const savePacks=()=>{try{localStorage.setItem(PKEY,JSON.stringify(MYPACKS))}catch(e){}};
-function cachePack(pk){try{localStorage.setItem('mb-pack-'+pk.id,JSON.stringify(pk))}catch(e){}if(!MYPACKS.some(m=>m.id===pk.id)){MYPACKS.push({id:pk.id,subject:pk.subject,title:pk.title,count:(pk.items||[]).length});savePacks()}}
+function cachePack(pk){try{localStorage.setItem('mb-pack-'+pk.id,JSON.stringify(pk))}catch(e){}if(!MYPACKS.some(m=>m.id===pk.id)){MYPACKS.push({id:pk.id,subject:pk.subject,title:pk.title,count:(pk.items||[]).length,created:pk.created||Date.now()});savePacks()}}
 async function ensurePacks(ids){for(const id of ids){if(QB.SUBJECTS['pack:'+id])continue;let pk=ls('mb-pack-'+id,null);if(!pk){try{pk=await api('/api/packs/'+id)}catch(e){continue}cachePack(pk)}QB.addPack(pk)}}
 for(const m of MYPACKS){const pk=ls('mb-pack-'+m.id,null);if(pk)QB.addPack(pk)}
 const subjName=id=>id==='math'?'Math':(QB.SUBJECTS[id]?QB.SUBJECTS[id].name:'Study pack');
@@ -40,13 +40,37 @@ function upReview(){SCR='review';scrollTo(0,0);const d=UP.draft;
  <div class="items">${d.items.map((it,i)=>`<div class="it"><span class="ity">${QB.TYPES[it.type]}</span><div>${itemHtml(it)}</div><button class="lnk" data-a="pk-del" data-i="${i}">Remove</button></div>`).join('')}</div>`}
 async function upSave(b){const d=UP.draft;d.subject=$('#rsub').value;d.title=$('#rtitle').value;b.disabled=true;
  try{const body={pack:d};if(UP.ctx==='league'&&LME)body.code=LME.code;const r=await api('/api/packs',body);
-  const pk={id:r.id,subject:r.subject,title:r.title,items:d.items};cachePack(pk);QB.addPack(pk);
+  const pk={id:r.id,subject:r.subject,title:r.title,items:d.items,created:Date.now()};cachePack(pk);QB.addPack(pk);
   if(UP.ctx==='league'){UP=null;lgOpen(LME.code)}else{const id='pack:'+r.id;opt.subjects=[...new Set([...(opt.subjects||['math']),id])];if(SEA){SEA.subjects=opt.subjects;persist()}UP=null;title();say(`${esc(r.subject).toUpperCase()} ADDED: ${r.count} QUESTIONS.`)}}
  catch(e){b.disabled=false;$('#perr').textContent=e.message}}
 
+/* ================= STUDY LIBRARY: see everything that was uploaded ================= */
+async function getPack(id){let pk=ls('mb-pack-'+id,null);if(!pk){pk=await api('/api/packs/'+id);cachePack(pk);QB.addPack(pk)}return pk}
+const ago=t=>t?new Date(t).toLocaleDateString([],{month:'short',day:'numeric'}):'';
+function libScreen(ctx){SCR='library';const lg=ctx==='league'&&LG,A=lg&&LG.isAdmin;
+ const rows=lg?(LG.packMeta||[]).map(m=>({id:m.id,subject:m.subject,title:m.title,count:m.count,by:(LG.players.find(p=>p.id===m.by)||{}).name,created:m.created,on:(LG.settings.subjects||[]).includes('pack:'+m.id)}))
+  :MYPACKS.map(m=>({id:m.id,subject:m.subject,title:m.title,count:m.count,created:m.created||(ls('mb-pack-'+m.id,{})||{}).created,on:(opt.subjects||[]).includes('pack:'+m.id)}));
+ const bySub={};rows.forEach(r=>(bySub[r.subject]=bySub[r.subject]||[]).push(r));
+ P.innerHTML=`<h2>${lg?esc(LG.name)+': study material':'My study material'}</h2>
+ <p class="sub">${rows.length?`${rows.length} pack${rows.length>1?'s':''}, ${rows.reduce((a,r)=>a+(r.count||0),0)} questions. Tap one to see every question and answer.`:'Nothing uploaded yet.'}${lg?'':' These are the packs on this device and in leagues you have opened.'}</p>
+ ${Object.entries(bySub).map(([sub,list])=>`<div class="lab">${esc(sub)}</div><div class="libl">${list.map(r=>`<button class="libc" data-a="lib-view" data-v="${r.id}" data-c="${ctx}"><b>${esc(r.title)}</b><span>${r.count||'?'} questions${r.by?` · added by ${esc(r.by)}`:''}${r.created?` · ${ago(r.created)}`:''}</span><em class="${r.on?'ok2':'note'}">${r.on?'In games':'Not in games'}</em></button>`).join('')}</div>`).join('')}
+ <div class="row" style="margin-top:14px"><button class="btn go" data-a="${lg?'pk-lg':'pk-new'}">+ Add study material</button><button class="btn dk" data-a="${lg?'lg-back':'title'}">Back</button></div>
+ <p class="note">${lg?(A?'Turn packs on or off for games in the Study material card. ':''):'Turn packs on or off for your season on the Solo season screen. '}Only the questions are kept, not the original photos or PDFs.</p>`}
+async function libView(id,ctx){SCR='library';P.innerHTML='<p class="lab">Loading…</p>';let pk;try{pk=await getPack(id)}catch(e){P.innerHTML=`<h2>Hmm</h2><p class="sub">${esc(e.message)}</p><button class="btn dk" data-a="lib" data-v="${ctx}">Back</button>`;return}
+ const items=pk.items||[],kinds={};items.forEach(it=>kinds[it.type]=(kinds[it.type]||0)+1);const lg=ctx==='league'&&LG,A=lg&&LG.isAdmin;
+ P.innerHTML=`<h2>${esc(pk.title)}</h2><p class="sub">${esc(pk.subject)} · ${items.length} questions${pk.created?` · added ${ago(pk.created)}`:''}: ${Object.entries(kinds).map(([k,n])=>`${n} ${QB.TYPES[k].toLowerCase()}`).join(', ')}.</p>
+ <div class="row"><button class="btn dk" data-a="lib" data-v="${ctx}">Back to all material</button><button class="btn dk" data-a="lib-dl" data-v="${pk.id}">Download as a study sheet</button>${lg?(A?`<button class="btn dk" data-a="lg-packdel" data-v="${pk.id}">Remove from league</button>`:''):`<button class="btn dk" data-a="lib-rm" data-v="${pk.id}">Remove from this device</button>`}</div>
+ <div class="items">${items.map((it,i)=>`<div class="it"><span class="ity">${QB.TYPES[it.type]}</span><div>${itemHtml(it)}${it.why?`<div class="note" style="margin-top:4px">${esc(it.why)}</div>`:''}</div><span class="note">${{easy:'Easy',med:'Medium',hard:'Hard'}[it.diff]||''}</span></div>`).join('')}</div>`}
+function packMd(pk){const L=[`# ${pk.subject}: ${pk.title}`,'',`${pk.items.length} questions`,''];
+ pk.items.forEach((it,i)=>{const n=`${i+1}.`;if(it.type==='term')L.push(`${n} **${it.t}**: ${it.d}`);else if(it.type==='mc')L.push(`${n} ${it.q}`,`   - Answer: **${it.a}**`);else if(it.type==='tf')L.push(`${n} True or false: ${it.s}`,`   - Answer: **${it.a?'True':'False'}**`);else L.push(`${n} ${it.prompt}: ${it.items.join(' → ')}`);if(it.why)L.push(`   - Why: ${it.why}`)});
+ return L.join('\n')}
+
 
 Object.assign(ACT,{
- 'pk-new':()=>upScreen('solo'),'pk-lg':()=>upScreen('league'),'pk-pick':()=>$('#pfile').click(),
+ 'pk-new':()=>upScreen('solo'),
+ 'lib':v=>libScreen(v==='league'?'league':'home'),'lib-lg':()=>libScreen('league'),'lib-view':(v,b)=>libView(v,b.dataset.c||'home'),
+ 'lib-dl':async v=>{const pk=await getPack(v);download(`${pk.subject} - ${pk.title}.md`.replace(/[^\w .-]/g,''),packMd(pk),'text/markdown')},
+ 'lib-rm':(v,b)=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to remove';return}MYPACKS=MYPACKS.filter(m=>m.id!==v);savePacks();try{localStorage.removeItem('mb-pack-'+v)}catch(e){}opt.subjects=(opt.subjects||['math']).filter(x=>x!=='pack:'+v);if(!opt.subjects.length)opt.subjects=['math'];if(SEA){SEA.subjects=[...opt.subjects];persist()}libScreen('home')},'pk-lg':()=>upScreen('league'),'pk-pick':()=>$('#pfile').click(),
  'pk-rm':(v,b)=>{UP.files.splice(+b.dataset.i,1);drawFiles()},'pk-build':(v,b)=>upBuild(b),'pk-save':(v,b)=>upSave(b),
  'pk-del':(v,b)=>{UP.draft.subject=$('#rsub').value;UP.draft.title=$('#rtitle').value;UP.draft.items.splice(+b.dataset.i,1);const y=scrollY;upReview();scrollTo(0,y)},
  'pk-cancel':()=>{const c=UP&&UP.ctx;UP=null;c==='league'?lgOpen(LME.code):homeScreen()},

@@ -213,3 +213,8 @@ canvas#cv{height:min(38vh,56.25vw)}
  .qp{font-size:clamp(20px,1.9vw,26px)}
  .ch{min-height:64px}
 }
+
+/* study library */
+.libl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:8px;margin-bottom:12px}
+.libc{display:grid;gap:4px;text-align:left;background:var(--card);border:3px solid #333;padding:10px 12px;font:600 15px/1.35 Lexend,sans-serif;color:var(--mute);cursor:pointer}
+.libc b{font-size:17px;color:#fff}.libc em{font-style:normal;font-size:13px}.libc:hover,.libc:focus-visible{border-color:var(--hi)}
