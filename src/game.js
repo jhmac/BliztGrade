@@ -91,7 +91,7 @@ module.exports = function game(ctx) {
     s.tier = tier; s.lastCat = q.cat; s.q = q; s.qid++; s.ans = {}; s.phase = 'q';
     s.lim = Math.max(6, s.clock - (s.play === 'bomb' ? 3 * Math.max(0, (s.bombRun || 1) - 1) : 0)) * (q.kind === 'ord' ? 2 : 1); s.qAt = Date.now();
     // Only the two players get the question now; watchers see it with the result, so nobody can feed answers
-    toPlayers(r).emit('question', { qid: s.qid, q: QB.pub(q), lim: s.lim, hut: HUT, play: s.play, blitz: s.blitz, off: s.off });
+    toPlayers(r).emit('question', { qid: s.qid, q: QB.pub(q), lim: s.lim, hut: HUT, play: s.play, blitz: s.blitz, off: s.off, cut: s.play === 'bomb' ? (s.pa >= 2 ? RULES.DEEP_PA : RULES.DEEP) : null });
     io.to([...r.spec]).emit('spec-q', { qid: s.qid, cat: QB.CAT[q.cat] || 'Study', play: s.play, blitz: s.blitz, off: s.off, lim: s.lim });
     later(r, s.lim * 1000 + HUT + LAG + 2000, () => resolve(r));
   }
@@ -152,7 +152,7 @@ module.exports = function game(ctx) {
         if (play === 'pass' && s.pa >= 1) { gain += 4; res.pa = 'Play-action +4'; }
         if (play === 'bomb' && s.pa >= 2) { gain += 8; res.pa = 'Defense crept up +8'; }
         // A deep ball needs a fast answer: right but slow is broken up
-        if (play === 'bomb' && fO > (s.pa >= 2 ? 0.65 : 0.5)) { kind = 'inc'; gain = 0; res.broken = true; res.pa = null; }
+        if (play === 'bomb' && fO > (s.pa >= 2 ? RULES.DEEP_PA : RULES.DEEP)) { kind = 'inc'; gain = 0; res.broken = Math.round(lim * (s.pa >= 2 ? RULES.DEEP_PA : RULES.DEEP) / 100) / 10; res.pa = null; }
       } else if (win === 'def') {
         if (size === 'sm') { kind = play === 'run' ? 'stuff' : 'inc'; gain = play === 'run' ? -R(0, 1) : 0; }
         else if (size === 'med') { kind = play === 'run' ? 'stuff' : 'sack'; gain = -(play === 'run' ? R(2, 4) : R(4, 7)); }

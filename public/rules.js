@@ -7,6 +7,7 @@
 (function (root, make) { const m = make(); if (typeof module === 'object' && module.exports) module.exports = m; else root.RULES = m; })(this, function () {
   const RUSH = 0.2;   // wrong in under 20% of the clock = a guess
   const QUICK = 0.25; // right in under 25% of the clock = can draw a flag on the other team
+  const DEEP = 0.6, DEEP_PA = 0.75; // a deep bomb has to be answered within this share of the clock (more after two runs)
   // yds: penalty yards. enf: 'replay' = same down again, 'first' = automatic first down, 'loss' = loss of down
   const PEN = {
     falseStart: { n: 'False start', on: 'off', yds: 5, enf: 'replay', sig: 'roll', why: 'Answered wrong in a rush. Jumping before the snap costs 5 yards. Read the whole question first!' },
@@ -69,5 +70,5 @@
     if (ok && f < QUICK && Math.random() < 0.35) return { bonus: 'holdO' };
     return {};
   }
-  return { PEN, RUSH, QUICK, enforce, call, soloOff, soloDef, ORD, NUM, pick };
+  return { PEN, RUSH, QUICK, DEEP, DEEP_PA, enforce, call, soloOff, soloDef, ORD, NUM, pick };
 });

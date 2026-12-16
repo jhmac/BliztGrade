@@ -230,3 +230,4 @@ canvas#cv{height:min(38vh,56.25vw)}
 .nb{font:400 10px 'Press Start 2P',monospace;background:#1d1d1d;color:#fff;border:2px solid #555;padding:6px 10px;min-height:32px;cursor:pointer;white-space:nowrap}
 .nb:hover,.nb:focus-visible{border-color:var(--hi);color:var(--hi)}.nb[hidden]{display:none}
 @media (min-width:1000px){.topbar{width:min(100%,calc((100vh - 150px) * 16 / 9));margin:0 auto}canvas#cv{width:min(100%,calc((100vh - 190px) * 16 / 9))}.hud,.callbar,.topbar{width:min(100%,calc((100vh - 190px) * 16 / 9))}}
+.clock{position:relative}.clock .cut{position:absolute;top:-4px;bottom:-4px;width:3px;background:#fff;box-shadow:0 0 0 1px #000}

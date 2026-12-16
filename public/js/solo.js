@@ -96,7 +96,7 @@ function newDrive(y,msg){G.pending=null;G.phase='off';G.ball=y;G.down=1;G.bombRu
 const play=(v,n,y,s)=>`<button class="play" data-a="call" data-v="${v}"><b>${n}</b><span class="y">${y}</span><small>${s}</small></button>`;
 function callPlay(){hud();persist();scene=usScene('pass');const four=G.down===4,fg=four&&G.ball>=60;if(G.down>=3)announce(`${G.down===3?'Third':'Fourth'} down, ${G.fd>=100?'goal to go':sayNum(G.fd-G.ball)+' to go'}.`);
  P.innerHTML=`<h2>${ord(G.down)} &amp; ${G.fd>=100?'goal':G.fd-G.ball}</h2><p class="sub">Ball on the ${spot(G.ball).toLowerCase()}. ${four?'Last down: go for it, kick, or punt.':'Call your play.'} Play clock: <b>${G.clk||20} seconds</b>${rank(G.opp)?` against #${rank(G.opp)} ${esc(TM[G.opp].n)}`:''}.${G.streak>=3?' You are ON FIRE: yards × 1.5!':''}</p>
- <div class="plays">${play('run','Run','4–7 yds','Easy question. Miss = stuffed.')}${play('pass','Pass','10–18 yds',`Medium question. Miss = sacked.${G.runRun>=1?' <b>Play-action: +4 yds after a run!</b>':''}`)}${play('bomb','Deep bomb','30–45 yds',`Hard question. Answer in the first half of the clock or it's broken up. Miss = picked off!${G.bombRun>=1?` <b>Defense is playing deep: ${3*G.bombRun} s less.</b>`:G.runRun>=2?' <b>Defense crept up: +8 yds and more time to complete.</b>':''}`)}
+ <div class="plays">${play('run','Run','4–7 yds','Easy question. Miss = stuffed.')}${play('pass','Pass','10–18 yds',`Medium question. Miss = sacked.${G.runRun>=1?' <b>Play-action: +4 yds after a run!</b>':''}`)}${play('bomb','Deep bomb','30–45 yds',`Hard question. Answer before the white line on the clock or it's broken up. Miss = picked off!${G.bombRun>=1?` <b>Defense is playing deep: ${3*G.bombRun} s less.</b>`:G.runRun>=2?' <b>Defense crept up: +8 yds and more time to complete.</b>':''}`)}
  ${fg?`<button class="play alt" data-a="call" data-v="fg"><b>Field goal</b><span class="y">3 pts</span><small>${100-G.ball+17}-yard try. Medium question.</small></button>`:''}${four?`<button class="play alt" data-a="call" data-v="punt"><b>Punt</b><small>No question. Give it away and play defense.</small></button>`:''}</div>`}
 const LBL={kr:'Kickoff return',run:'Run play',pass:'Pass play',bomb:'Deep bomb',fg:'Field goal',kick:'Extra point',two:'2-point try',def:'Defense'};
 let last='';
@@ -109,7 +109,7 @@ function ask(mode){if(innerWidth<1000)scrollTo(0,0);const tier={kr:'easy',run:'e
  if(q.kind==='cmp')ui=`<div class="choices" style="grid-template-columns:repeat(3,minmax(0,1fr))">${['<','=','>'].map(s=>`<button class="ch sym" data-a="cmp" data-v="${s}"><span>${esc(s)}</span></button>`).join('')}</div>`;
  if(q.kind==='ord')ui=`<div class="lab">Your order</div><div class="slots" id="slots"></div><div class="chips" id="chips"></div><button class="btn go" data-a="check" id="chk" disabled>Snap it</button>`;
  const show=q.kind==='cmp'?`<div class="cmp">${q.a.h}<span class="blank">?</span>${q.b.h}</div>`:q.kind==='ord'||!q.show?'':`<div>${q.show}</div>`;
- P.innerHTML=`<span class="tag">${LBL[mode]} · ${CAT[q.cat]}</span><div class="clock"><i id="ck"></i></div><p class="qp">${q.prompt}</p>${show?`<div class="show">${show}</div>`:''}${ui}<div id="fbx"></div>`;
+ P.innerHTML=`<span class="tag">${LBL[mode]} · ${CAT[q.cat]}</span><div class="clock"><i id="ck"></i>${mode==='bomb'?`<b class="cut" style="left:${(1-(G.pa>=2?RULES.DEEP_PA:RULES.DEEP))*100}%" title="Deep ball: answer before the bar reaches this line"></b>`:''}</div>${mode==='bomb'?`<p class="note">Deep ball: answer before the bar reaches the white line, or it's broken up.</p>`:''}<p class="qp">${q.prompt}</p>${show?`<div class="show">${show}</div>`:''}${ui}<div id="fbx"></div>`;
  if(q.kind==='ord')drawOrd()}
 function drawOrd(){const q=G.cur.q,n=q.items.length;
  $('#slots').innerHTML=G.sel.length?G.sel.map((i,k)=>`${k?'<span class="lt">&lt;</span>':''}<button class="chip" data-a="slot" data-i="${k}">${q.items[i].h}</button>`).join(''):'<span class="note">Tap the smallest first…</span>';
@@ -141,9 +141,10 @@ function resolve(ok,fast,f=.5,none=false){const m=G.cur.mode,sc=scene,me=TM[SEA.
   if(J.pre){const e=RULES.enforce(J.pre,G.ball,G.fd,G.down);G.ball=e.y;G.fd=e.fd;G.down=e.down;say(`FLAG! ${e.n.toUpperCase()}.`);
    return flagRes(e,'',{next:callPlay,anim:async()=>{await preSnapAnim(sc,J.pre);await flagSequence(sc,e,sc.x0,num)}})}
   // The deep ball needs time to develop: a right answer still has to come in the first half of the clock
-  if(ok&&m==='bomb'&&f>(G.pa>=2?.65:.5)){G.down++;say('BROKEN UP! THE SAFETY GOT THERE IN TIME.');const anim=async()=>{await incAnim(sc);ban('BROKEN UP','#ff6060');announce('Pass broken up. Incomplete.');refSignal(sc,'inc',2200);await wait(900)};
-   const t=`Right answer, but too slow for a deep ball: it needs an answer in the first ${G.pa>=2?'two-thirds':'half'} of the clock.`;
-   if(G.down>4)return{h:'Broken up!',t:t+' Turnover on downs.',next:defense,btn:'Play defense',anim};return{h:'Broken up!',t:`${t} ${ord(G.down)} down next.`,next:callPlay,anim}}
+  const cut=G.pa>=2?RULES.DEEP_PA:RULES.DEEP;
+  if(ok&&m==='bomb'&&f>cut){G.down++;say('BROKEN UP! THE SAFETY GOT THERE IN TIME.');const anim=async()=>{await incAnim(sc);ban('BROKEN UP','#ff6060');announce('Pass broken up. Incomplete.');refSignal(sc,'inc',2200);await wait(900)};
+   const lim=G.cur.lim/1000,t=`Your answer was right, but it took ${(f*lim).toFixed(1)} s. A deep ball needs an answer before the white line on the clock (${(cut*lim).toFixed(1)} s), or the safety gets there first. Call a run or a pass when a question looks tough.`;
+   if(G.down>4)return{h:'Right, but too slow: broken up',t:t+' Turnover on downs.',next:defense,btn:'Play defense',anim};return{h:'Right, but too slow: broken up',t:`${t} ${ord(G.down)} down next.`,next:callPlay,anim}}
   if(ok){let g=R(...{run:[4,7],pass:[10,18],bomb:[30,45]}[m]);const notes=[];if(fast&&!J.bonus){g+=3;notes.push('+3 speed burst')}if(m==='pass'&&G.pa>=1){g+=4;notes.push('play-action +4')}if(m==='bomb'&&G.pa>=2){g+=8;notes.push('defense crept up +8')}if(G.streak>=4){g=Math.round(g*1.5);notes.push('on fire × 1.5')}
    const from=G.ball;G.ball=Math.min(100,G.ball+g);g=G.ball-from;const td=G.ball>=100,ex=notes.length?` (${notes.join(', ')})`:'';
    const fn=m==='run'?runAnim:catchAnim;
