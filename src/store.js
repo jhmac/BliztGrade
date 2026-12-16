@@ -20,11 +20,11 @@ function pgStore() {
   const { Pool } = require('pg');
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSL === '1' ? { rejectUnauthorized: false } : false, max: 5 });
   pool.on('error', e => console.error('postgres:', e.message));
-  const ready = pool.query('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v JSONB NOT NULL, updated TIMESTAMPTZ DEFAULT now())');
+  const ready = pool.query('CREATE TABLE IF NOT EXISTS blitz_kv (k TEXT PRIMARY KEY, v JSONB NOT NULL, updated TIMESTAMPTZ DEFAULT now())');
   return {
     kind: 'postgres',
-    async get(k) { await ready; const r = await pool.query('SELECT v FROM kv WHERE k=$1', [k]); return r.rows[0] ? r.rows[0].v : null; },
-    async set(k, v) { await ready; await pool.query('INSERT INTO kv (k,v,updated) VALUES ($1,$2,now()) ON CONFLICT (k) DO UPDATE SET v=$2, updated=now()', [k, v]); },
+    async get(k) { await ready; const r = await pool.query('SELECT v FROM blitz_kv WHERE k=$1', [k]); return r.rows[0] ? r.rows[0].v : null; },
+    async set(k, v) { await ready; await pool.query('INSERT INTO blitz_kv (k,v,updated) VALUES ($1,$2,now()) ON CONFLICT (k) DO UPDATE SET v=$2, updated=now()', [k, v]); },
     async flush() { await pool.end().catch(() => {}); },
   };
 }
