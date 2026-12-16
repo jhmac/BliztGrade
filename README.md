@@ -1,4 +1,4 @@
-# Math Bowl
+# Blitz Grade
 
 A 16-bit football study game. Every play is a question.
 
@@ -11,7 +11,7 @@ A 16-bit football study game. Every play is a question.
 1. Push this folder to a new GitHub repo.
 2. In Render, choose **New → Blueprint**, pick the repo, and Render reads `render.yaml`.
 3. Create a database: **New → Postgres**. When it's ready, copy its **Internal Database URL**.
-4. Open the `math-bowl` web service, go to **Environment**, and set `DATABASE_URL` to that URL. Save, and Render redeploys.
+4. Open the `blitz-grade` web service, go to **Environment**, and set `DATABASE_URL` to that URL. Save, and Render redeploys.
 5. Open the service URL. That's the link you share.
 
 Without `DATABASE_URL`, leagues are saved to a file on the server. Render wipes that file on every deploy or restart, so set up the database before real games.

@@ -1,4 +1,4 @@
-// Math Bowl: retro football study game with live friends leagues.
+// Blitz Grade: retro football study game with live friends leagues.
 // Wires the pieces together. The real work is in src/.
 const express = require('express');
 const http = require('http');
@@ -56,4 +56,4 @@ async function shutdown() {
 }
 process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);
 
-server.listen(PORT, () => console.log(`Math Bowl on http://localhost:${PORT} (storage: ${ctx.store.kind})`));
+server.listen(PORT, () => console.log(`Blitz Grade on http://localhost:${PORT} (storage: ${ctx.store.kind})`));

@@ -1,4 +1,4 @@
-/* Math Bowl question bank. Works in the browser (window.QB) and in Node (require).
+/* Blitz Grade question bank. Works in the browser (window.QB) and in Node (require).
    To add a subject: add an entry to SUBJECTS with its own generators and tiers. */
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.QB=factory()})(typeof self!=='undefined'?self:this,function(){
 const R=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),pick=a=>a[Math.floor(Math.random()*a.length)];

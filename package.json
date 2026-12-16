@@ -1,7 +1,7 @@
 {
-  "name": "math-bowl",
+  "name": "blitz-grade",
   "version": "1.0.0",
-  "description": "Math Bowl: retro football study game with live friends leagues",
+  "description": "Blitz Grade: retro football study game with live friends leagues",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

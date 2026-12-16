@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: math-bowl
+    name: blitz-grade
     runtime: node
     plan: free
     buildCommand: npm install
@@ -9,7 +9,7 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      # Paste your Render Postgres "Internal Database URL" here (Dashboard → math-bowl → Environment)
+      # Paste your Render Postgres "Internal Database URL" here (Dashboard → blitz-grade → Environment)
       - key: DATABASE_URL
         sync: false
       # Optional: lets the app read photos and PDFs of study material (console.anthropic.com → API keys)

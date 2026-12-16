@@ -152,7 +152,7 @@ function endGame(){if(G.kind==='practice')return endPractice();const g=G,me=TM[S
  <div class="row"><button class="btn go" data-a="hub">Continue</button><button class="btn dk" data-a="results">Results</button><button class="btn dk" data-a="pb">Playbook</button></div>`}
 
 /* ---------- results (markdown) ---------- */
-function md(){const L=['# Math Bowl results',''];
+function md(){const L=['# Blitz Grade results',''];
  if(SEA){const me=TM[SEA.team],r=SEA.rec[me.id];L.push(`## Current season: ${me.n} (${CONF[me.c]})`,'',`- Record: ${r.w}–${r.l}`,`- Points: ${r.pf} scored, ${r.pa} allowed`,`- Where: ${SEA.phase==='season'?`week ${SEA.week+1} of ${SEA.games}`:SEA.phase==='playoff'?RND[SEA.po.r]:SEA.champ===me.id?'national champions':'season complete'}`,'');
   if(SEA.log&&SEA.log.length){L.push('| Game | Opponent | Score | Result | Questions right | Date |','|---|---|---|---|---|---|');for(const x of SEA.log)L.push(`| ${x.k} | ${TM[x.o].n} | ${x.me}–${x.them} | ${x.me>x.them?'W':'L'} | ${x.right}/${x.total} (${x.total?Math.round(x.right/x.total*100):0}%) | ${x.d} |`);L.push('')}
   const rows=Object.entries(SEA.stats).sort((x,y)=>x[1][0]/x[1][1]-y[1][0]/y[1][1]);if(rows.length){L.push('### Topic accuracy (weakest first)','','| Topic | Right | Tried | % |','|---|---|---|---|');for(const[k,[a,t]] of rows)L.push(`| ${CAT[k]||'Study pack'} | ${a} | ${t} | ${Math.round(a/t*100)}% |`);L.push('')}}
@@ -170,7 +170,7 @@ Object.assign(ACT,{
  play:()=>startGame(SEA.sched[SEA.week],'season'),
  poplay:()=>{const m=SEA.po.rounds[SEA.po.r].find(x=>!x.w&&(x.a===SEA.team||x.b===SEA.team));startGame(m.a===SEA.team?m.b:m.a,'playoff')},
  sim:()=>{simRound();poHub()},resume:()=>resume(),results:()=>results(),back:()=>SEA?hub():homeScreen(),
- mdsave:()=>{download('math-bowl-results.md',md(),'text/markdown');$('#mdn').textContent='Saved math-bowl-results.md to your downloads.'},
+ mdsave:()=>{download('blitz-grade-results.md',md(),'text/markdown');$('#mdn').textContent='Saved blitz-grade-results.md to your downloads.'},
  mdcopy:()=>navigator.clipboard.writeText(md()).then(()=>{$('#mdn').textContent='Copied. Paste it anywhere.'},()=>{$('#mdn').textContent='Copy was blocked. Select the text below instead.'}),
  call:v=>{if(v==='punt'){const sc=scene;say(`${esc(TM[SEA.team].id)} PUNT IT AWAY.`);P.innerHTML='<p class="lab">Punt…</p>';crowdOn();puntAnim(sc).then(()=>{crowdOff();sfx.whistle();if(G)defense()});return}scene=usScene(v==='fg'||v==='kick'?'kick':v==='two'?'pass':v);ask(v)},
  def:()=>defSnap(),
