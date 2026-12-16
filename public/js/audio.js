@@ -1,0 +1,71 @@
+/* Stadium sound: a crowd made of many synthesized voices, cheers, groans, claps, whistles,
+   and an original marching-band fight tune for each team (made up from the team's name, so it never changes) */
+const AUD={bus:null,verb:null,ready:false,crowd:null,cheer:null,groan:null,crowdSrc:null};
+const quiet=()=>muted||(scene&&scene.silent);
+function audBus(){const a=ac();if(!a)return null;if(AUD.bus)return AUD.bus;
+ const comp=a.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=4;comp.connect(a.destination);
+ // stadium echo: a convolver with a made-up 2.4 s decaying impulse
+ const len=a.sampleRate*2.4,ir=a.createBuffer(2,len,a.sampleRate);for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3.2)}
+ const verb=a.createConvolver();verb.buffer=ir;const wet=a.createGain();wet.gain.value=.32;verb.connect(wet).connect(comp);
+ const bus=a.createGain();bus.connect(comp);bus.connect(verb);AUD.bus=bus;
+ renderCrowd();return bus}
+// Render crowd voices once, off the main thread's audio clock
+const VOW={ah:[800,1200,2500],eh:[550,1800,2500],oh:[500,900,2400],oo:[320,850,2300],ee:[300,2300,3000]};
+async function voices(seconds,count,shape){const a=ac(),sr=a.sampleRate,oc=new OfflineAudioContext(2,Math.ceil(sr*seconds),sr),rnd=(x,y)=>x+Math.random()*(y-x);
+ for(let v=0;v<count;v++){const kid=Math.random()<.35,f0=kid?rnd(240,340):rnd(105,230),vow=VOW[pick(shape.vowels)];
+  const o=oc.createOscillator();o.type='sawtooth';const t0=rnd(0,.3);
+  const lfo=oc.createOscillator(),ld=oc.createGain();lfo.frequency.value=rnd(.3,2.5);ld.gain.value=f0*rnd(.02,.06);lfo.connect(ld).connect(o.frequency);
+  shape.pitch(o.frequency,f0,seconds);
+  const out=oc.createGain(),env=oc.createGain(),pan=oc.createStereoPanner();pan.pan.value=rnd(-1,1);
+  vow.forEach((F,i)=>{const bp=oc.createBiquadFilter();bp.type='bandpass';bp.frequency.value=F*rnd(.9,1.12);bp.Q.value=[6,8,10][i];const g=oc.createGain();g.gain.value=[1,.55,.25][i];o.connect(bp).connect(g).connect(out)});
+  out.gain.value=.9/Math.sqrt(count);env.gain.setValueAtTime(0,0);shape.env(env.gain,seconds,rnd);
+  out.connect(env).connect(pan).connect(oc.destination);o.start(t0);lfo.start(t0)}
+ // a bed of breathy roar under the voices
+ const n=oc.createBufferSource(),nb=oc.createBuffer(1,sr*seconds,sr),nd=nb.getChannelData(0);let p=0;for(let i=0;i<nd.length;i++){p=.97*p+(Math.random()*2-1)*.03;nd[i]=p*6}
+ n.buffer=nb;const nf=oc.createBiquadFilter();nf.type='bandpass';nf.frequency.value=900;nf.Q.value=.5;const ng=oc.createGain();ng.gain.setValueAtTime(0,0);shape.env(ng.gain,seconds,()=>shape.bed);n.connect(nf).connect(ng).connect(oc.destination);n.start();
+ return oc.startRendering()}
+async function renderCrowd(){try{
+  // Murmur: people talking in bursts (syllables), looped
+  AUD.crowd=await voices(6,48,{vowels:['ah','eh','oh','ee'],bed:.35,pitch:()=>{},env:(g,s,r)=>{let t=0;while(t<s){const on=r(.08,.25),off=r(.02,.35),lv=r(.3,1);g.setValueAtTime(g.value||0,t);g.linearRampToValueAtTime(lv,t+.03);g.linearRampToValueAtTime(0,t+on);t+=on+off}}});
+  loopSeam(AUD.crowd);
+  // Cheer: everyone yells "ahh!" and "woo!", rising, then fading
+  AUD.cheer=await voices(3.4,64,{vowels:['ah','ah','oo','eh'],bed:.6,pitch:(f,f0)=>{f.setValueAtTime(f0,0);f.linearRampToValueAtTime(f0*1.5,.6);f.linearRampToValueAtTime(f0*1.35,3)},env:(g,s,r)=>{const st=r(0,.25);g.setValueAtTime(0,st);g.linearRampToValueAtTime(1,st+.35);g.setValueAtTime(1,1.6);g.exponentialRampToValueAtTime(.001,s)}});
+  // Groan: a falling "ohh"
+  AUD.groan=await voices(2.4,48,{vowels:['oh','oo'],bed:.3,pitch:(f,f0)=>{f.setValueAtTime(f0*1.1,0);f.linearRampToValueAtTime(f0*.75,2.2)},env:(g,s,r)=>{const st=r(0,.15);g.setValueAtTime(0,st);g.linearRampToValueAtTime(.9,st+.25);g.exponentialRampToValueAtTime(.001,s)}});
+  AUD.ready=true}catch(e){console.warn('crowd audio',e)}}
+function loopSeam(b){const sr=b.sampleRate,x=Math.floor(sr*.5),n=b.length;for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=0;i<x;i++){const k=i/x;d[i]=d[i]*k+d[n-x+i]*(1-k)}}}
+function playBuf(buf,vol,rate=1){const a=ac(),bus=audBus();if(!a||!bus||!buf)return null;const s=a.createBufferSource(),g=a.createGain();s.buffer=buf;s.playbackRate.value=rate;g.gain.value=vol;s.connect(g).connect(bus);s.start();return{s,g}}
+function claps(n=14,sec=2.2){const a=ac(),bus=audBus();if(!a||!bus)return;for(let i=0;i<n;i++){const t=a.currentTime+Math.random()*sec,len=.03,b=a.createBuffer(1,a.sampleRate*len,a.sampleRate),d=b.getChannelData(0);for(let j=0;j<d.length;j++)d[j]=(Math.random()*2-1)*Math.pow(1-j/d.length,4);
+ const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain(),p=a.createStereoPanner();s.buffer=b;f.type='bandpass';f.frequency.value=1200+Math.random()*1600;f.Q.value=1.2;g.gain.value=.05+Math.random()*.06;p.pan.value=Math.random()*2-1;s.connect(f).connect(g).connect(p).connect(bus);s.start(t)}}
+function whistles(n=3){const a=ac(),bus=audBus();if(!a||!bus)return;for(let i=0;i<n;i++){const t=a.currentTime+.2+Math.random()*1.4,o=a.createOscillator(),v=a.createOscillator(),vg=a.createGain(),g=a.createGain(),f=2600+Math.random()*900;o.frequency.value=f;v.frequency.value=7;vg.gain.value=40;v.connect(vg).connect(o.frequency);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.025,t+.05);g.gain.setValueAtTime(.025,t+.35);g.gain.linearRampToValueAtTime(0,t+.5);o.connect(g).connect(bus);o.start(t);v.start(t);o.stop(t+.55);v.stop(t+.55)}}
+// The crowd during a live play
+function crowdOn(){if(AUD.crowdSrc||quiet())return;const a=ac(),bus=audBus();if(!a||!bus)return;
+ if(!AUD.ready||!AUD.crowd)return;
+ const s=a.createBufferSource(),g=a.createGain(),t=a.currentTime;s.buffer=AUD.crowd;s.loop=true;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.55,t+.8);s.connect(g).connect(bus);s.start(0,Math.random()*5);AUD.crowdSrc={s,g}}
+function crowdOff(){const c=AUD.crowdSrc;if(!c)return;const a=ac(),t=a.currentTime;AUD.crowdSrc=null;c.g.gain.cancelScheduledValues(t);c.g.gain.setValueAtTime(c.g.gain.value,t);c.g.gain.linearRampToValueAtTime(.0001,t+.9);c.s.stop(t+1)}
+// Reactions: size 0..1
+function cheer(size=.6){if(quiet()||!AUD.ready)return;playBuf(AUD.cheer,.25+size*.75,.95+Math.random()*.1);if(size>.4)claps(Math.round(10+size*30));if(size>.7)whistles(2+Math.round(size*3))}
+function groan(){if(quiet()||!AUD.ready)return;playBuf(AUD.groan,.7,.95+Math.random()*.1)}
+
+/* ---- fight tunes: original, generated from the team's name ---- */
+function seeded(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19}return()=>{h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);return((h^=h>>>16)>>>0)/4294967296}}
+const TUNES={};
+function tuneFor(id){if(TUNES[id])return TUNES[id];const r=seeded('fight:'+id),pk=a=>a[Math.floor(r()*a.length)];
+ const key=pk([58,60,63,65,62]),tempo=pk([126,132,138,144]),SC=[0,2,4,5,7,9,11,12,14,16];
+ // rhythms in eighth notes that add up to 8 (one bar of 4/4)
+ const RH=[[2,1,1,2,2],[1,1,1,1,2,2],[3,1,2,2],[2,2,1,1,2],[1,1,2,1,1,2],[2,1,1,1,1,2]];
+ const notes=[];let deg=pk([0,2,4]);
+ const bar=(end)=>{const rh=pk(RH);rh.forEach((len,i)=>{if(i===rh.length-1&&end!=null)deg=end;else{const step=pk([-2,-1,1,1,2,2,3,-3,0]);deg=Math.max(0,Math.min(9,deg+step))}notes.push([key+SC[deg],len])})};
+ const a1=[];bar();bar(4);const phraseA=notes.splice(0);bar();bar(1);const phraseB=notes.splice(0);
+ // A A' B A, ending on the home note
+ const A2=phraseA.slice(0,-1).concat([[key+SC[2],phraseA[phraseA.length-1][1]]]);
+ const melody=[...phraseA,...A2,...phraseB,...phraseA.slice(0,-1),[key+12,4],[null,4]];
+ return TUNES[id]={melody,tempo,key}}
+function fightSong(teamId){if(quiet())return;const a=ac(),bus=audBus();if(!a||!bus)return;const T=tuneFor(teamId),e=60/T.tempo/2;let t=a.currentTime+.15;const hz=m=>440*Math.pow(2,(m-69)/12);
+ const out=a.createGain();out.gain.value=.16;const lp=a.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600;out.connect(lp).connect(bus);
+ const brass=(m,t0,d,v=1)=>{for(const det of[-6,6]){const o=a.createOscillator(),g=a.createGain();o.type='sawtooth';o.frequency.value=hz(m);o.detune.value=det;g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(.5*v,t0+.03);g.gain.setValueAtTime(.42*v,t0+d*.8);g.gain.linearRampToValueAtTime(0,t0+d*.98);o.connect(g).connect(out);o.start(t0);o.stop(t0+d)}};
+ const drum=(t0,hi)=>{const len=hi?.12:.2,b=a.createBuffer(1,a.sampleRate*len,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,hi?3:6);const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=b;f.type=hi?'highpass':'lowpass';f.frequency.value=hi?1800:180;g.gain.value=hi?.18:.6;s.connect(f).connect(g).connect(bus);s.start(t0)};
+ let total=0;for(const[m,len]of T.melody){if(m!=null){brass(m,t,len*e);brass(m-12,t,len*e,.35)}total+=len;t+=len*e}
+ // tuba on the beat and a marching snare
+ const t0=a.currentTime+.15;for(let b=0;b<total/2;b++){const bt=t0+b*2*e,root=T.key-24+(Math.floor(b/4)%2?7:0);brass(root,bt,e*.9,.5);drum(bt,false);drum(bt+e,true);if(b%2)drum(bt+e*1.5,true)}}

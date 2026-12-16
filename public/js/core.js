@@ -46,11 +46,7 @@ function openWork(q,picked,timeout){wkQ=[q,picked,timeout];const show=q.kind==='
 let AC,muted=false;const ac=()=>{if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}return AC};
 function tone(f,d,type='square',v=.05,t0=0,f2){if(scene&&scene.silent)return;const a=ac();if(!a||muted)return;const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+t0;o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(a.destination);o.start(t);o.stop(t+d)}
 function noise(len,v){if(scene&&scene.silent)return;const a=ac();if(!a||muted)return;const n=a.sampleRate*len,b=a.createBuffer(1,n,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain(),t=a.currentTime;s.buffer=b;f.type='bandpass';f.frequency.value=1000;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(v,t+.2);g.gain.exponentialRampToValueAtTime(.001,t+len);s.connect(f).connect(g).connect(a.destination);s.start()}
-let crowdBuf=null,crowdSrc=null;
-function crowdOn(){if(crowdSrc||muted)return;const a=ac();if(!a)return;if(!crowdBuf){const n=a.sampleRate*3;crowdBuf=a.createBuffer(1,n,a.sampleRate);const d=crowdBuf.getChannelData(0);let l=0;for(let i=0;i<n;i++){l=(l+(Math.random()*2-1)*.06)*.985;d[i]=l*(1+.3*Math.sin(i/a.sampleRate*1.7))}}
- const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain(),t=a.currentTime;s.buffer=crowdBuf;s.loop=true;f.type='lowpass';f.frequency.value=650;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.35,t+.8);s.connect(f).connect(g).connect(a.destination);s.start();crowdSrc={s,g}}
-function crowdOff(){if(!crowdSrc)return;const a=ac(),{s,g}=crowdSrc,t=a.currentTime;crowdSrc=null;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(.0001,t+.6);s.stop(t+.7)}
-const sfx={hut(){tone(180,.08,'square',.06);tone(180,.08,'square',.06,.14)},whistle(){tone(2600,.12,'square',.03);tone(2350,.35,'square',.03,.14)},good(){tone(660,.08);tone(990,.12,'square',.05,.08)},bad(){tone(200,.35,'sawtooth',.06,0,70)},hit(){noise(.25,.25);tone(90,.15,'square',.08)},throw(){tone(500,.4,'triangle',.05,0,1400)},td(){[523,659,784,1047,1319].forEach((f,i)=>tone(f,.18,'square',.06,i*.11));noise(2.2,.3)}};
+const sfx={hut(){tone(180,.08,'square',.06);tone(180,.08,'square',.06,.14)},whistle(){tone(2600,.12,'square',.03);tone(2350,.35,'square',.03,.14)},good(){tone(660,.08);tone(990,.12,'square',.05,.08)},cheer(x){cheer(x)},groan(){groan()},bad(){tone(200,.35,'sawtooth',.06,0,70)},hit(){noise(.25,.25);tone(90,.15,'square',.08)},throw(){tone(500,.4,'triangle',.05,0,1400)},td(team){cheer(1);if(team)setTimeout(()=>fightSong(team),350);else[523,659,784,1047,1319].forEach((f,i)=>tone(f,.18,'square',.06,i*.11))}};
 
 /* ---------- pixel engine ---------- */
 const cv=$('#cv'),cx=cv.getContext('2d'),W=320,H=180,FY0=28,FY1=176,MID=102;cx.imageSmoothingEnabled=false;
@@ -97,7 +93,9 @@ function live(sc,t){const{d,qb,rb,type:ty}=sc;
  sc.s.forEach(a=>a.x=a.sx+d*(ty==='bomb'?40:6)*t)}
 const tw=(a,x,y,dur,delay=0)=>{a.tw={fx:null,tx:x,ty:y,t0:performance.now()+delay,dur}};
 function throwBall(sc,tx,ty,dur,h){const b=sc.ball;b.fly={fx:b.x,fy:b.y,tx,ty,t0:performance.now(),dur,h};b.carrier=null;sfx.throw()}
-function ban(t,c='#fff',sc=scene){if(sc)sc.banner={t,c,t0:performance.now()}}
+function ban(t,c='#fff',sc=scene){if(!sc)return;sc.banner={t,c,t0:performance.now()};if(sc.silent||typeof cheer!=='function')return;
+ // the crowd reacts to what just happened
+ const n=+(/^\+(\d+)/.exec(t)||[])[1];if(/^TOUCHDOWN/.test(t)&&c==='#ff6060')groan();else if(/SACK|INTERCEPT|PICKED|STUFFED/.test(t))cheer(.6);else if(/FIRST DOWN/.test(t))cheer(.35);else if(n>=15)cheer(.7);else if(/IT'S GOOD|2 POINTS/.test(t))cheer(.55);else if(/NO GOOD|BLOCKED/.test(t))groan()}
 function chase(sc,F,fy,dur,skip){[...sc.cb,...sc.s,...sc.lb,...sc.dl].forEach(a=>{if(a!==skip)tw(a,F-sc.d*R(10,44),fy+R(-34,34),dur+R(100,300))})}
 
 async function catchAnim(sc,g,td){const d=sc.d,x0=sc.x0,rec=sc.wr[0],bomb=sc.type==='bomb';

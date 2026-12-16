@@ -49,7 +49,7 @@ function simRound(){const cur=SEA.po.rounds[SEA.po.r];for(const g of cur)if(!g.w
 function poHub(){ensurePoll();const po=SEA.po,me=SEA.team,mt=TM[me];
  if(SEA.phase==='done'&&!SEA.logged){const lost=po.rounds.findIndex(r=>r.some(g=>(g.a===me||g.b===me)&&g.w&&g.w!==me)),inP=Object.values(po.seeds).some(x=>x.includes(me));
   HIST.push({team:me,rec:`${SEA.rec[me].w}–${SEA.rec[me].l}`,finish:SEA.champ===me?'Won the national title':!inP?'Missed the playoff':`Lost in the ${RND[lost].toLowerCase()}`,champ:SEA.champ,d:today()});SEA.logged=1;persist()}
- if(SEA.phase==='done'){const ch=TM[SEA.champ],won=SEA.champ===me;if(won){boom([mt.p,mt.s,'#ffe14d','#fff']);sfx.td()}say(won?`${esc(mt.n.toUpperCase())} ARE NATIONAL CHAMPIONS!`:`${esc(ch.n.toUpperCase())} WIN THE NATIONAL TITLE.`)}
+ if(SEA.phase==='done'){const ch=TM[SEA.champ],won=SEA.champ===me;if(won){boom([mt.p,mt.s,'#ffe14d','#fff']);sfx.td(mt.id)}say(won?`${esc(mt.n.toUpperCase())} ARE NATIONAL CHAMPIONS!`:`${esc(ch.n.toUpperCase())} WIN THE NATIONAL TITLE.`)}
  const inPO=Object.values(po.seeds).some(s=>s.includes(me)),cur=SEA.phase==='done'?null:po.rounds[po.r],mine=cur&&cur.find(g=>!g.w&&(g.a===me||g.b===me)),alive=inPO&&(SEA.phase==='done'?SEA.champ===me:!po.rounds.some(r=>r.some(g=>g.w&&(g.a===me||g.b===me)&&g.w!==me)));
  const mg=g=>`<div class="mg${g.a===me||g.b===me?' me':''}">${[['a','sa'],['b','sb']].map(([k,s])=>`<div class="${g.w===g[k]?'wn':''}"><span>${rk(g[k])}${esc(TM[g[k]].n)}</span><span>${g.w?g[s]:''}</span></div>`).join('')}</div>`;
  P.innerHTML=`<h2>${SEA.phase==='done'?(SEA.champ===me?'National champions!':'Season over'):RND[po.r]}</h2>
@@ -98,7 +98,7 @@ async function finish(ok,el,timeout){const c=G&&G.cur;if(!c||c.done)return;c.don
  $('#fbx').innerHTML=`<div class="fb${ok?'':' bad'}"><h3>${timeout?'Too slow!':r.h}</h3><p class="out">${r.t}</p><div class="clip"><b>Coach's clipboard</b>${q.why}</div><button class="btn go" data-a="next" id="nx">${r.btn||'Next play'}</button></div>`;
  G.next=r.next;$('#nx').focus({preventScroll:true})}
 function resolve(ok,fast){const m=G.cur.mode,sc=scene,me=TM[SEA.team],cols=[me.p,me.s,'#ffe14d','#fff'];
- const td_=async()=>{ban('TOUCHDOWN!','#ffe14d');sfx.td();boom(cols);await wait(1200)};
+ const td_=async()=>{ban('TOUCHDOWN!','#ffe14d');sfx.td(SEA.team);boom(cols);await wait(1200)};
  if(m==='run'||m==='pass'||m==='bomb'){
   if(ok){let g=R(...{run:[4,7],pass:[10,18],bomb:[30,45]}[m]);const notes=[];if(fast){g+=3;notes.push('+3 speed burst')}if(G.streak>=4){g=Math.round(g*1.5);notes.push('on fire × 1.5')}
    const from=G.ball;G.ball=Math.min(100,G.ball+g);g=G.ball-from;const td=G.ball>=100,ex=notes.length?` (${notes.join(', ')})`:'';
@@ -116,11 +116,11 @@ function resolve(ok,fast){const m=G.cur.mode,sc=scene,me=TM[SEA.team],cols=[me.p
   if(G.down>4)return{h:run?'Stuffed!':'Sacked!',t:`Loss of ${loss}. Turnover on downs.`,next:defense,btn:'Play defense',anim};
   return{h:run?'Stuffed!':'Sacked!',t:`Loss of ${loss} yards. ${ord(G.down)} down next.`,next:callPlay,anim}}
  if(m==='fg'||m==='kick'||m==='two'){const pts={fg:3,kick:1,two:2}[m];if(ok)G.me+=pts;say(ok?`IT'S GOOD! +${pts}`:'NO GOOD!');
-  const anim=m==='two'?async()=>{if(ok){await catchAnim(sc,4,true);ban('2 POINTS!','#ffe14d');sfx.td()}else{await sackAnim(sc);ban('NO GOOD','#ff6060')}await wait(900)}:async()=>{await kickAnim(sc,ok);ban(ok?"IT'S GOOD!":'NO GOOD!',ok?'#ffe14d':'#ff6060');if(ok)noise(1,.2);await wait(900)};
+  const anim=m==='two'?async()=>{if(ok){await catchAnim(sc,4,true);ban('2 POINTS!','#ffe14d');sfx.td(SEA.team)}else{await sackAnim(sc);ban('NO GOOD','#ff6060')}await wait(900)}:async()=>{await kickAnim(sc,ok);ban(ok?"IT'S GOOD!":'NO GOOD!',ok?'#ffe14d':'#ff6060');if(ok)noise(1,.2);await wait(900)};
   return{h:ok?`+${pts} point${pts>1?'s':''}`:'No good',t:ok?'Points on the board.':'Nothing this time.',next:defense,btn:'Play defense',anim}}
  if(m==='def'){G.dq++;const runP=sc.type==='run';
   if(ok){G.stops++;const pickOff=G.stops===3&&G.dq===3;say(pickOff?'PICKED OFF! YOUR DEFENSE TAKES IT AWAY!':runP?'STUFFED! WHAT A STOP!':'SACK! YOUR D GOT HOME!');
-   return{h:pickOff?'Interception!':'Stop!',t:`Defense: ${G.stops} of ${G.dq} stops.`,next:G.dq<3?defSnap:tally,btn:G.dq<3?'Next snap':'See result',anim:async()=>{await (pickOff?intAnim:runP?stuffAnim:sackAnim)(sc);ban(pickOff?'INTERCEPTED!':runP?'STUFFED!':'SACK!','#ffe14d');if(pickOff){sfx.td();boom(cols)}await wait(900)}}}
+   return{h:pickOff?'Interception!':'Stop!',t:`Defense: ${G.stops} of ${G.dq} stops.`,next:G.dq<3?defSnap:tally,btn:G.dq<3?'Next snap':'See result',anim:async()=>{await (pickOff?intAnim:runP?stuffAnim:sackAnim)(sc);ban(pickOff?'INTERCEPTED!':runP?'STUFFED!':'SACK!','#ffe14d');if(pickOff){sfx.td(SEA.team);boom(cols)}await wait(900)}}}
   let g=Math.min(R(15,25),G.rb-1);const td=G.dq===3&&G.stops===0;if(td)g=G.rb;G.rb-=g;say(td?'TOUCHDOWN, '+esc(TM[G.opp].n.toUpperCase())+'.':`THEY PICK UP ${g} YARDS.`);
   return{h:td?'They scored':'Big gain for them',t:`Defense: ${G.stops} of ${G.dq} stops.`,next:G.dq<3?defSnap:tally,btn:G.dq<3?'Next snap':'See result',anim:async()=>{await (runP?runAnim:catchAnim)(sc,g,td);ban(td?'TOUCHDOWN':`+${g} YDS`,'#ff6060');await wait(900)}}}}
 function pat(){G.phase='pat';hud();persist();scene=usScene('kick');P.innerHTML=`<h2>Extra point</h2><p class="sub">Play it safe or go big?</p><div class="plays">
@@ -142,7 +142,7 @@ function endGame(){if(G.kind==='practice')return endPractice();const g=G,me=TM[S
  (SEA.log=SEA.log||[]).push({k:g.kind==='season'?`Week ${SEA.week+1}`:RND[SEA.po.r],o:op.id,me:g.me,them:g.them,right:g.right,total:g.total,d:today()});
  SEA.prev=ranks();if(g.kind==='season'){record(me.id,op.id,g.me,g.them);SEA.res.push({o:op.id,me:g.me,them:g.them});simWeek([me.id,op.id]);SEA.week++;if(SEA.week>=SEA.games)setupPO()}
  else{const m=SEA.po.rounds[SEA.po.r].find(x=>!x.w&&(x.a===me.id||x.b===me.id));const a=m.a===me.id;Object.assign(m,{sa:a?g.me:g.them,sb:a?g.them:g.me,w:win?me.id:op.id});poll(me.id,op.id,g.me,g.them);simRound()}
- saveSea();if(win){boom([me.p,me.s,'#ffe14d','#fff']);sfx.td()}else sfx.bad();
+ saveSea();if(win){boom([me.p,me.s,'#ffe14d','#fff']);sfx.td(me.id)}else sfx.bad();
  say(win?`FINAL: ${esc(me.n.toUpperCase())} WIN ${g.me}-${g.them}!`:`FINAL: ${esc(op.n.toUpperCase())} WIN ${g.them}-${g.me}.`);
  const acc=g.total?Math.round(g.right/g.total*100):0,rows=Object.entries(SEA.stats).map(([k,[r,t]])=>({k,r,t,p:r/t})).sort((a,b)=>a.p-b.p),weak=rows.filter(x=>x.t>=3&&x.p<.7).slice(0,2);
  P.innerHTML=`<h2>${win?'Victory!':'Tough loss'}</h2><div class="big">${g.me}–${g.them}</div>

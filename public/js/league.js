@@ -198,7 +198,7 @@ function drawAv(){const a=AVE.av,sw=(k,v,bg,label)=>`<button class="swc" data-a=
  $('#avn').addEventListener('input',e=>{AVE.av.num=Math.max(0,Math.min(99,parseInt(e.target.value,10)||0));$('.avnum').textContent='#'+AVE.av.num});
  const nm=$('#avname');if(nm)nm.addEventListener('input',e=>{AVE.name=e.target.value});
  requestAnimationFrame(avLoop)}
-function avLoop(){if(SCR!=='avatar'||!$('#avc'))return;const c=$('#avc'),g=c.getContext('2d'),a=AVE.av,t=performance.now(),dt=(t-AVE.demo)/1000;g.imageSmoothingEnabled=false;g.clearRect(0,0,100,150);
+function avLoop(){if(SCR!=='avatar'||!AVE||!$('#avc'))return;const c=$('#avc'),g=c.getContext('2d'),a=AVE.av,t=performance.now(),dt=(t-AVE.demo)/1000;g.imageSmoothingEnabled=false;g.clearRect(0,0,100,150);
  let y=8,flip=false,x=5,f=Math.floor(t/260)%2;
  if(AVE.demo&&dt<1.8){if(a.celebrate==='jump')y=8-Math.abs(Math.sin(dt*9))*10;else if(a.celebrate==='spin')flip=Math.sin(dt*25)<0;else{x=5+Math.sin(dt*30)*2;f=Math.floor(t/90)%2}}
  const s=sprite(home(TM[AVE.team]),SK[a.skin],f,a);g.fillStyle='rgba(0,0,0,.25)';g.fillRect(14,144,72,5);
@@ -277,7 +277,7 @@ async function h2Result(r){const s=HG.st;if(!s)return;const g0=HG,c=HG.cur&&HG.c
  const reveal=q&&!c?`<div class="card"><span class="tag">${esc(CAT[q.cat]||'Study')}</span><p class="qp">${q.prompt}</p>${q.kind==='cmp'?`<div class="show"><div class="cmp">${q.a.h} <span class="sg">${esc(q.ans)}</span> ${q.b.h}</div></div>`:q.kind==='ord'?`<div class="show">${q.ans.map(i=>q.items[i].h).join(' &lt; ')}</div>`:`${q.show?`<div class="show">${q.show}</div>`:''}<p class="out">Answer: <b>${q.choices[q.ans]}</b></p>`}</div>`:'';
  if($('#fbx'))$('#fbx').innerHTML='<p class="lab">Play is live…</p>';else P.innerHTML=reveal+'<p class="lab">Play is live…</p>';
  const k=r.kind,gn=r.gain,meOff=spec?true:r.off===HG.side,good=spec?!!OFFGOOD[k]:!!OFFGOOD[k]===meOff;
- if(!crowdSrc)crowdOn();
+ if(!AUD.crowdSrc)crowdOn();
  if(k==='td')await (r.play==='run'?runAnim:catchAnim)(sc,Math.max(1,gn),true);
  else if(k==='gain')await (r.play==='run'?runAnim:catchAnim)(sc,gn,false);
  else if(k==='stuff')await stuffAnim(sc);else if(k==='sack')await sackAnim(sc);else if(k==='int')await intAnim(sc);
@@ -286,7 +286,7 @@ async function h2Result(r){const s=HG.st;if(!s)return;const g0=HG,c=HG.cur&&HG.c
  else if(k==='pat'||k==='patmiss'){if(r.play==='two'){if(k==='pat')await catchAnim(sc,4,true);else await sackAnim(sc)}else await kickAnim(sc,k==='pat')}
  crowdOff();sfx.whistle();if(HG!==g0)return;
  const HL={gain:`+${gn} yards`,td:'TOUCHDOWN!',stuff:'Stuffed!',sack:'Sacked!',inc:'Incomplete',int:'Intercepted!',fg:"Field goal is good!",fgmiss:'No good!',blocked:'Blocked!',pat:r.play==='two'?'2 points!':'Extra point good',patmiss:'No good',punt:'Punt',none:'No gain'};
- ban((HL[k]||'').toUpperCase(),good?'#ffe14d':'#ff6060',sc);if(k==='td'||(k==='int'&&!meOff)){sfx.td();boom(['#ffe14d','#fff',TM[pl(LG.me).team].p])}
+ ban((HL[k]||'').toUpperCase(),good?'#ffe14d':'#ff6060',sc);if(k==='td'||(k==='int'&&!meOff)){if(k==='td')sfx.td(pl(HG.g[r.off]).team);boom(['#ffe14d','#fff',TM[pl(LG.me).team].p])}
  s.score=r.score;h2Hud();const nm=x=>pname(HG.g[x]);
  const row=(sd,A)=>`<div class="rc${sd===HG.side?' me':''}">${pav(HG.g[sd],'av xs')}<b>${nm(sd)}</b><span class="${A.ok?'ok2':'bad3'}">${A.ok?'Right':'Wrong'}</span><span>${A.none?'no answer':(A.ms/1000).toFixed(1)+' s'}</span></div>`;
  let why='';if(r.a&&r.b){const A=r[r.off],D=r[other(r.off)],on=nm(r.off),dn=nm(other(r.off));
@@ -297,7 +297,7 @@ async function h2Result(r){const s=HG.st;if(!s)return;const g0=HG,c=HG.cur&&HG.c
  const mine=!spec&&r[HG.side];if(q&&mine&&!mine.ok){const pk=c&&c.ans!=null?(q.kind==='mc'?q.choices[c.ans]:q.kind==='cmp'?esc(c.ans):c.ans.map(i=>q.items[i].h).join(' &lt; ')):null;openWork(q,pk,!c||c.none)}}
 async function incAnim(sc){const d=sc.d,w=sc.wr[0],px=sc.x0+d*96,py=MID-34;tw(w,px-d*6,py,550);throwBall(sc,px+d*14,py+6,600,28);await wait(620);w.down=1;await wait(500)}
 function h2Final(f){const g=HG.g,spec=HG.spec,win=f.w===LG.me,R0=f.recap;SCR='done';HG=null;crowdOff();
- if(!spec){if(win){boom(['#ffe14d','#fff',TM[pl(LG.me).team].p]);sfx.td()}else sfx.bad()}say(spec?`FINAL: ${pname(f.w).toUpperCase()} WINS.`:win?'YOU WIN!':`${pname(f.w).toUpperCase()} WINS.`);
+ if(!spec){if(win){boom(['#ffe14d','#fff',TM[pl(LG.me).team].p]);sfx.td(pl(LG.me).team)}else sfx.bad()}say(spec?`FINAL: ${pname(f.w).toUpperCase()} WINS.`:win?'YOU WIN!':`${pname(f.w).toUpperCase()} WINS.`);
  const mySide=g.a===LG.me?'a':'b',sa=f.sa,sb=f.sb;
  P.innerHTML=`<h2>${spec?'Final':f.status==='forfeit'?(win?'You win by forfeit':'Forfeit'):win?'Victory!':'Tough loss'}</h2>${f.status==='final'?`<div class="big">${spec||mySide==='a'?sa:sb}–${spec||mySide==='a'?sb:sa}</div>`:''}
  ${R0?recapHTML(Object.assign({},g,{recap:R0})):''}
@@ -321,7 +321,7 @@ function startPractice(team){const me=pl(LG.me);if(!team||team===me.team)team=pi
 function endPractice(){const g=G,me=TM[SEA.team],op=TM[g.opp],win=g.me>g.them,P0=PRAC;G.phase='over';
  SEA=P0.saved;savedG=P0.savedG;PRAC=null;
  api(`/api/league/${LME.code}/practice`,{cats:g.stats}).catch(()=>{});
- if(win){boom([me.p,me.s,'#ffe14d','#fff']);sfx.td()}else sfx.bad();say(`PRACTICE: ${me.id} ${g.me}, ${op.id} ${g.them}`);
+ if(win){boom([me.p,me.s,'#ffe14d','#fff']);sfx.td(me.id)}else sfx.bad();say(`PRACTICE: ${me.id} ${g.me}, ${op.id} ${g.them}`);
  const rows=Object.entries(g.stats).map(([k,[r,t]])=>({k,r,t,p:r/t})).sort((a,b)=>a.p-b.p),acc=g.total?Math.round(g.right/g.total*100):0;
  P.innerHTML=`<h2>Practice ${win?'win':'done'}</h2><div class="big">${g.me}–${g.them}</div><p class="sub">Practice doesn't count in the standings. It's all about getting ready for the real game.</p>
  <div class="stats"><div><b>${acc}%</b>Accuracy (${g.right}/${g.total})</div><div><b>${g.best}</b>Best streak</div></div>
