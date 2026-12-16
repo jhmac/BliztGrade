@@ -1,8 +1,7 @@
 # Blitz Grade on Render's free plan.
-# Render allows one free Postgres per workspace, and this one already has one,
-# so the blueprint makes only the web service. Paste a Postgres connection string
-# into DATABASE_URL (any Postgres works; the app keeps its data in a table called blitz_kv).
-# Without it, league data is lost whenever the free service goes to sleep.
+# Render allows one free Postgres per workspace, so Blitz Grade shares the existing
+# ballistic-weather-preview-db. It keeps all its data in its own table, blitz_kv,
+# and never reads or changes any other table.
 services:
   - type: web
     name: blitz-grade
@@ -15,6 +14,8 @@ services:
       - key: NODE_VERSION
         value: "22"
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: ballistic-weather-preview-db
+          property: connectionString
       - key: ANTHROPIC_API_KEY
         sync: false
