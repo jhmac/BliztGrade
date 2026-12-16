@@ -32,7 +32,12 @@ async function renderCrowd(){try{
   AUD.cheer=await voices(3.4,64,{vowels:['ah','ah','oo','eh'],bed:.6,pitch:(f,f0)=>{f.setValueAtTime(f0,0);f.linearRampToValueAtTime(f0*1.5,.6);f.linearRampToValueAtTime(f0*1.35,3)},env:(g,s,r)=>{const st=r(0,.25);g.setValueAtTime(0,st);g.linearRampToValueAtTime(1,st+.35);g.setValueAtTime(1,1.6);g.exponentialRampToValueAtTime(.001,s)}});
   // Groan: a falling "ohh"
   AUD.groan=await voices(2.4,48,{vowels:['oh','oo'],bed:.3,pitch:(f,f0)=>{f.setValueAtTime(f0*1.1,0);f.linearRampToValueAtTime(f0*.75,2.2)},env:(g,s,r)=>{const st=r(0,.15);g.setValueAtTime(0,st);g.linearRampToValueAtTime(.9,st+.25);g.exponentialRampToValueAtTime(.001,s)}});
+  // Chant: the home crowd yelling "DE-FENSE!" in rhythm, ready to loop
+  AUD.chant=await voices(1.6,56,{vowels:['eh','eh','ah'],bed:.15,pitch:(f,f0)=>{f.setValueAtTime(f0*1.35,0);f.setValueAtTime(f0*1.2,.42)},env:(g,s,r)=>{const j=r(0,.035);g.setValueAtTime(0,0);g.setValueAtTime(0,j);g.linearRampToValueAtTime(1,j+.04);g.linearRampToValueAtTime(.05,j+.2);g.linearRampToValueAtTime(0,j+.4);g.linearRampToValueAtTime(1,.44+j);g.linearRampToValueAtTime(.75,.72+j);g.linearRampToValueAtTime(0,.86+j)}});
   AUD.ready=true}catch(e){console.warn('crowd audio',e)}}
+function chantOn(){if(AUD.chantSrc||quiet()||!AUD.chant)return;const a=ac(),bus=audBus(),s=a.createBufferSource(),g=a.createGain();s.buffer=AUD.chant;s.loop=true;g.gain.value=.7;s.connect(g).connect(bus);s.start();
+ const clap=()=>{claps(16,.08);setTimeout(()=>claps(16,.08),260)};AUD.chantSrc={s,g,iv:setInterval(clap,1600)};setTimeout(clap,1000)}
+function chantOff(){const c=AUD.chantSrc;if(!c)return;AUD.chantSrc=null;clearInterval(c.iv);try{const a=ac();c.g.gain.setTargetAtTime(0,a.currentTime,.2);c.s.stop(a.currentTime+.8)}catch(e){}}
 function loopSeam(b){const sr=b.sampleRate,x=Math.floor(sr*.5),n=b.length;for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=0;i<x;i++){const k=i/x;d[i]=d[i]*k+d[n-x+i]*(1-k)}}}
 function playBuf(buf,vol,rate=1){const a=ac(),bus=audBus();if(!a||!bus||!buf)return null;const s=a.createBufferSource(),g=a.createGain();s.buffer=buf;s.playbackRate.value=rate;g.gain.value=vol;s.connect(g).connect(bus);s.start();return{s,g}}
 function claps(n=14,sec=2.2){const a=ac(),bus=audBus();if(!a||!bus)return;for(let i=0;i<n;i++){const t=a.currentTime+Math.random()*sec,len=.03,b=a.createBuffer(1,a.sampleRate*len,a.sampleRate),d=b.getChannelData(0);for(let j=0;j<d.length;j++)d[j]=(Math.random()*2-1)*Math.pow(1-j/d.length,4);
@@ -40,10 +45,10 @@ function claps(n=14,sec=2.2){const a=ac(),bus=audBus();if(!a||!bus)return;for(le
 function whistles(n=3){const a=ac(),bus=audBus();if(!a||!bus)return;for(let i=0;i<n;i++){const t=a.currentTime+.2+Math.random()*1.4,o=a.createOscillator(),v=a.createOscillator(),vg=a.createGain(),g=a.createGain(),f=2600+Math.random()*900;o.frequency.value=f;v.frequency.value=7;vg.gain.value=40;v.connect(vg).connect(o.frequency);
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.025,t+.05);g.gain.setValueAtTime(.025,t+.35);g.gain.linearRampToValueAtTime(0,t+.5);o.connect(g).connect(bus);o.start(t);v.start(t);o.stop(t+.55);v.stop(t+.55)}}
 // The crowd during a live play
-function crowdOn(){if(AUD.crowdSrc||quiet())return;const a=ac(),bus=audBus();if(!a||!bus)return;
+function crowdOn(lv){if(AUD.crowdSrc||quiet())return;const a=ac(),bus=audBus();if(!a||!bus)return;if(lv==null)lv=scene&&scene.crowdLv!=null?scene.crowdLv:.55;if(scene&&scene.chant)chantOn();
  if(!AUD.ready||!AUD.crowd)return;
- const s=a.createBufferSource(),g=a.createGain(),t=a.currentTime;s.buffer=AUD.crowd;s.loop=true;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.55,t+.8);s.connect(g).connect(bus);s.start(0,Math.random()*5);AUD.crowdSrc={s,g}}
-function crowdOff(){const c=AUD.crowdSrc;if(!c)return;const a=ac(),t=a.currentTime;AUD.crowdSrc=null;c.g.gain.cancelScheduledValues(t);c.g.gain.setValueAtTime(c.g.gain.value,t);c.g.gain.linearRampToValueAtTime(.0001,t+.9);c.s.stop(t+1)}
+ const s=a.createBufferSource(),g=a.createGain(),t=a.currentTime;s.buffer=AUD.crowd;s.loop=true;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(lv,t+.8);s.connect(g).connect(bus);s.start(0,Math.random()*5);AUD.crowdSrc={s,g}}
+function crowdOff(){chantOff();const c=AUD.crowdSrc;if(!c)return;const a=ac(),t=a.currentTime;AUD.crowdSrc=null;c.g.gain.cancelScheduledValues(t);c.g.gain.setValueAtTime(c.g.gain.value,t);c.g.gain.linearRampToValueAtTime(.0001,t+.9);c.s.stop(t+1)}
 // Reactions: size 0..1
 function cheer(size=.6){if(quiet()||!AUD.ready)return;playBuf(AUD.cheer,.25+size*.75,.95+Math.random()*.1);if(size>.4)claps(Math.round(10+size*30));if(size>.7)whistles(2+Math.round(size*3))}
 function groan(){if(quiet()||!AUD.ready)return;playBuf(AUD.groan,.7,.95+Math.random()*.1)}

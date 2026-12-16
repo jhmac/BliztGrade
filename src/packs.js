@@ -1,17 +1,25 @@
 // Study packs: questions made from uploaded study material (photos, PDFs, pasted text)
 const { tok, str, wrap } = require('./util');
 
-const AI_PROMPT = `You turn a middle school student's study material into quiz questions for a football study game. The student has exams coming up.
-Read everything you are given (photos of study guides, worksheets, notes, PDFs, pasted text). Use only facts that are in the material or that are plainly the correct answers to questions in it. If you are not sure of an answer, leave that question out.
-Write simple, clear language for a 12-year-old. Return ONLY JSON, no other text, in this shape:
-{"subject":"<best guess: Math, Science, Social Studies, English, Reading, Spanish, or another subject name>","title":"<short name for this material>","items":[ ... ]}
+const AI_PROMPT = `You turn a middle school student's study material into quiz questions for a football study game. The student has exams coming up, and the game should drill them the way the exam will test them.
+Read everything you are given (photos of study guides, worksheets, practice tests, outlines, notes, PDFs, pasted text). First work out what kind of material it is, then follow the matching rule:
+1. A practice test or worksheet (numbered questions with answer choices): make one mc item for every question, keeping its wording style and answer choices. Work out the correct answer yourself; if a question cannot be answered for sure, leave it out. Then add NEW practice questions of the same kinds, with fresh example sentences or numbers, so the student learns the skill instead of memorizing these exact questions (about one new question for each original).
+2. A study outline or topic list (topics with little or no explanation): teach every listed topic with standard, grade-level knowledge. For each topic make a term item (short kid-friendly definition) and at least one application question, such as "Which literary device is used in: 'The wind whispered through the trees'?" or "What is the climax of a story?". If the outline says the exam tests application, favor application questions over pure definitions.
+3. Notes, vocabulary lists or textbook pages: make term items for the key words and mc/tf questions on the key facts.
+Rules for all material:
+- When the material points to a bolded, underlined or circled word, name the word in the question instead, in quotes. Example: "In 'The leaves turned yellow,' what kind of verb is 'turned'?"
+- Skip essay and short-written-response questions. You can turn their idea into an mc or tf question.
+- Never invent facts about a specific story, poem or reading the student studied in class but that is not in the material. General skills and definitions are fine.
+- Simple, clear language for a 12-year-old. Wrong answers must be plausible but clearly wrong.
+Return ONLY JSON, no other text, in this shape:
+{"subject":"<best guess: Math, Science, Social Studies, English, Grammar, Literature, Reading, Spanish, or another subject name>","title":"<short name for this material>","items":[ ... ]}
 Each item is one of:
 {"type":"term","t":"<term>","d":"<short definition>"}
 {"type":"mc","q":"<question>","a":"<correct answer>","wrong":["<wrong 1>","<wrong 2>","<wrong 3>"]}
 {"type":"tf","s":"<statement>","a":true or false}
-{"type":"order","prompt":"<what to order, e.g. Steps of mitosis>","items":["<first>","<second>","..."]}
+{"type":"order","prompt":"<what to order, e.g. Parts of a plot>","items":["<first>","<second>","..."]}
 Every item also has "diff":"easy"|"med"|"hard", "why":"<one sentence on why the answer is right>", and "steps":["<2 or 3 short steps showing how to work it out or remember it>"].
-Wrong answers must be plausible but clearly wrong. For math problems in the material, make mc items with the worked answer. Use order items for timelines, processes and cycles. Aim for 20 to 60 items, covering everything in the material, with a mix of easy, med and hard.`;
+For math problems, make mc items with the worked answer. Use order items for timelines, processes, cycles and plot structure. Aim for 30 to 90 items, covering everything in the material, with a mix of easy, med and hard.`;
 
 module.exports = function packs(ctx) {
   const { store, QB, app, limits } = ctx;
@@ -45,12 +53,12 @@ module.exports = function packs(ctx) {
       else if (f.type === 'application/pdf') content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: f.data } });
     }
     content.push({ type: 'text', text: (text ? 'Pasted text:\n' + text.slice(0, 60000) + '\n\n' : '') + 'Make the quiz questions now. JSON only.' });
-    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 150000);
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 270000);
     try {
       const r = await fetch((process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com') + '/v1/messages', {
         method: 'POST', signal: ac.signal,
         headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        body: JSON.stringify({ model: process.env.CLAUDE_MODEL || 'claude-sonnet-5-5', max_tokens: 16000, system: AI_PROMPT, messages: [{ role: 'user', content }] }),
+        body: JSON.stringify({ model: process.env.CLAUDE_MODEL || 'claude-sonnet-5-5', max_tokens: 24000, system: AI_PROMPT, messages: [{ role: 'user', content }] }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error((j.error && j.error.message) || 'The AI service did not answer');

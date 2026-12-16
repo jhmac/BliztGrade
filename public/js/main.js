@@ -5,7 +5,14 @@ $('#fc').onclick=()=>{flip=!flip;drawFc()};$('#fcF').onclick=()=>{fi=(fi+1)%V.le
 const pb=$('#pb'),openPb=()=>{pb.hidden=false;drawFc();$('#pbX').focus()};
 $('#pbX').onclick=()=>{pb.hidden=true};pb.addEventListener('click',e=>{if(e.target===pb)pb.hidden=true});
 $('#wkX').onclick=()=>{$('#wk').hidden=true;const n=$('#nx');n&&n.focus({preventScroll:true})};$('#wkR').onclick=()=>wkQ&&openWork(...wkQ);
-Object.assign(ACT,{pb:openPb,mute:(v,b)=>{muted=!muted;if(muted)crowdOff();b.textContent=muted?'Sound off':'Sound on'}});
+// Sound and announcer switches: the ones in the bar under the field are always on screen
+function setMuted(m){muted=m;if(muted){crowdOff();if('speechSynthesis' in window)speechSynthesis.cancel()}syncSwitches()}
+function syncSwitches(){const s=$('#sndB'),a=$('#annB');if(s){s.setAttribute('aria-pressed',String(!muted));s.textContent=muted?'SOUND OFF':'SOUND ON'}if(a){a.setAttribute('aria-pressed',String(ANN.on));a.textContent=ANN.on?'MIC ON':'MIC OFF'}
+ document.querySelectorAll('[data-a=mute]').forEach(b=>b.textContent=muted?'Sound off':'Sound on');document.querySelectorAll('[data-a=ann]').forEach(b=>b.textContent=ANN.on?'Announcer on':'Announcer off')}
+Object.assign(ACT,{pb:openPb,ann:()=>{annToggle();syncSwitches()},annq:()=>{annToggle();syncSwitches()},snd:()=>setMuted(!muted),mute:()=>setMuted(!muted)});
+syncSwitches();
+// A new screen in the side panel starts at its top
+new MutationObserver(()=>{P.scrollTop=0}).observe(P,{childList:true});
 
 // Every button with data-a="name" runs ACT[name](value, button)
 P.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;ac();const f=ACT[b.dataset.a];if(f)f(b.dataset.v,b,e)});

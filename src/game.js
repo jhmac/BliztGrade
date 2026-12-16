@@ -1,5 +1,6 @@
 // Live head-to-head games. The server picks each question and decides each play.
 const QB = require('../public/questions.js');
+const RULES = require('../public/rules.js');
 
 const OPEN_EARLY = 30 * 60 * 1000;  // a game's lobby opens 30 min before kickoff
 const DROP_LIMIT = 5 * 60 * 1000;   // gone 5 min during a live game = forfeit
@@ -7,7 +8,7 @@ const HUT = 700;                    // clients show the question, then start the
 const LAG = 1500;                   // network allowance when checking a reported answer time
 const EMOTES = 6;                   // preset quick-chat lines, defined in the client
 const R = QB.R, other = s => (s === 'a' ? 'b' : 'a');
-const blankStats = () => ({ r: 0, t: 0, c: 0, ms: 0, td: 0, streak: 0, best: 0, cats: {} });
+const blankStats = () => ({ r: 0, t: 0, c: 0, ms: 0, td: 0, pen: 0, streak: 0, best: 0, cats: {} });
 
 module.exports = function game(ctx) {
   const { io } = ctx;
@@ -35,7 +36,7 @@ module.exports = function game(ctx) {
   }
   const pubState = r => {
     const s = r.st; if (!s) return null;
-    return { off: s.off, y: s.y, down: s.down, fd: s.fd, score: s.score, drive: s.drive, drives: s.drives, ot: s.ot, phase: s.phase, blitz: s.blitz, clock: s.clock, qid: s.qid, play: s.play, paused: r.paused, half: halfInfo(r) };
+    return { off: s.off, y: s.y, down: s.down, fd: s.fd, score: s.score, drive: s.drive, drives: s.drives, ot: s.ot, phase: s.phase, toss: s.toss || null, halfDone: !!s.halfDone, blitz: s.blitz, clock: s.clock, qid: s.qid, play: s.play, paused: r.paused, half: halfInfo(r) };
   };
   const emitState = r => io.to(r.g.id).emit('state', pubState(r));
   const liveScore = r => io.to('L:' + r.L.code).emit('live', { gid: r.g.id, score: r.st.score, off: r.st.off });
@@ -49,11 +50,23 @@ module.exports = function game(ctx) {
     const subs = subsOf(r.L), fallback = () => QB.pick(subs.length ? subs : ['math']);
     r.st.halfSubj = [subs.includes(r.pick.a) ? r.pick.a : fallback(), subs.includes(r.pick.b) ? r.pick.b : fallback()];
     ctx.emitLeague(r.L);
-    startDrive(r, 'a', 25);
+    // Coin toss: the winner either takes the ball or defers. Either way the home player receives the opening kickoff.
+    const won = Math.random() < 0.5 ? 'a' : 'b';
+    r.st.toss = { won, call: Math.random() < 0.5 ? 'heads' : 'tails', choice: won === 'a' ? 'receive' : 'defer' };
+    r.st.phase = 'toss'; r.st.off = 'a'; emitState(r);
+    later(r, 6500, () => kickoff(r));
   }
+  // Opening kickoff: both players get a warm-up question. The returner (offense) vs the coverage team (defense).
+  function kickoff(r) { const s = r.st; if (!s) return; s.off = 'a'; s.play = 'kr'; s.y = 25; s.down = 1; s.fd = 35; ask(r, 'easy'); }
   function startDrive(r, team, y) {
     const s = r.st; s.off = team; s.y = y; s.down = 1; s.fd = Math.min(100, y + 10); s.drive[team]++; s.plays = 0;
     callPhase(r);
+  }
+  function halftime(r, team, y) {
+    const s = r.st; s.halfDone = true; s.phase = 'half'; s.acks = new Set(); s.next = () => startDrive(r, team, y);
+    const box = x => ({ r: x.r, t: x.t, td: x.td, pen: x.pen });
+    emitState(r); io.to(r.g.id).emit('half', { score: s.score, a: box(s.stats.a), b: box(s.stats.b) });
+    later(r, 25000, () => advance(r));
   }
   function callPhase(r) { const s = r.st; s.phase = 'call'; s.play = null; s.blitz = false; emitState(r); later(r, 30000, () => onCall(r, s.off, 'pass')); }
   function patPhase(r) { const s = r.st; s.phase = 'pat'; s.play = null; emitState(r); later(r, 30000, () => onPat(r, s.off, 'kick')); }
@@ -106,10 +119,26 @@ module.exports = function game(ctx) {
     const res = { play, blitz: bl, off, a: s.ans.a || none, b: s.ans.b || none, gap: Math.round(Math.abs(gap) * 10) / 10 };
     if (O.ok && !D.ok) { win = 'off'; size = 'big'; } else if (!O.ok && D.ok) { win = 'def'; size = 'big'; }
     else if (O.ok && D.ok) { win = gap >= 0 ? 'off' : 'def'; size = lvl(Math.abs(gap)); }
-    if (play === 'fg') {
-      const good = O.ok && !(win === 'def' && size !== 'sm');
-      if (good) { s.score[off] += 3; kind = 'fg'; } else kind = D.ok && O.ok ? 'blocked' : 'fgmiss';
-      next = () => nextDrive(r, def, good ? 25 : Math.max(20, 100 - s.y));
+    const fO = O.none ? 1 : O.ms / lim, fD = D.none ? 1 : D.ms / lim;
+    const flag = key => { const e = RULES.enforce(key, s.y, s.fd, s.down); e.by = RULES.PEN[key].on === 'off' ? off : def; return e; };
+    let pen = null;
+    if (play === 'kr') {
+      // Opening kickoff return: the returner's answer against the coverage team's
+      const T = { off: { big: [38, 50], med: [30, 37], sm: [26, 30] }, def: { sm: [20, 25], med: [14, 19], big: [8, 13] } };
+      let spotY = win ? R(...T[win][size]) : 25; kind = win ? 'kr' : 'touchback';
+      if (win === 'off' && size === 'big' && fO < 0.15 && Math.random() < 0.15) kind = 'krtd';
+      else if (!O.ok && !O.none && fO < RULES.RUSH && kind !== 'touchback') { pen = { key: 'ibb', n: RULES.PEN.ibb.n, on: 'off', sig: 'push', why: RULES.PEN.ibb.why, yds: -Math.min(10, Math.floor(spotY / 2)), by: off }; spotY += pen.yds; }
+      if (kind === 'krtd') { s.score[off] += 6; s.stats[off].td++; s.drive[off]++; s.y = 100; gain = 100; next = () => patPhase(r); }
+      else { gain = spotY; s.y = spotY; next = () => startDrive(r, off, spotY); }
+      if (kind === 'krtd' || (win === 'off' && size === 'big')) { const sc = kind === 'krtd' ? 150 : spotY; if (!s.big || sc > s.big.score) s.big = { score: sc, who: r.g[off], text: kind === 'krtd' ? 'kickoff return touchdown' : `kickoff return to the ${spotY > 50 ? 'opponent ' + (100 - spotY) : spotY}` }; }
+    } else if (play === 'fg') {
+      // A rushed wrong answer or no answer on a field goal try: false start or delay, 5 yards back, kick again
+      if (O.none || (!O.ok && fO < RULES.RUSH)) { pen = flag(O.none ? 'delay' : 'falseStart'); s.y = pen.y; kind = 'pen'; next = () => { s.phase = 'q'; s.play = 'fg'; ask(r, 'med'); }; }
+      else {
+        const good = O.ok && !(win === 'def' && size !== 'sm');
+        if (good) { s.score[off] += 3; kind = 'fg'; } else kind = D.ok && O.ok ? 'blocked' : 'fgmiss';
+        next = () => nextDrive(r, def, good ? 25 : Math.max(20, 100 - s.y));
+      }
     } else if (play === 'kick' || play === 'two') {
       const pts = play === 'kick' ? 1 : 2, good = O.ok && !(win === 'def' && (play === 'two' || size !== 'sm'));
       if (good) s.score[off] += pts; kind = good ? 'pat' : 'patmiss'; gain = pts;
@@ -125,11 +154,27 @@ module.exports = function game(ctx) {
         else { kind = play === 'run' ? 'stuff' : 'sack'; gain = -(play === 'run' ? R(3, 5) : R(7, 10)); }
         if (bl && gain < 0) gain = Math.round(gain * 1.5);
       } else { kind = play === 'run' ? 'stuff' : 'inc'; gain = 0; }
+      // Flags, decided by who was wrong and how fast
+      const preO = O.none ? 'delay' : (!O.ok && fO < RULES.RUSH ? 'falseStart' : null);
+      const preD = !D.none && !D.ok && fD < RULES.RUSH ? 'offside' : null;
+      if (preO && preD) { pen = { key: 'offset', n: 'Offsetting penalties', sig: 'offset', offsetting: true, yds: 0, y: s.y, fd: s.fd, down: s.down, why: 'Both players guessed too fast. Nobody gains: replay the down.' }; kind = 'pen'; gain = 0; }
+      else if (preO) { pen = flag(preO); kind = 'pen'; gain = 0; }
+      else if (preD) {
+        // Offside gives the offense a free play: keep the play if it beat 5 yards, otherwise take the flag
+        if ((kind === 'gain' && gain >= 5)) pen = Object.assign(flag('offside'), { declined: true });
+        else { pen = flag('offside'); kind = 'pen'; gain = 0; }
+      } else if (win === 'def' && size !== 'sm' && kind !== 'int' && Math.random() < 0.3) { pen = flag(play === 'run' ? 'holdO' : play === 'bomb' ? 'opi' : 'grounding'); kind = 'pen'; gain = 0; }
+      else if (!O.ok && !D.ok && !O.none && !D.none && play !== 'run' && Math.random() < 0.4) { pen = flag(D.ms < O.ms ? 'dpi' : 'holdO'); kind = 'pen'; gain = 0; }
+      else if (win === 'off' && !D.ok && fO < RULES.QUICK && Math.random() < 0.4) pen = { bonus: true, key: play === 'run' ? 'facemask' : 'roughing' };
       s.plays++;
       if (kind === 'int') { res.turnover = 'int'; next = () => nextDrive(r, def, Math.max(20, Math.min(80, 100 - (s.y + 15)))); }
-      else {
+      else if (kind === 'pen') {
+        if (!pen.offsetting) { s.y = pen.y; s.fd = pen.fd; s.down = pen.down; if (pen.first) res.first = true; }
+        if (s.down > 4) { res.turnover = 'downs'; next = () => nextDrive(r, def, 100 - s.y); } else next = () => callPhase(r);
+      } else {
         s.y = Math.max(1, Math.min(100, s.y + gain));
-        if (s.y >= 100) { kind = 'td'; s.score[off] += 6; s.stats[off].td++; next = () => patPhase(r); }
+        if (s.y >= 100) { kind = 'td'; s.score[off] += 6; s.stats[off].td++; next = () => patPhase(r); if (pen && pen.bonus) pen = null; }
+        else if (pen && pen.bonus) { pen = Object.assign(RULES.enforce(pen.key, s.y, s.fd, s.down), { bonus: true, by: def }); s.y = pen.y; s.fd = pen.fd; s.down = 1; res.first = true; next = () => callPhase(r); }
         else if (kind === 'gain' && s.y >= s.fd) { res.first = true; s.down = 1; s.fd = Math.min(100, s.y + 10); next = () => callPhase(r); }
         else { s.down++; if (s.down > 4) { res.turnover = 'downs'; next = () => nextDrive(r, def, 100 - s.y); } else next = () => callPhase(r); }
         if (!res.turnover && kind !== 'td' && s.plays >= 14) { res.turnover = 'stall'; next = () => nextDrive(r, def, 25); }
@@ -140,14 +185,16 @@ module.exports = function game(ctx) {
         s.big = { score, who: pid, text: kind === 'int' ? 'interception' : `${gain}-yard ${play === 'run' ? 'run' : play === 'bomb' ? 'deep bomb' : 'pass'}${kind === 'td' ? ' touchdown' : ''}` };
       }
     }
+    if (pen && pen.by && !pen.declined && !pen.offsetting) s.stats[pen.by].pen++;
+    if (pen) { pen.call = pen.offsetting ? 'Offsetting penalties. Replay the down.' : pen.declined ? `${pen.n}. The offense declines: the play stands.` : pen.key === 'ibb' ? `${pen.n}. Ten yards from the end of the return.` : RULES.call(pen); res.pen = pen; }
     s.total++;
     Object.assign(res, { kind, gain, y: s.y, score: s.score, ans: s.q.ans, why: s.q.why, q: s.q, qid: s.qid });
     s.last = res; s.next = next; s.acks = new Set();
     io.to(r.g.id).emit('result', res); liveScore(r);
     later(r, 15000, () => advance(r));
   }
-  function onNext(r, side) { const s = r.st; if (!s || s.phase !== 'result') return; s.acks.add(side); if (s.acks.has('a') && s.acks.has('b')) advance(r); }
-  function advance(r) { const s = r.st; if (!s || s.phase !== 'result' || r.paused) return; clearTimeout(r.timer); const n = s.next; s.next = null; n(); }
+  function onNext(r, side) { const s = r.st; if (!s || (s.phase !== 'result' && s.phase !== 'half')) return; s.acks.add(side); if (s.acks.has('a') && s.acks.has('b')) advance(r); }
+  function advance(r) { const s = r.st; if (!s || (s.phase !== 'result' && s.phase !== 'half') || r.paused) return; clearTimeout(r.timer); const n = s.next; s.next = null; n(); }
   function punt(r) {
     const s = r.st, def = other(s.off), land = Math.min(95, s.y + R(35, 45));
     const res = { play: 'punt', kind: 'punt', off: s.off, gain: land - s.y, y: land, score: s.score, qid: s.qid };
@@ -159,6 +206,7 @@ module.exports = function game(ctx) {
     if (team === 'a' && s.drive.a >= s.drives) {
       if (s.score.a === s.score.b && s.ot < 3) { s.ot++; s.drives++; } else return finish(r);
     }
+    if (!s.halfDone && !s.ot && s.drives >= 2 && s.drive.a + s.drive.b === s.drives) return halftime(r, team, y);
     startDrive(r, team, y);
   }
   function finish(r, forfeitTo) {
@@ -169,7 +217,7 @@ module.exports = function game(ctx) {
       g.w = s.score.a > s.score.b ? g.a : s.score.b > s.score.a ? g.b : (s.stats.a.r >= s.stats.b.r ? g.a : g.b);
     }
     if (s) {
-      const box = x => ({ r: x.r, t: x.t, c: x.c, ms: x.ms, td: x.td, best: x.best });
+      const box = x => ({ r: x.r, t: x.t, c: x.c, ms: x.ms, td: x.td, best: x.best, pen: x.pen });
       g.recap = { a: box(s.stats.a), b: box(s.stats.b), plays: s.total, big: s.big ? { who: s.big.who, text: s.big.text } : null };
       for (const side of ['a', 'b']) { const p = L.players.find(x => x.id === g[side]); if (p) ctx.leagues.addCats(p, s.stats[side].cats); }
     }
@@ -198,6 +246,8 @@ module.exports = function game(ctx) {
     if (s.phase === 'call') callPhase(r);
     else if (s.phase === 'pat') patPhase(r);
     else if (s.phase === 'q') ask(r, s.tier);           // a fresh question, with full time for both
+    else if (s.phase === 'toss') later(r, 2000, () => kickoff(r));
+    else if (s.phase === 'half') { emitState(r); later(r, 15000, () => advance(r)); }
     else if (s.phase === 'result') { s.acks = new Set(); emitState(r); io.to(r.g.id).emit('result', s.last); later(r, 15000, () => advance(r)); }
   }
   function leave(sock) {

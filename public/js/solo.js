@@ -11,7 +11,7 @@ function title(){if(SEA&&SEA.subjects)opt.subjects=[...SEA.subjects];scrollTo(0,
  <div class="lab">Regular season</div><div class="row">${[4,6,8].map(n=>`<button class="tog" data-a="games" data-v="${n}" aria-pressed="${opt.games===n}">${n} games</button>`).join('')}</div>
  <div class="lab">Game length</div><div class="row"><button class="tog" data-a="len" data-v="2" aria-pressed="${opt.len===2}">2 quarters</button><button class="tog" data-a="len" data-v="4" aria-pressed="${opt.len===4}">4 quarters</button></div>
  <div class="lab">Play clock</div><div class="row"><button class="tog" data-a="clock" data-v="normal" aria-pressed="${opt.clock==='normal'}">Normal</button><button class="tog" data-a="clock" data-v="rookie" aria-pressed="${opt.clock==='rookie'}">Rookie +12s</button></div>
- <div class="row" style="margin-top:18px"><button class="btn dk" data-a="av-solo">${avImg(opt.team||'MSST',SOLO_AV,'av xs')} My player</button><button class="btn go" data-a="start" ${t?'':'disabled'}>${t?`Start season: ${esc(t.n)}`:'Pick a team first'}</button><button class="btn dk" data-a="title">Back</button><button class="btn dk" data-a="pb">Playbook</button>${SEA||HIST.length?'<button class="btn dk" data-a="results">Results</button>':''}<button class="btn dk" data-a="mute">${muted?'Sound off':'Sound on'}</button></div>
+ <div class="row" style="margin-top:18px"><button class="btn dk" data-a="av-solo">${avImg(opt.team||'MSST',SOLO_AV,'av xs')} My player</button><button class="btn go" data-a="start" ${t?'':'disabled'}>${t?`Start season: ${esc(t.n)}`:'Pick a team first'}</button><button class="btn dk" data-a="title">Back</button><button class="btn dk" data-a="pb">Playbook</button>${SEA||HIST.length?'<button class="btn dk" data-a="results">Results</button>':''}<button class="btn dk" data-a="mute">${muted?'Sound off':'Sound on'}</button>${annBtn()}</div>
  <p class="note">Teams are ranked in a Top 25 poll that moves every week. The higher a team is ranked, the less time you get per question: #1 gives you only 9 seconds. Win to climb the poll. Top 4 in each conference make the playoff. Win your conference, then beat the other conference's champ for the national title.</p>`}
 
 /* ---------- season ---------- */
@@ -60,21 +60,47 @@ function poHub(){ensurePoll();const po=SEA.po,me=SEA.team,mt=TM[me];
  <div class="row" style="margin-top:18px">${SEA.phase==='done'?'<button class="btn go" data-a="newsea">New season</button>':''}<button class="btn dk" data-a="results">Results</button><button class="btn dk" data-a="title">Main menu</button></div>`}
 
 /* ---------- game ---------- */
-function resume(){G=savedG;savedG=null;atk++;attracting=false;scrollTo(0,0);sfx.whistle();const pd=G.pending;
+function resume(){G=savedG;savedG=null;atk++;attracting=false;scrollTo(0,0);sfx.whistle();GD.night=!!G.night;const pd=G.pending;if(G.phase==='toss'||G.phase==='kr')return toss();
  if(pd){G.pending=null;return pd.t==='end'?endGame():newDrive(pd.y,'GAME RESUMED.')}
  if(G.phase==='pat')return pat();if(G.phase==='def')return G.dq>=3?tally():show('Defense',`Game resumed. ${G.stops} of ${G.dq} stops so far.`,'Next snap',defSnap);callPlay()}
-function startGame(opp,kind){savedG=null;const clk=clockFor(opp);scrollTo(0,0);atk++;attracting=false;G={opp,kind,clk,q:1,len:SEA.len,len0:SEA.len,me:0,them:0,streak:0,best:0,right:0,total:0,stats:{},phase:'off'};sfx.whistle();newDrive(25,`KICKOFF! ${esc(TM[SEA.team].id)} BALL AT THE 25.`)}
-const usScene=type=>makeScene({avOff:myAv(),off:home(TM[SEA.team]),def:away(TM[G.opp]),d:1,x0:wx(type==='kick'&&G.phase==='pat'?97:G.ball),type,L:TM[SEA.team],R:TM[G.opp],los:wx(G.phase==='pat'?97:G.ball),fd:G.phase==='off'?wx(G.fd):null});
-const themScene=type=>makeScene({avDef:myAv(),off:away(TM[G.opp]),def:home(TM[SEA.team]),d:-1,x0:wx(G.rb),type,L:TM[SEA.team],R:TM[G.opp],los:wx(G.rb),fd:null});
+function startGame(opp,kind){savedG=null;pbpClear();const clk=clockFor(opp);scrollTo(0,0);atk++;attracting=false;G={opp,kind,clk,q:1,len:SEA.len,len0:SEA.len,me:0,them:0,streak:0,best:0,right:0,total:0,stats:{},phase:'toss'};
+ // Home and away, day or night. The title game is at a neutral site.
+ const rk=rank(opp),mr=rank(SEA.team);G.home=kind==='season'?SEA.week%2===0:kind==='practice'?true:SEA.po&&SEA.po.r===2?null:(mr||99)<=(rk||99);
+ G.night=kind!=='practice'&&(kind!=='season'||(!!rk&&rk<=10)||SEA.week===SEA.games-1);GD.night=G.night;sfx.whistle();toss()}
+const homeSide=()=>G.home===false?'R':G.home===null?'':'L';
+function dress(sc,side,type){sc.night=GD.night;
+ if(side==='off'){if(type==='kick')crowdFor(sc,{down:0,kick:true});else if(G.phase==='off'){sc.dd={down:G.down,togo:G.fd-G.ball,goal:G.fd>=100};crowdFor(sc,{down:G.down,homeOnD:false,shakeMe:G.home===false,say:false})}}
+ else{const big=G.dq===2;sc.crowdLv=big?1:.6;sc.chant=big&&G.home===true}
+ return sc}
+/* ---- coin toss and the opening kickoff ---- */
+function toss(){const me=TM[SEA.team],op=TM[G.opp];G.phase='toss';hud();persist();scene=tossScene(me,op,homeSide());
+ const site=G.home===null?'a neutral site':`${school(G.home===false?G.opp:SEA.team)}`;
+ say(G.night?'UNDER THE LIGHTS TONIGHT!':'IT\'S GAME DAY!');announce(`Welcome to ${G.home===null?'the national championship':school(G.home===false?G.opp:SEA.team)+' football'}${G.night?', under the lights':''}. ${school(SEA.team)} versus ${school(G.opp)}.`);
+ P.innerHTML=`<h2>Coin toss</h2><p class="sub">${G.night?'A night game under the lights. ':''}The captains meet at midfield at ${esc(site)}. ${G.home===false?'You are the visitors, so you call it.':'The visitors let you call it.'}</p>
+ <div class="plays"><button class="play" data-a="toss" data-v="heads"><b>Heads</b></button><button class="play" data-a="toss" data-v="tails"><b>Tails</b></button></div>`}
+async function doToss(call){const g0=G,res=Math.random()<.5?'heads':'tails',won=res===call;P.innerHTML='<p class="lab">The coin is in the air…</p>';announce(`${call} is the call.`);
+ await flipCoin(scene,res);if(G!==g0)return;
+ const t=won?`It's ${res}. You win the toss and take the ball.`:`It's ${res}. ${esc(TM[G.opp].n)} win the toss and defer to the second half. You receive.`;
+ ban(won?'YOU WIN THE TOSS':'THEY DEFER',won?'#ffe14d':'#fff');announce(won?`It is ${res}. ${school(SEA.team)} wins the toss and will receive.`:`It is ${res}. ${school(G.opp)} wins the toss and defers. ${school(SEA.team)} will receive.`);
+ P.innerHTML=`<h2>${won?'You won the toss!':'They deferred'}</h2><p class="sub">${t}</p><p class="sub"><b>Opening kickoff:</b> answer the warm-up question to set up your return. Right and fast breaks a big one. A rushed wrong answer draws a block-in-the-back flag.</p><div class="row"><button class="btn go" data-a="kr" id="nx">Kickoff!</button></div>`;$('#nx').focus({preventScroll:true})}
+function openingKick(){G.phase='kr';persist();const me=TM[SEA.team],op=TM[G.opp];const hs=homeSide();
+ scene=kickScene({rec:hs==='R'?away(me):home(me),kick:hs==='R'?home(op):away(op),L:me,R:op,recDir:1,home:hs});say('KICKOFF! RETURN TEAM, GET READY.');ask('kr')}
+// After a score: a quick kickoff with no question, usually a touchback
+async function autoKick(recUser){const me=TM[SEA.team],op=TM[G.opp],hs=homeSide(),g0=G;
+ const sc=kickScene({rec:recUser?(hs==='R'?away(me):home(me)):(hs==='R'?home(op):away(op)),kick:recUser?(hs==='R'?home(op):away(op)):(hs==='R'?away(me):home(me)),L:me,R:op,recDir:recUser?1:-1,home:hs});
+ scene=sc;P.innerHTML='<p class="lab">Kickoff…</p>';crowdOn(.7);const tb=Math.random()<.6,spotY=tb?25:R(18,30);
+ await kickoffAnim(sc,{spot:spotY,touchback:tb,team:recUser?SEA.team:G.opp});crowdOff();sfx.whistle();return G===g0}
+const usScene=type=>dress(makeScene({home:homeSide(),avOff:myAv(),off:home(TM[SEA.team]),def:away(TM[G.opp]),d:1,x0:wx(type==='kick'&&G.phase==='pat'?97:G.ball),type,L:TM[SEA.team],R:TM[G.opp],los:wx(G.phase==='pat'?97:G.ball),fd:G.phase==='off'?wx(G.fd):null}),'off',type);
+const themScene=type=>dress(makeScene({home:homeSide(),avDef:myAv(),off:away(TM[G.opp]),def:home(TM[SEA.team]),d:-1,x0:wx(G.rb),type,L:TM[SEA.team],R:TM[G.opp],los:wx(G.rb),fd:null}),'def');
 function newDrive(y,msg){G.pending=null;G.phase='off';G.ball=y;G.down=1;G.fd=Math.min(y+10,100);say(msg);callPlay()}
 const play=(v,n,y,s)=>`<button class="play" data-a="call" data-v="${v}"><b>${n}</b><span class="y">${y}</span><small>${s}</small></button>`;
-function callPlay(){hud();persist();scene=usScene('pass');const four=G.down===4,fg=four&&G.ball>=60;
+function callPlay(){hud();persist();scene=usScene('pass');const four=G.down===4,fg=four&&G.ball>=60;if(G.down>=3)announce(`${G.down===3?'Third':'Fourth'} down, ${G.fd>=100?'goal to go':sayNum(G.fd-G.ball)+' to go'}.`);
  P.innerHTML=`<h2>${ord(G.down)} &amp; ${G.fd>=100?'goal':G.fd-G.ball}</h2><p class="sub">Ball on the ${spot(G.ball).toLowerCase()}. ${four?'Last down: go for it, kick, or punt.':'Call your play.'} Play clock: <b>${G.clk||20} seconds</b>${rank(G.opp)?` against #${rank(G.opp)} ${esc(TM[G.opp].n)}`:''}.${G.streak>=3?' You are ON FIRE: yards × 1.5!':''}</p>
  <div class="plays">${play('run','Run','4–7 yds','Easy question. Miss = stuffed.')}${play('pass','Pass','10–18 yds','Medium question. Miss = sacked.')}${play('bomb','Deep bomb','30–45 yds','Hard question. Miss = picked off!')}
  ${fg?`<button class="play alt" data-a="call" data-v="fg"><b>Field goal</b><span class="y">3 pts</span><small>${100-G.ball+17}-yard try. Medium question.</small></button>`:''}${four?`<button class="play alt" data-a="call" data-v="punt"><b>Punt</b><small>No question. Give it away and play defense.</small></button>`:''}</div>`}
-const LBL={run:'Run play',pass:'Pass play',bomb:'Deep bomb',fg:'Field goal',kick:'Extra point',two:'2-point try',def:'Defense'};
+const LBL={kr:'Kickoff return',run:'Run play',pass:'Pass play',bomb:'Deep bomb',fg:'Field goal',kick:'Extra point',two:'2-point try',def:'Defense'};
 let last='';
-function ask(mode){if(innerWidth<1000)scrollTo(0,0);const tier={run:'easy',pass:'med',bomb:'hard',fg:'med',kick:'easy',two:'hard',def:'any'}[mode];
+function ask(mode){if(innerWidth<1000)scrollTo(0,0);const tier={kr:'easy',run:'easy',pass:'med',bomb:'hard',fg:'med',kick:'easy',two:'hard',def:'any'}[mode];
  const q=QB.make(pick(subs()),tier,last);last=q.cat;
  const ck=(G.clk||20)*1000,lim=ck+(q.kind==='ord'?ck:0),t0=performance.now()+700;
  G.cur={mode,q,t0,lim,done:0};G.sel=[];scene.lt0=t0;scene.ld=lim;setTimeout(()=>{if(G&&G.cur&&G.cur.q===q&&!G.cur.done){scene.mode='live';sfx.hut();crowdOn()}},650);
@@ -93,56 +119,98 @@ async function finish(ok,el,timeout){const c=G&&G.cur;if(!c||c.done)return;c.don
  for(const s of [G.stats,SEA.stats]){const st=s[q.cat]||(s[q.cat]=[0,0]);st[1]++;if(ok)st[0]++}
  G.total++;if(ok){G.right++;G.streak++;G.best=Math.max(G.best,G.streak);sfx.good()}else{G.streak=0;sfx.bad()}
  const picked=q.kind==='mc'&&el?q.choices[+el.dataset.i]:q.kind==='cmp'&&el?esc(el.dataset.v):q.kind==='ord'&&!timeout?G.sel.map(i=>q.items[i].h).join(' &lt; '):null;
- const r=resolve(ok,ok&&ms<(q.kind==='ord'?15000:6000));$('#fbx').innerHTML='<p class="lab">Play is live…</p>';
+ const f=clamp(ms/c.lim,0,1),r=resolve(ok,ok&&ms<(q.kind==='ord'?15000:6000),f,!!timeout);$('#fbx').innerHTML='<p class="lab">Play is live…</p>';
  await r.anim();crowdOff();sfx.whistle();if(G!==g0)return;hud();if(!ok)openWork(q,picked,timeout);
- $('#fbx').innerHTML=`<div class="fb${ok?'':' bad'}"><h3>${timeout?'Too slow!':r.h}</h3><p class="out">${r.t}</p><div class="clip"><b>Coach's clipboard</b>${q.why}</div><button class="btn go" data-a="next" id="nx">${r.btn||'Next play'}</button></div>`;
- G.next=r.next;$('#nx').focus({preventScroll:true})}
-function resolve(ok,fast){const m=G.cur.mode,sc=scene,me=TM[SEA.team],cols=[me.p,me.s,'#ffe14d','#fff'];
- const td_=async()=>{ban('TOUCHDOWN!','#ffe14d');sfx.td(SEA.team);boom(cols);await wait(1200)};
- if(m==='run'||m==='pass'||m==='bomb'){
-  if(ok){let g=R(...{run:[4,7],pass:[10,18],bomb:[30,45]}[m]);const notes=[];if(fast){g+=3;notes.push('+3 speed burst')}if(G.streak>=4){g=Math.round(g*1.5);notes.push('on fire × 1.5')}
+ $('#fbx').innerHTML=`<div class="fb${ok&&!r.flag?'':' bad'}"><h3>${timeout&&!r.flag?'Too slow!':r.h}</h3><p class="out">${r.t}</p><div class="clip"><b>Coach's clipboard</b>${q.why}</div><button class="btn go" data-a="next" id="nx">${r.btn||'Next play'}</button></div>`;
+ G.next=r.next;if(r.flag)G.pens=(G.pens||0)+1;$('#nx').focus({preventScroll:true});if(innerWidth>=1000)$('#nx').scrollIntoView({block:'nearest'})}
+function resolve(ok,fast,f=.5,none=false){const m=G.cur.mode,sc=scene,me=TM[SEA.team],cols=[me.p,me.s,'#ffe14d','#fff'],num=myAv().num;
+ const td_=async()=>{ban('TOUCHDOWN!','#ffe14d');sfx.td(SEA.team);boom(cols);refSignal(sc,'td',2600);announce(`Touchdown, ${school(SEA.team)}!`);await wait(1200)};
+ const flagRes=(e,t,extra)=>Object.assign({h:`Flag: ${e.n}`,t:`${e.why} ${t||RULES.call(e)}`,flag:e},extra);
+ // Opening kickoff return
+ if(m==='kr'){let spotY,td=false,flag=null;
+  if(none)spotY=R(8,12);else if(!ok)spotY=R(12,20);else if(f<RULES.QUICK){spotY=R(35,48);td=f<.15&&Math.random()<.12}else spotY=R(25,34);
+  if(!ok&&!none&&f<RULES.RUSH){spotY=R(24,30);flag={key:'ibb',n:RULES.PEN.ibb.n,sig:'push',why:RULES.PEN.ibb.why,yds:-10,call:`${RULES.PEN.ibb.n}. Ten yards from the end of the return.`}}
+  const end=flag?spotY-10:spotY;if(td)G.me+=6;
+  const anim=async()=>{await kickoffAnim(sc,{spot:spotY,td,team:SEA.team});if(td)boom(cols);if(flag)await flagSequence(sc,flag,wx(spotY),num)};
+  if(td){say(`KICKOFF RETURN TOUCHDOWN, ${esc(me.n.toUpperCase())}!`);return{h:'Return touchdown!',t:'You took the opening kick all the way back! Now the extra point.',btn:'Extra point',next:pat,anim}}
+  if(flag)return flagRes(flag,`Ten yards back from the end of the return: you start at the ${end}.`,{next:()=>newDrive(end,`${esc(me.id)} BALL AT THE ${end}.`),btn:'First play',anim});
+  const h=none?'Pinned deep':!ok?'Short return':spotY>=35?'Big return!':'Solid return';
+  return{h,t:none?'Nobody called for the ball and it bounced around. You start deep in your own end.':!ok?`Tackled at the ${end}.`:`Returned to the ${end}${spotY>=35?': great field position!':'.'}`,next:()=>newDrive(end,`${esc(me.id)} BALL AT THE ${end}.`),btn:'First play',anim}}
+ if(m==='run'||m==='pass'||m==='bomb'){const J=RULES.soloOff(m,ok,f,none);
+  // A guess or a timeout: the play never happens
+  if(J.pre){const e=RULES.enforce(J.pre,G.ball,G.fd,G.down);G.ball=e.y;G.fd=e.fd;G.down=e.down;say(`FLAG! ${e.n.toUpperCase()}.`);
+   return flagRes(e,'',{next:callPlay,anim:async()=>{await preSnapAnim(sc,J.pre);await flagSequence(sc,e,sc.x0,num)}})}
+  if(ok){let g=R(...{run:[4,7],pass:[10,18],bomb:[30,45]}[m]);const notes=[];if(fast&&!J.bonus){g+=3;notes.push('+3 speed burst')}if(G.streak>=4){g=Math.round(g*1.5);notes.push('on fire × 1.5')}
    const from=G.ball;G.ball=Math.min(100,G.ball+g);g=G.ball-from;const td=G.ball>=100,ex=notes.length?` (${notes.join(', ')})`:'';
    const fn=m==='run'?runAnim:catchAnim;
    if(td){G.me+=6;say(`TOUCHDOWN ${esc(me.n.toUpperCase())}! ${g} YARDS!`);return{h:'Touchdown!',t:`${g}-yard score${ex}. Now the extra point.`,btn:'Extra point',next:pat,anim:async()=>{await fn(sc,g,true);await td_()}}}
-   const first=G.ball>=G.fd;say(`${m==='run'?'HE FINDS A HOLE':'CAUGHT'} FOR ${g} YARDS!`);
-   if(first){G.down=1;G.fd=Math.min(G.ball+10,100)}else G.down++;
-   const anim=async()=>{await fn(sc,g,false);ban(first?'FIRST DOWN!':`+${g} YDS`,first?'#ffe14d':'#fff');await wait(800)};
+   // So fast the defense fouled trying to catch up: 15 more yards and a first down
+   let bonus=null;if(J.bonus){bonus=RULES.enforce(J.bonus,G.ball,G.fd,G.down);G.ball=bonus.y;G.fd=bonus.fd;G.down=1}
+   const first=!!bonus||G.ball>=G.fd;say(`${m==='run'?'HE FINDS A HOLE':'CAUGHT'} FOR ${g} YARDS!${bonus?' AND A FLAG ON THEM!':''}`);
+   if(!bonus){if(first){G.down=1;G.fd=Math.min(G.ball+10,100)}else G.down++}
+   const anim=async()=>{await fn(sc,g,false);ban(first&&!bonus?'FIRST DOWN!':`+${g} YDS`,first?'#ffe14d':'#fff');announce(callPlayText({kind:'gain',gain:g,play:m,first:first&&!bonus}));if(first&&!bonus)refSignal(sc,'first',2200);await wait(900);if(bonus)await flagSequence(sc,bonus,sc.ball.x,null)};
+   if(bonus)return{h:`+${g} yards, and a flag on them!`,t:`Gain of ${g}${ex}. Then ${bonus.n.toLowerCase()}: ${bonus.why} ${RULES.call(bonus)}`,next:callPlay,anim};
    if(first)return{h:'First down!',t:`Gain of ${g}${ex}. Move the chains.`,next:callPlay,anim};
    if(G.down>4)return{h:`+${g} yards`,t:`Gain of ${g}${ex}, but short. Turnover on downs.`,next:defense,btn:'Play defense',anim};
    return{h:`+${g} yards`,t:`Gain of ${g}${ex}. ${ord(G.down)} down next.`,next:callPlay,anim}}
-  if(m==='bomb'){say('INTERCEPTED! THE SAFETY JUMPED THE ROUTE.');return{h:'Intercepted!',t:'The deep ball got picked off. Defense, you are up.',next:defense,btn:'Play defense',anim:async()=>{await intAnim(sc);ban('INTERCEPTED!','#ff6060');await wait(900)}}}
+  // A wrong answer can draw a flag instead of a sack or a stuff
+  if(J.swap){const e=RULES.enforce(J.swap,G.ball,G.fd,G.down);G.ball=e.y;G.fd=e.fd;G.down=e.down;say(`FLAG! ${e.n.toUpperCase()}.`);
+   const anim=async()=>{await (J.swap==='holdO'?stuffAnim:incAnim)(sc);await flagSequence(sc,e,sc.x0,num)};
+   return flagRes(e,'',G.down>4?{next:defense,btn:'Play defense',anim}:{next:callPlay,anim})}
+  if(m==='bomb'){say('INTERCEPTED! THE SAFETY JUMPED THE ROUTE.');return{h:'Intercepted!',t:'The deep ball got picked off. Defense, you are up.',next:defense,btn:'Play defense',anim:async()=>{await intAnim(sc);ban('INTERCEPTED!','#ff6060');announce('Intercepted!');refSignal(sc,'first',2400,-sc.d);await wait(900)}}}
   const run=m==='run',loss=run?2:5;G.ball=Math.max(1,G.ball-loss);G.down++;say(run?'STUFFED AT THE LINE!':'SACKED! THE PASS RUSH GOT HOME.');
-  const anim=async()=>{await (run?stuffAnim:sackAnim)(sc);ban(run?'STUFFED!':'SACKED!','#ff6060');await wait(900)};
+  const anim=async()=>{await (run?stuffAnim:sackAnim)(sc);ban(run?'STUFFED!':'SACKED!','#ff6060');announce(run?'Stopped at the line.':`Sacked! Loss of ${sayNum(loss)}.`);await wait(900)};
   if(G.down>4)return{h:run?'Stuffed!':'Sacked!',t:`Loss of ${loss}. Turnover on downs.`,next:defense,btn:'Play defense',anim};
   return{h:run?'Stuffed!':'Sacked!',t:`Loss of ${loss} yards. ${ord(G.down)} down next.`,next:callPlay,anim}}
- if(m==='fg'||m==='kick'||m==='two'){const pts={fg:3,kick:1,two:2}[m];if(ok)G.me+=pts;say(ok?`IT'S GOOD! +${pts}`:'NO GOOD!');
-  const anim=m==='two'?async()=>{if(ok){await catchAnim(sc,4,true);ban('2 POINTS!','#ffe14d');sfx.td(SEA.team)}else{await sackAnim(sc);ban('NO GOOD','#ff6060')}await wait(900)}:async()=>{await kickAnim(sc,ok);ban(ok?"IT'S GOOD!":'NO GOOD!',ok?'#ffe14d':'#ff6060');if(ok)noise(1,.2);await wait(900)};
-  return{h:ok?`+${pts} point${pts>1?'s':''}`:'No good',t:ok?'Points on the board.':'Nothing this time.',next:defense,btn:'Play defense',anim}}
- if(m==='def'){G.dq++;const runP=sc.type==='run';
-  if(ok){G.stops++;const pickOff=G.stops===3&&G.dq===3;say(pickOff?'PICKED OFF! YOUR DEFENSE TAKES IT AWAY!':runP?'STUFFED! WHAT A STOP!':'SACK! YOUR D GOT HOME!');
-   return{h:pickOff?'Interception!':'Stop!',t:`Defense: ${G.stops} of ${G.dq} stops.`,next:G.dq<3?defSnap:tally,btn:G.dq<3?'Next snap':'See result',anim:async()=>{await (pickOff?intAnim:runP?stuffAnim:sackAnim)(sc);ban(pickOff?'INTERCEPTED!':runP?'STUFFED!':'SACK!','#ffe14d');if(pickOff){sfx.td(SEA.team);boom(cols)}await wait(900)}}}
+ if(m==='fg'||m==='kick'||m==='two'){const J=RULES.soloOff(m,ok,f,none);
+  if(J.pre){const e=RULES.enforce(J.pre,m==='fg'?G.ball:97,101,4);if(m==='fg')G.ball=e.y;e.call=`${e.n}. ${cap1(sayNum(Math.abs(e.yds)))} yard penalty. Kick it again.`;say(`FLAG! ${e.n.toUpperCase()}.`);
+   return flagRes(e,`Back ${Math.abs(e.yds)} yards. Try it again.`,{btn:'Try again',next:()=>{scene=usScene(m==='two'?'pass':'kick');ask(m)},anim:async()=>{await preSnapAnim(sc,J.pre);await flagSequence(sc,e,sc.x0,num)}})}
+  const pts={fg:3,kick:1,two:2}[m];if(ok)G.me+=pts;say(ok?`IT'S GOOD! +${pts}`:'NO GOOD!');
+  const anim=m==='two'?async()=>{if(ok){await catchAnim(sc,4,true);ban('2 POINTS!','#ffe14d');sfx.td(SEA.team)}else{await sackAnim(sc);ban('NO GOOD','#ff6060')}refSignal(sc,ok?'td':'inc',2200);announce(callPlayText({kind:ok?'pat':'patmiss',play:'two'}));await wait(900)}:async()=>{await kickAnim(sc,ok);ban(ok?"IT'S GOOD!":'NO GOOD!',ok?'#ffe14d':'#ff6060');refSignal(sc,ok?'td':'inc',2200);announce(callPlayText({kind:m==='fg'?(ok?'fg':'fgmiss'):(ok?'pat':'patmiss')}));if(ok)noise(1,.2);await wait(900)};
+  return{h:ok?`+${pts} point${pts>1?'s':''}`:'No good',t:ok?'Points on the board.':'Nothing this time.',next:ok?kickThenDefense:defense,btn:'Play defense',anim}}
+ if(m==='def'){const runP=sc.type==='run',J=RULES.soloDef(ok,f,none,runP),their=100-G.rb;G.dq++;
+  // A guess, a timeout, or some misses draw a flag on your defense: their yards, and the snap counts against you
+  if(J.pre||(!ok&&J.swap)){const key=J.pre||J.swap,e=RULES.enforce(key,their,101,1);G.rb=100-e.y;say(`FLAG ON YOUR DEFENSE: ${e.n.toUpperCase()}.`);
+   const anim=async()=>{if(J.pre)await preSnapAnim(sc,key);else if(runP)await runAnim(sc,4,false);else await incAnim(sc);await flagSequence(sc,e,sc.x0,num)};
+   return flagRes(e,`${cap1(sayNum(Math.abs(e.yds)))} yards for them, and the snap counts against you. Defense: ${G.stops} of ${G.dq} stops.`,{next:G.dq<3?defSnap:tally,btn:G.dq<3?'Next snap':'See result',anim})}
+  if(ok){G.stops++;const pickOff=G.stops===3&&G.dq===3;let hold=null;if(J.bonus){hold=RULES.enforce('holdO',their,101,1);G.rb=100-hold.y}
+   say(pickOff?'PICKED OFF! YOUR DEFENSE TAKES IT AWAY!':runP?'STUFFED! WHAT A STOP!':'SACK! YOUR D GOT HOME!');
+   return{h:pickOff?'Interception!':hold?'Stop, and a flag on them!':'Stop!',t:`Defense: ${G.stops} of ${G.dq} stops.${hold?` Your rush was so quick their lineman held: ${RULES.call(hold)} That pushes them back, out of field goal range if they stall.`:''}`,next:G.dq<3?defSnap:tally,btn:G.dq<3?'Next snap':'See result',
+    anim:async()=>{await (pickOff?intAnim:runP?stuffAnim:sackAnim)(sc);ban(pickOff?'INTERCEPTED!':runP?'STUFFED!':'SACK!','#ffe14d');announce(pickOff?'Intercepted!':runP?'Stopped at the line!':'Sacked!');if(pickOff){sfx.td(SEA.team);boom(cols);refSignal(sc,'first',2400,-sc.d)}await wait(900);if(hold)await flagSequence(sc,hold,sc.x0,null)}}}
   let g=Math.min(R(15,25),G.rb-1);const td=G.dq===3&&G.stops===0;if(td)g=G.rb;G.rb-=g;say(td?'TOUCHDOWN, '+esc(TM[G.opp].n.toUpperCase())+'.':`THEY PICK UP ${g} YARDS.`);
-  return{h:td?'They scored':'Big gain for them',t:`Defense: ${G.stops} of ${G.dq} stops.`,next:G.dq<3?defSnap:tally,btn:G.dq<3?'Next snap':'See result',anim:async()=>{await (runP?runAnim:catchAnim)(sc,g,td);ban(td?'TOUCHDOWN':`+${g} YDS`,'#ff6060');await wait(900)}}}}
+  return{h:td?'They scored':'Big gain for them',t:`Defense: ${G.stops} of ${G.dq} stops.`,next:G.dq<3?defSnap:tally,btn:G.dq<3?'Next snap':'See result',anim:async()=>{await (runP?runAnim:catchAnim)(sc,g,td);ban(td?'TOUCHDOWN':`+${g} YDS`,'#ff6060');announce(td?`Touchdown, ${school(G.opp)}.`:`They pick up ${sayNum(g)}.`);if(td)refSignal(sc,'td',2200);await wait(900)}}}}
+const cap1=s=>s[0].toUpperCase()+s.slice(1);
+async function kickThenDefense(){if(await autoKick(false))defense()}
 function pat(){G.phase='pat';hud();persist();scene=usScene('kick');P.innerHTML=`<h2>Extra point</h2><p class="sub">Play it safe or go big?</p><div class="plays">
  <button class="play" data-a="call" data-v="kick"><b>Kick it</b><span class="y">+1</span><small>Easy question.</small></button><button class="play" data-a="call" data-v="two"><b>Go for two</b><span class="y">+2</span><small>Hard question.</small></button></div>`}
 function defense(){G.phase='def';G.dq=0;G.stops=0;G.rb=75;hud();persist();scene=themScene('pass');say(`${esc(TM[G.opp].n.toUpperCase())} BALL. DEFENSE, DIG IN!`);
  P.innerHTML=`<h2>Defense</h2><p class="sub">${esc(TM[G.opp].n)} have the ball. Answer right and your rushers get there. Three snaps:</p><div class="stats">
  <div><b>3/3</b>Interception, great field position</div><div><b>2/3</b>Stop, they punt</div><div><b>1/3</b>They kick a field goal</div><div><b>0/3</b>They score a touchdown</div></div><button class="btn go" data-a="def">Line up</button>`}
 function defSnap(){hud();persist();scene=themScene(pick(['pass','pass','run']));ask('def')}
-async function tally(){const s=G.stops,g0=G;let t,start=25;
+async function tally(){const s=G.stops,g0=G;let t,start=25;G.themBefore=G.them;
  if(s===3){t='Your defense picked it off. You start at their 40.';start=60}
  else if(s===2){t='Three and out. They punt it away.';scene=themScene('pass');say('THEY HAVE TO PUNT.');P.innerHTML='<p class="lab">Punt…</p>';await puntAnim(scene);sfx.whistle()}
- else if(s===1){G.them+=3;t='They settle for a field goal.';scene=themScene('kick');say('THEY KICK A FIELD GOAL.');P.innerHTML='<p class="lab">Kick…</p>';await kickAnim(scene,true);ban("IT'S GOOD",'#ff6060');sfx.whistle();await wait(700)}
- else{G.them+=7;t='They scored a touchdown (and the extra point).'}
+ else if(s===1&&G.rb>=40){t='Too far for a field goal. They punt it away.';scene=themScene('pass');say('OUT OF RANGE. THEY PUNT.');P.innerHTML='<p class="lab">Punt…</p>';await puntAnim(scene);sfx.whistle()}
+ else if(s===1){G.them+=3;t='They settle for a field goal.';announce(`${school(G.opp)} field goal is good.`);scene=themScene('kick');say('THEY KICK A FIELD GOAL.');P.innerHTML='<p class="lab">Kick…</p>';await kickAnim(scene,true);ban("IT'S GOOD",'#ff6060');sfx.whistle();await wait(700)}
+ else{G.them+=7;t='They scored a touchdown (and the extra point).';announce(`Touchdown, ${school(G.opp)}.`)}
+ const scored=G.them>g0.themBefore;
  if(G!==g0)return;G.q++;hud();
  if(G.q>G.len){if(G.me===G.them){G.len++;G.pending={t:'drive',y:start};return show('Tied up!',`${t} Overtime: one more possession each.`,'Start overtime',()=>newDrive(start,'OVERTIME!'))}G.pending={t:'end'};return show('Final whistle',t,'See final',endGame)}
- const half=G.len0===4&&G.q===3;G.pending={t:'drive',y:start};show(`End of Q${G.q-1}`,t+(half?' Halftime: check the playbook if you need it.':''),'Next drive',()=>newDrive(start,`${esc(TM[SEA.team].id)} BALL ON THE ${spot(start)}.`))}
+ const half=G.len0===4&&G.q===3;G.pending={t:'drive',y:start};const go=async()=>{if(scored&&!(await autoKick(true)))return;newDrive(start,`${esc(TM[SEA.team].id)} BALL ON THE ${spot(start)}.`)};
+ if(half)return halftime(t,start);show(`End of Q${G.q-1}`,t,'Next drive',go)}
+function halftime(t,start){const me=TM[SEA.team],op=TM[G.opp];scene=makeScene({off:home(me),def:away(op),d:1,x0:wx(50),type:'pass',L:me,R:op,los:null,fd:null,home:homeSide()});scene.night=GD.night;bandOn(scene,[me.p,me.s,'#f4f4f4']);
+ sfx.whistle('long');announce(`That's halftime. ${school(SEA.team)} ${G.me}, ${school(G.opp)} ${G.them}.`);const sc=scene;setTimeout(()=>{if(scene===sc)fightSong(SEA.team)},2600);setTimeout(()=>{if(scene===sc)fightSong(G.opp)},14000);
+ const acc=G.total?Math.round(G.right/G.total*100):0,rows=Object.entries(G.stats).filter(([k,v])=>v[1]>=2).sort((a,b)=>a[1][0]/a[1][1]-b[1][0]/b[1][1]),w=rows[0];
+ G.next=async()=>{if(await autoKick(true))newDrive(start,'SECOND HALF!')};hud();persist();
+ P.innerHTML=`<h2>Halftime</h2><p class="sub">${t} The band takes the field.</p><div class="stats"><div><b>${G.me}–${G.them}</b>Score</div><div><b>${acc}%</b>First-half accuracy</div><div><b>${G.pens||0}</b>Flags on you</div></div>
+ <p class="sub"><b>Halftime adjustment:</b> ${w&&w[1][0]/w[1][1]<1?`review <b>${esc(CAT[w[0]]||'your study pack')}</b> (${w[1][0]} of ${w[1][1]} right so far).`:'no weak spots. Keep it rolling!'}${(G.pens||0)>=2?' And slow down: rushed guesses are drawing flags.':''}</p>
+ <div class="row"><button class="btn go" data-a="next" id="nx">Second half</button><button class="btn dk" data-a="pb">Playbook</button></div>`;$('#nx').focus({preventScroll:true})}
 function show(h,t,btn,next){G.next=next;hud();persist();P.innerHTML=`<h2>${h}</h2><p class="sub">${t}</p><div class="row"><button class="btn go" data-a="next" id="nx">${btn}</button><button class="btn dk" data-a="pb">Playbook</button></div>`;$('#nx').focus({preventScroll:true})}
 function endGame(){if(G.kind==='practice')return endPractice();const g=G,me=TM[SEA.team],op=TM[g.opp],win=g.me>g.them;G.phase='over';hud();savedG=null;
  (SEA.log=SEA.log||[]).push({k:g.kind==='season'?`Week ${SEA.week+1}`:RND[SEA.po.r],o:op.id,me:g.me,them:g.them,right:g.right,total:g.total,d:today()});
  SEA.prev=ranks();if(g.kind==='season'){record(me.id,op.id,g.me,g.them);SEA.res.push({o:op.id,me:g.me,them:g.them});simWeek([me.id,op.id]);SEA.week++;if(SEA.week>=SEA.games)setupPO()}
  else{const m=SEA.po.rounds[SEA.po.r].find(x=>!x.w&&(x.a===me.id||x.b===me.id));const a=m.a===me.id;Object.assign(m,{sa:a?g.me:g.them,sb:a?g.them:g.me,w:win?me.id:op.id});poll(me.id,op.id,g.me,g.them);simRound()}
- saveSea();if(win){boom([me.p,me.s,'#ffe14d','#fff']);sfx.td(me.id)}else{sfx.whistle('long');sfx.bad()}
+ saveSea();if(win){boom([me.p,me.s,'#ffe14d','#fff']);sfx.td(me.id)}else{sfx.whistle('long');sfx.bad()}announce(win?`That's the ball game! ${school(me.id)} wins, ${g.me} to ${g.them}.`:`That's the ball game. ${school(op.id)} wins, ${g.them} to ${g.me}.`,900);
  say(win?`FINAL: ${esc(me.n.toUpperCase())} WIN ${g.me}-${g.them}!`:`FINAL: ${esc(op.n.toUpperCase())} WIN ${g.them}-${g.me}.`);
  const acc=g.total?Math.round(g.right/g.total*100):0,rows=Object.entries(SEA.stats).map(([k,[r,t]])=>({k,r,t,p:r/t})).sort((a,b)=>a.p-b.p),weak=rows.filter(x=>x.t>=3&&x.p<.7).slice(0,2);
  P.innerHTML=`<h2>${win?'Victory!':'Tough loss'}</h2><div class="big">${g.me}–${g.them}</div>
@@ -173,7 +241,7 @@ Object.assign(ACT,{
  mdsave:()=>{download('blitz-grade-results.md',md(),'text/markdown');$('#mdn').textContent='Saved blitz-grade-results.md to your downloads.'},
  mdcopy:()=>navigator.clipboard.writeText(md()).then(()=>{$('#mdn').textContent='Copied. Paste it anywhere.'},()=>{$('#mdn').textContent='Copy was blocked. Select the text below instead.'}),
  call:v=>{if(v==='punt'){const sc=scene;say(`${esc(TM[SEA.team].id)} PUNT IT AWAY.`);P.innerHTML='<p class="lab">Punt…</p>';crowdOn();puntAnim(sc).then(()=>{crowdOff();sfx.whistle();if(G)defense()});return}scene=usScene(v==='fg'||v==='kick'?'kick':v==='two'?'pass':v);ask(v)},
- def:()=>defSnap(),
+ def:()=>defSnap(),toss:v=>doToss(v),kr:()=>openingKick(),
  ch:(v,b)=>finish(+b.dataset.i===G.cur.q.ans,b),cmp:(v,b)=>finish(v===G.cur.q.ans,b),
  chip:(v,b)=>{G.sel.push(+b.dataset.i);drawOrd()},slot:(v,b)=>{if(!G.cur.done){G.sel.splice(+b.dataset.i,1);drawOrd()}},
  check:()=>finish(G.sel.every((x,k)=>x===G.cur.q.ans[k])),

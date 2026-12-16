@@ -10,7 +10,7 @@ const pl=id=>LG&&LG.players.find(p=>p.id===id);
 const pname=id=>{const p=pl(id);return p?esc(p.name):'?'};
 const pav=(id,cls='av')=>{const p=pl(id);return p?avImg(p.team,p.av,cls):''};
 const other=s=>s==='a'?'b':'a';
-const LBL2={run:'run',pass:'pass',bomb:'deep bomb',fg:'field goal',kick:'extra point',two:'2-point try'};
+const LBL2={kr:'kickoff return',run:'run',pass:'pass',bomb:'deep bomb',fg:'field goal',kick:'extra point',two:'2-point try'};
 function stopLeague(){clearInterval(lgTimer);lgTimer=0}
 // Don't redraw the league page while someone is typing in it
 const editing=()=>{const a=document.activeElement;return!!(a&&P.contains(a)&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))||!!P.querySelector('.editing')};
@@ -25,7 +25,8 @@ function sk(){if(sock)return sock;if(typeof io!=='function')return null;sock=io(
  sock.on('challenge-accepted',async m=>{if(!LG||(m.a!==LG.me&&m.b!==LG.me))return;await refreshLG();if(['hub','prac',''].includes(SCR)||SCR==='done')lgGame(m.gid)});
  sock.on('kicked',()=>{if(!HG)return;HG=null;SCR='done';P.innerHTML='<h2>Opened somewhere else</h2><p class="sub">This game is now open on another screen.</p><button class="btn dk" data-a="lg-back">Back to league</button>'});
  sock.on('presence',p=>{if(!HG)return;HG.pres=p;if(SCR==='lobby')drawLobby();if(SCR==='h2h'&&HG.side){const o=other(HG.side);if(!p[o]&&!p.paused)say(`${pname(HG.g[o]).toUpperCase()} LOST CONNECTION…`)}const w=$('#wcount');if(w)w.textContent=p.watchers?`${p.watchers} watching`:''});
- sock.on('state',st=>{if(!HG)return;HG.st=st;if(HG.spec){SCR='watch';watchPhase()}else{SCR='h2h';h2Phase()}});
+ sock.on('state',st=>{if(!HG)return;const was=HG.st&&HG.st.phase;HG.st=st;if(was==='half'&&st.phase==='call')HG.kickNext=true;if(st.phase==='toss'){SCR=HG.spec?'watch':'h2h';if(was!=='toss')h2Toss();return}if(st.phase==='half'){SCR=HG.spec?'watch':'h2h';if(was!=='half')h2HalfScene();return}if(HG.spec){SCR='watch';watchPhase()}else{SCR='h2h';h2Phase()}});
+ sock.on('half',m=>{if(HG)h2Half(m)});
  sock.on('question',m=>{if(HG&&!HG.spec)h2Q(m)});
  sock.on('spec-q',m=>{if(HG&&HG.spec)watchQ(m)});
  sock.on('answered',m=>{if(!HG||m.side===HG.side)return;const h=$('#h2s');if(h)h.insertAdjacentHTML('beforeend',` <b>${pname(HG.g[m.side])} locked in!</b>`)});
@@ -46,7 +47,7 @@ function homeScreen(){scrollTo(0,0);G=null;HG=null;SCR='';stopLeague();hud();$('
  P.innerHTML=`<h2>Choose your mode</h2><div class="modes">
  <button class="mode" data-a="lg-home"><b>Friends league</b><span>Play your friends live on a schedule. You both answer the same question: right and faster wins the play. Watch other games, send challenges, practice against the computer.</span></button>
  <button class="mode" data-a="solo"><b>Solo season</b><span>Pick an SEC or Big Ten team. Climb the Top 25 and win the playoff, all against the computer.</span></button></div>
- <div class="row"><button class="btn go" data-a="pk-new">+ Add study material</button><button class="btn dk" data-a="pb">Playbook</button><button class="btn dk" data-a="mute">${muted?'Sound off':'Sound on'}</button></div>`}
+ <div class="row"><button class="btn go" data-a="pk-new">+ Add study material</button><button class="btn dk" data-a="pb">Playbook</button><button class="btn dk" data-a="mute">${muted?'Sound off':'Sound on'}</button>${annBtn()}</div>`}
 
 async function lgHome(){scrollTo(0,0);stopLeague();SCR='';HG=null;
  P.innerHTML=`<h2>Friends league</h2><p class="sub">One person creates the league and shares the code. Everyone picks a nickname and a team. No emails or real names.</p>
@@ -210,7 +211,7 @@ async function avSave(b){const a=Object.assign({},AVE.av);
 
 /* ---------- head-to-head ---------- */
 function lgGame(gid,watch){const g=LG.games.find(x=>x.id===gid);if(!g)return;stopLeague();atk++;attracting=false;scrollTo(0,0);
- HG={gid,g,side:null,spec:!!watch,pres:{a:false,b:false,ready:{a:false,b:false}},st:null};SCR=watch?'watch':'lobby';
+ HG={gid,g,side:null,spec:!!watch,pres:{a:false,b:false,ready:{a:false,b:false}},st:null};pbpClear();GD.night=['qf','semi','final'].includes(g.kind);SCR=watch?'watch':'lobby';
  const A=TM[pl(g.a).team],B=TM[pl(g.b).team];scene=makeScene({off:home(A),def:away(B),d:1,x0:wx(25),type:'pass',L:A,R:B,los:wx(25),fd:wx(35),avOff:pl(g.a).av,avDef:pl(g.b).av});
  h2Hud();P.innerHTML='<p class="lab">Connecting…</p>';joinGame(gid)}
 function joinGame(gid,re){const s=sk();if(!s){P.innerHTML='<h2>Offline</h2><p class="sub">Live games need the server connection.</p>';return}
@@ -237,13 +238,31 @@ function lobbyDone(status,w,why){SCR='done';const me=pl(LG.me),won=w===LG.me,g=H
  P.innerHTML=`<h2>${t[0]}</h2><p class="sub">${t[1]}</p><div class="row"><button class="btn go" data-a="lg-prac" data-v="${op?op.team:''}">Practice vs the computer</button><button class="btn dk" data-a="lg-back">Back to league</button></div>`;refreshLG()}
 function h2Hud(){if(!HG)return;const g=HG.g,A=TM[pl(g.a).team],B=TM[pl(g.b).team],s=HG.st;
  $('#hA').textContent=A.id;$('#hB').textContent=B.id;$('#hA').style.background=A.p;$('#hB').style.background=B.p;$('#hS1').textContent=s?s.score.a:0;$('#hS2').textContent=s?s.score.b:0;
- $('#hQ').textContent=s?(s.ot?'OT':`DRIVE ${s.drive[s.off]}/${s.drives}`):'PREGAME';$('#hD').textContent=s?(s.phase==='pat'?'EXTRA PT':`${pname(g[s.off]).toUpperCase()} · ${ord(s.down)} & ${s.fd>=100?'GOAL':s.fd-s.y} · ${spot(s.y)}`):'LOBBY'}
+ $('#hQ').textContent=s?(s.ot?'OT':`DRIVE ${s.drive[s.off]}/${s.drives}`):'PREGAME';$('#hD').textContent=s?(s.phase==='toss'?'COIN TOSS':s.phase==='half'?'HALFTIME':s.play==='kr'&&s.phase==='q'?'OPENING KICKOFF':s.phase==='pat'?'EXTRA PT':`${pname(g[s.off]).toUpperCase()} · ${ord(s.down)} & ${s.fd>=100?'GOAL':s.fd-s.y} · ${spot(s.y)}`):'LOBBY'}
 function h2Scene(type){const s=HG.st,g=HG.g,A=TM[pl(g.a).team],B=TM[pl(g.b).team],offA=s.off==='a',pat=s.phase==='pat'||['kick','two'].includes(s.play),abs=offA?s.y:100-s.y,fd=offA?s.fd:100-s.fd,x0=wx(pat?(offA?97:3):abs);
- return makeScene({off:offA?home(A):away(B),def:offA?away(B):home(A),d:offA?1:-1,x0,type,L:A,R:B,los:x0,fd:!pat&&type!=='kick'?wx(fd):null,avOff:pl(g[s.off]).av,avDef:pl(g[other(s.off)]).av})}
+ const sc=makeScene({home:'L',off:offA?home(A):away(B),def:offA?away(B):home(A),d:offA?1:-1,x0,type,L:A,R:B,los:x0,fd:!pat&&type!=='kick'?wx(fd):null,avOff:pl(g[s.off]).av,avDef:pl(g[other(s.off)]).av});sc.night=GD.night;
+ if(pat||type==='kick')crowdFor(sc,{down:0,kick:true});else{sc.dd={down:s.down,togo:s.fd-s.y,goal:s.fd>=100};crowdFor(sc,{down:s.down,homeOnD:s.off==='b',shakeMe:!HG.spec&&HG.side==='b'&&s.off==='b',say:false})}
+ return sc}
+function h2KickScene(){const s=HG.st,g=HG.g,A=TM[pl(g.a).team],B=TM[pl(g.b).team],recA=s.off==='a';return kickScene({rec:recA?home(A):away(B),kick:recA?away(B):home(A),L:A,R:B,recDir:recA?1:-1,home:'L'})}
+/* coin toss, halftime, and kickoffs after scores */
+async function h2Toss(){const s=HG.st,g=HG.g,t=s.toss||{won:'a',call:'heads',choice:'receive'},A=TM[pl(g.a).team],B=TM[pl(g.b).team],g0=HG;h2Hud();
+ scene=tossScene(A,B,'L');const res=t.won==='b'?t.call:t.call==='heads'?'tails':'heads',vn=pname(g.b),wn=pname(g[t.won]);
+ say('COIN TOSS AT MIDFIELD');announce(`Welcome to ${school(A.id)} football${GD.night?', under the lights':''}. ${vn} is the visitor and calls ${t.call}.`);
+ P.innerHTML=`<h2>Coin toss</h2><p class="sub">${GD.night?'A night game under the lights! ':''}${esc(vn)} is the visitor and calls <b>${t.call}</b>…</p>${emoteBar()}`;
+ await wait(900);if(HG!==g0)return;await flipCoin(scene,res);if(HG!==g0||!HG.st||HG.st.phase!=='toss')return;
+ const txt=t.choice==='receive'?`${wn} wins the toss and will receive.`:`${wn} wins the toss and defers. ${pname(g.a)} will receive.`;
+ ban(`${res.toUpperCase()}!`,'#ffe14d');announce(`It is ${res}. ${txt}`);
+ P.innerHTML=`<h2>It's ${res}!</h2><p class="sub">${esc(txt)}</p><p class="sub"><b>Opening kickoff next:</b> you both get a warm-up question. Returner against the coverage team: right and fast wins the return.</p>${emoteBar()}`}
+function h2HalfScene(){const g=HG.g,A=TM[pl(g.a).team],B=TM[pl(g.b).team];h2Hud();scene=makeScene({home:'L',off:home(A),def:away(B),d:1,x0:wx(50),type:'pass',L:A,R:B,los:null,fd:null});scene.night=GD.night;bandOn(scene,[A.p,A.s,'#f4f4f4']);
+ sfx.whistle('long');const sc=scene;setTimeout(()=>{if(scene===sc)fightSong(A.id)},2600);setTimeout(()=>{if(scene===sc)fightSong(B.id)},14000);P.innerHTML='<h2>Halftime</h2><p class="sub">The band takes the field…</p>'}
+function h2Half(m){if(!HG)return;const g=HG.g,nm=x=>pname(g[x]);if(!scene||!scene.band)h2HalfScene();
+ announce(`That's halftime. ${nm('a')} ${m.score.a}, ${nm('b')} ${m.score.b}.`);
+ const row=x=>`<div><b>${m[x].r}/${m[x].t}</b>${esc(nm(x))}: right${m[x].pen?` · ${m[x].pen} flag${m[x].pen>1?'s':''}`:''}</div>`;
+ P.innerHTML=`<h2>Halftime</h2><div class="big">${m.score.a}–${m.score.b}</div><div class="stats">${row('a')}${row('b')}</div><p class="sub">The band is on the field. Second half starts when you're both ready (or in 25 seconds).${halfTxt(HG.st)}</p>${HG.spec?'':'<button class="btn go" data-a="h2next" id="nx">Ready for the 2nd half</button>'}${emoteBar()}`}
 const halfTxt=s=>s.half?` <b>${['1st half','2nd half','Overtime'][s.half.half]}: ${esc(s.half.name)}</b>${s.half.by?` (${pname(HG.g[s.half.by])}'s pick)`:''}.`:'';
 const h2play=(v,n,y,s)=>`<button class="play" data-a="h2call" data-v="${v}"><b>${n}</b><span class="y">${y}</span><small>${s}</small></button>`;
-function h2Phase(){const s=HG.st;if(!s)return;h2Hud();HG.cur=null;const mine=s.off===HG.side,nm=pname(HG.g[s.off]);say(mine?'YOUR BALL. CALL A PLAY.':`${nm.toUpperCase()} HAS THE BALL. DEFENSE!`);
- if(s.phase==='call'){scene=h2Scene('pass');
+function h2Phase(){const s=HG.st;if(!s)return;if(HG.kickNext&&s.phase==='call'){HG.kickNext=false;const g0=HG,st=s,sc=h2KickScene();scene=sc;h2Hud();P.innerHTML='<p class="lab">Kickoff…</p>';crowdOn(.7);kickoffAnim(sc,{spot:25,touchback:true}).then(()=>{crowdOff();if(HG===g0&&HG.st===st)h2Phase()});return}h2Hud();HG.cur=null;const mine=s.off===HG.side,nm=pname(HG.g[s.off]);say(mine?'YOUR BALL. CALL A PLAY.':`${nm.toUpperCase()} HAS THE BALL. DEFENSE!`);
+ if(s.phase==='call'){scene=h2Scene('pass');if(s.down>=3)announce(`${s.down===3?'Third':'Fourth'} down, ${s.fd>=100?'goal to go':sayNum(s.fd-s.y)+' to go'}.`);
   P.innerHTML=(mine?`<h2>Your ball: ${ord(s.down)} &amp; ${s.fd>=100?'goal':s.fd-s.y}</h2><p class="sub">On the ${spot(s.y).toLowerCase()}. ${s.blitz?'<b>They called a BLITZ!</b> ':''}Pick a play: harder plays can gain more.${halfTxt(s)}</p>
   <div class="plays">${h2play('run','Run','Short','Easy question.')}${h2play('pass','Pass','Medium','Medium question.')}${h2play('bomb','Deep bomb','Huge','Hard question. Lose it big and it\'s picked off.')}${s.down===4&&s.y>=60?h2play('fg','Field goal','3 pts','Medium question.'):''}${s.down===4?h2play('punt','Punt','Safe','No question.'):''}</div>`
   :`<h2>Defense</h2><p class="sub">${nm} is calling a play…${halfTxt(s)}</p><div class="row"><button class="btn ${s.blitz?'go':'dk'}" data-a="h2blitz">${s.blitz?'Blitz is ON':'Call a blitz'}</button></div><p class="note">Blitz: win the play and your stop is 50% bigger. Lose it and they gain 50% more.</p>`)+emoteBar()}
@@ -258,7 +277,7 @@ const qUI=(q,pre)=>{let ui='';
  return`<p class="qp">${q.prompt}</p>${show?`<div class="show">${show}</div>`:''}${ui}`};
 function h2Q(m){const s=HG.st;s.play=m.play;s.blitz=m.blitz;s.phase='q';HG.paused=false;h2Hud();const q=m.q,mine=s.off===HG.side,hut=m.hut||700;
  HG.cur={qid:m.qid,q,lim:m.lim*1000,t0:performance.now()+hut,done:0,open:false};HG.sel=[];
- scene=h2Scene(['fg','kick'].includes(m.play)?'kick':m.play==='two'?'pass':m.play);scene.lt0=HG.cur.t0;scene.ld=HG.cur.lim;
+ scene=m.play==='kr'?h2KickScene():h2Scene(['fg','kick'].includes(m.play)?'kick':m.play==='two'?'pass':m.play);scene.lt0=HG.cur.t0;scene.ld=HG.cur.lim;
  P.innerHTML=`<span class="tag">${mine?'Your '+LBL2[m.play]:'Defense vs the '+LBL2[m.play]}${m.blitz?' · BLITZ':''} · ${esc(CAT[q.cat]||'Study')}</span><div class="clock"><i id="ck"></i></div>${qUI(q,'h2')}<p class="note" id="h2s">Get ready… both of you get this question. Right and fast wins.</p><div id="fbx"></div>`;
  if(q.kind==='ord')h2Ord();
  // Choices unlock when the clock starts, so nobody gets a head start
@@ -269,31 +288,38 @@ function h2Ord(){const c=HG.cur,q=c.q,n=q.items.length,lock=!c.open||c.done;
 function h2Answer(ans,el){const c=HG&&HG.cur;if(!c||c.done||!c.open)return;c.done=1;const ms=Math.min(c.lim,Math.max(0,performance.now()-c.t0));c.ms=ms;c.ans=ans;c.none=ans==null;
  sk().emit('answer',{qid:c.qid,ans,ms});P.querySelectorAll('[data-a=h2ch],[data-a=h2cmp],[data-a=h2chip],[data-a=h2slot]').forEach(b=>b.disabled=true);if(el)el.classList.add('pk');if(c.q.kind==='ord'&&$('#chk'))$('#chk').disabled=true;
  const h=$('#h2s');if(h)h.innerHTML=ans==null?'Time ran out.':`Locked in at <b>${(ms/1000).toFixed(1)} s</b>. Waiting for ${pname(HG.g[other(HG.side)])}…`}
-const OFFGOOD={gain:1,td:1,fg:1,pat:1};
+const OFFGOOD={gain:1,td:1,fg:1,pat:1,kr:1,krtd:1};
 async function h2Result(r){const s=HG.st;if(!s)return;const g0=HG,c=HG.cur&&HG.cur.qid===r.qid?HG.cur:null,q=r.q,sc=scene,spec=HG.spec;HG.cur=null;sc.mode='out';
  if(c){P.querySelectorAll('[data-a=h2ch]').forEach(b=>{b.disabled=true;if(+b.dataset.i===r.ans)b.classList.add('ok');else if(b.classList.contains('pk'))b.classList.add('no')});
   P.querySelectorAll('[data-a=h2cmp]').forEach(b=>{b.disabled=true;if(b.dataset.v===r.ans)b.classList.add('ok');else if(b.classList.contains('pk'))b.classList.add('no')})}
  // Watchers (and a player who reconnected) see the question now, with its answer
  const reveal=q&&!c?`<div class="card"><span class="tag">${esc(CAT[q.cat]||'Study')}</span><p class="qp">${q.prompt}</p>${q.kind==='cmp'?`<div class="show"><div class="cmp">${q.a.h} <span class="sg">${esc(q.ans)}</span> ${q.b.h}</div></div>`:q.kind==='ord'?`<div class="show">${q.ans.map(i=>q.items[i].h).join(' &lt; ')}</div>`:`${q.show?`<div class="show">${q.show}</div>`:''}<p class="out">Answer: <b>${q.choices[q.ans]}</b></p>`}</div>`:'';
  if($('#fbx'))$('#fbx').innerHTML='<p class="lab">Play is live…</p>';else P.innerHTML=reveal+'<p class="lab">Play is live…</p>';
- const k=r.kind,gn=r.gain,meOff=spec?true:r.off===HG.side,good=spec?!!OFFGOOD[k]:!!OFFGOOD[k]===meOff;
+ const k=r.kind,gn=r.gain,meOff=spec?true:r.off===HG.side,pen=r.pen,pre=!!pen&&['falseStart','delay','offside','offset'].includes(pen.key),offGood=k==='pen'?!!pen&&pen.on==='def':!!OFFGOOD[k],good=spec?offGood:offGood===meOff;
  if(!AUD.crowdSrc)crowdOn();
- if(k==='td')await (r.play==='run'?runAnim:catchAnim)(sc,Math.max(1,gn),true);
+ if(k==='kr'||k==='krtd'||k==='touchback')await kickoffAnim(sc,{spot:k==='krtd'?100:(pen?r.y-pen.yds:r.y),td:k==='krtd',touchback:k==='touchback',team:pl(HG.g[r.off]).team});
+ else if(k==='pen'){if(pre)await preSnapAnim(sc,pen.key);else if(pen.key==='holdO')await stuffAnim(sc);else await incAnim(sc)}
+ else if(k==='td')await (r.play==='run'?runAnim:catchAnim)(sc,Math.max(1,gn),true);
  else if(k==='gain')await (r.play==='run'?runAnim:catchAnim)(sc,gn,false);
  else if(k==='stuff')await stuffAnim(sc);else if(k==='sack')await sackAnim(sc);else if(k==='int')await intAnim(sc);
  else if(k==='inc')await incAnim(sc);else if(k==='punt')await puntAnim(sc);
  else if(k==='fg'||k==='fgmiss'||k==='blocked')await kickAnim(sc,k==='fg');
  else if(k==='pat'||k==='patmiss'){if(r.play==='two'){if(k==='pat')await catchAnim(sc,4,true);else await sackAnim(sc)}else await kickAnim(sc,k==='pat')}
  crowdOff();sfx.whistle();if(HG!==g0)return;
- const HL={gain:`+${gn} yards`,td:'TOUCHDOWN!',stuff:'Stuffed!',sack:'Sacked!',inc:'Incomplete',int:'Intercepted!',fg:"Field goal is good!",fgmiss:'No good!',blocked:'Blocked!',pat:r.play==='two'?'2 points!':'Extra point good',patmiss:'No good',punt:'Punt',none:'No gain'};
+ const HL={kr:`Return to the ${r.y}`,krtd:'Return touchdown!',touchback:'Touchback',pen:pen?(pen.offsetting?'Offsetting flags':'Flag: '+pen.n):'',gain:`+${gn} yards`,td:'TOUCHDOWN!',stuff:'Stuffed!',sack:'Sacked!',inc:'Incomplete',int:'Intercepted!',fg:"Field goal is good!",fgmiss:'No good!',blocked:'Blocked!',pat:r.play==='two'?'2 points!':'Extra point good',patmiss:'No good',punt:'Punt',none:'No gain'};
  ban((HL[k]||'').toUpperCase(),good?'#ffe14d':'#ff6060',sc);if(k==='td'||(k==='int'&&!meOff)){if(k==='td')sfx.td(pl(HG.g[r.off]).team);boom(['#ffe14d','#fff',TM[pl(LG.me).team].p])}
+ if(pen)flagSequence(sc,pen,pre?sc.x0:sc.ball.x,((pl(HG.g[pen.by])||{}).av||{}).num);
+ else if(!['kr','krtd','touchback'].includes(k)){announce(callPlayText({kind:k,gain:gn,team:pl(HG.g[r.off]).team,first:r.first,play:r.play}));
+  const sig={td:'td',fg:'td',pat:'td',inc:'inc',fgmiss:'inc',patmiss:'inc',blocked:'inc'}[k]||(k==='int'||r.first?'first':null);if(sig)refSignal(sc,sig,2400,k==='int'?-sc.d:sc.d)}
+ if(['pat','patmiss','fg'].includes(k))HG.kickNext=true;
  s.score=r.score;h2Hud();const nm=x=>pname(HG.g[x]);
  const row=(sd,A)=>`<div class="rc${sd===HG.side?' me':''}">${pav(HG.g[sd],'av xs')}<b>${nm(sd)}</b><span class="${A.ok?'ok2':'bad3'}">${A.ok?'Right':'Wrong'}</span><span>${A.none?'no answer':(A.ms/1000).toFixed(1)+' s'}</span></div>`;
  let why='';if(r.a&&r.b){const A=r[r.off],D=r[other(r.off)],on=nm(r.off),dn=nm(other(r.off));
   why=A.ok&&D.ok?`Both right. ${A.ms<=D.ms?on:dn} was ${r.gap} s faster: ${r.gap<1?'a small':r.gap<=3?'a solid':'a big'} play.`:A.ok?`${on} got it, ${dn} missed: big play for the offense.`:D.ok?`${dn} got it, ${on} missed: big play for the defense.`:'Nobody got it right.'}
+ const pt=pen?` <b>Flag: ${esc(pen.n)}${pen.by&&!pen.offsetting?` on ${esc(nm(pen.by))}`:''}.</b> ${esc(pen.why||'')} ${esc(pen.call||'')}`:'';
  const extra=r.first?' First down!':r.turnover==='downs'?' Turnover on downs.':r.turnover==='stall'?' The drive stalls.':'';
- const html=`<div class="fb${good?'':' bad'}"><h3>${HL[k]||''}</h3>${r.a?`<div class="race">${row('a',r.a)}${row('b',r.b)}</div>`:''}<p class="out">${why}${extra}${r.blitz?' (Blitz was on.)':''}</p>${q&&!spec?`<div class="clip"><b>Coach's clipboard</b>${r.why}</div>`:''}${spec?`<p class="note" id="wcount"></p><button class="btn dk" data-a="lg-back">Stop watching</button>`:'<button class="btn go" data-a="h2next" id="nx">Next play</button>'}</div>${emoteBar()}`;
- if($('#fbx'))$('#fbx').innerHTML=html;else P.innerHTML=reveal+html;
+ const html=`<div class="fb${good?'':' bad'}"><h3>${HL[k]||''}</h3>${r.a?`<div class="race">${row('a',r.a)}${row('b',r.b)}</div>`:''}<p class="out">${why}${extra}${pt}${r.blitz?' (Blitz was on.)':''}</p>${q&&!spec?`<div class="clip"><b>Coach's clipboard</b>${r.why}</div>`:''}${spec?`<p class="note" id="wcount"></p><button class="btn dk" data-a="lg-back">Stop watching</button>`:'<button class="btn go" data-a="h2next" id="nx">Next play</button>'}</div>${emoteBar()}`;
+ if($('#fbx'))$('#fbx').innerHTML=html;else P.innerHTML=reveal+html;{const nx=$('#nx');if(nx&&innerWidth>=1000)nx.scrollIntoView({block:'nearest'})}
  const mine=!spec&&r[HG.side];if(q&&mine&&!mine.ok){const pk=c&&c.ans!=null?(q.kind==='mc'?q.choices[c.ans]:q.kind==='cmp'?esc(c.ans):c.ans.map(i=>q.items[i].h).join(' &lt; ')):null;openWork(q,pk,!c||c.none)}}
 async function incAnim(sc){const d=sc.d,w=sc.wr[0],px=sc.x0+d*96,py=MID-34;tw(w,px-d*6,py,550);throwBall(sc,px+d*14,py+6,600,28);await wait(620);w.down=1;await wait(500)}
 function h2Final(f){const g=HG.g,spec=HG.spec,win=f.w===LG.me,R0=f.recap;SCR='done';HG=null;crowdOff();
@@ -309,7 +335,7 @@ function watchPhase(){const s=HG.st;if(!s)return;h2Hud();const nm=pname(HG.g[s.o
  <p class="sub">${s.phase==='pat'?`${nm} is going for the extra point.`:`${nm} has the ball: ${ord(s.down)} &amp; ${s.fd>=100?'goal':s.fd-s.y} on the ${spot(s.y).toLowerCase()}.`}${s.blitz?' The defense is blitzing!':''}</p>
  <p class="note">You'll see each question right after the play, so nobody can help with answers.</p><p class="note" id="wcount"></p>${emoteBar()}<div class="row"><button class="btn dk" data-a="lg-back">Stop watching</button></div>`;
  if(s.paused)showPause()}
-function watchQ(m){const s=HG.st;if(s){s.play=m.play;s.phase='q'}const sc=scene=h2Scene(['fg','kick'].includes(m.play)?'kick':m.play==='two'?'pass':m.play);sc.lt0=performance.now()+700;sc.ld=m.lim*1000;setTimeout(()=>{if(scene===sc){sc.mode='live';crowdOn()}},700);
+function watchQ(m){const s=HG.st;if(s){s.play=m.play;s.phase='q'}const sc=scene=m.play==='kr'?h2KickScene():h2Scene(['fg','kick'].includes(m.play)?'kick':m.play==='two'?'pass':m.play);sc.lt0=performance.now()+700;sc.ld=m.lim*1000;setTimeout(()=>{if(scene===sc){sc.mode='live';crowdOn()}},700);
  P.innerHTML=`<span class="tag">${esc(m.cat||'Question')} · ${LBL2[m.play]||''}${m.blitz?' · BLITZ':''}</span><h2>Question in play…</h2><p class="sub" id="h2s">${pname(HG.g.a)} and ${pname(HG.g.b)} are answering.</p><div id="fbx"></div>${emoteBar()}<div class="row"><button class="btn dk" data-a="lg-back">Stop watching</button></div>`}
 
 /* ---------- practice vs the computer (uses the solo game engine, nothing counts) ---------- */
