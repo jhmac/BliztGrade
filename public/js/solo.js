@@ -142,7 +142,7 @@ function endGame(){if(G.kind==='practice')return endPractice();const g=G,me=TM[S
  (SEA.log=SEA.log||[]).push({k:g.kind==='season'?`Week ${SEA.week+1}`:RND[SEA.po.r],o:op.id,me:g.me,them:g.them,right:g.right,total:g.total,d:today()});
  SEA.prev=ranks();if(g.kind==='season'){record(me.id,op.id,g.me,g.them);SEA.res.push({o:op.id,me:g.me,them:g.them});simWeek([me.id,op.id]);SEA.week++;if(SEA.week>=SEA.games)setupPO()}
  else{const m=SEA.po.rounds[SEA.po.r].find(x=>!x.w&&(x.a===me.id||x.b===me.id));const a=m.a===me.id;Object.assign(m,{sa:a?g.me:g.them,sb:a?g.them:g.me,w:win?me.id:op.id});poll(me.id,op.id,g.me,g.them);simRound()}
- saveSea();if(win){boom([me.p,me.s,'#ffe14d','#fff']);sfx.td(me.id)}else sfx.bad();
+ saveSea();if(win){boom([me.p,me.s,'#ffe14d','#fff']);sfx.td(me.id)}else{sfx.whistle('long');sfx.bad()}
  say(win?`FINAL: ${esc(me.n.toUpperCase())} WIN ${g.me}-${g.them}!`:`FINAL: ${esc(op.n.toUpperCase())} WIN ${g.them}-${g.me}.`);
  const acc=g.total?Math.round(g.right/g.total*100):0,rows=Object.entries(SEA.stats).map(([k,[r,t]])=>({k,r,t,p:r/t})).sort((a,b)=>a.p-b.p),weak=rows.filter(x=>x.t>=3&&x.p<.7).slice(0,2);
  P.innerHTML=`<h2>${win?'Victory!':'Tough loss'}</h2><div class="big">${g.me}–${g.them}</div>

@@ -21,7 +21,7 @@ function sk(){if(sock)return sock;if(typeof io!=='function')return null;sock=io(
  sock.on('league-changed',()=>{if(SCR==='hub'&&!editing())refreshHub()});
  sock.on('online',ids=>{if(!LG)return;for(const p of LG.players)p.online=ids.includes(p.id);if(SCR==='hub'&&!editing())renderHub()});
  sock.on('live',m=>{if(!LG)return;const g=LG.games.find(x=>x.id===m.gid);if(g){g.live=Object.assign(g.live||{},m);const el=$('#live-'+m.gid);if(el)el.textContent=`${m.score.a}–${m.score.b}`}});
- sock.on('challenge',m=>{if(!LG)return;if(m.to===LG.me){sfx.whistle();toast(`<b>${pname(m.from)}</b> challenged you! Check the league page.`,5000)}if(SCR==='hub')refreshHub()});
+ sock.on('challenge',m=>{if(!LG)return;if(m.to===LG.me){sfx.whistle('double');toast(`<b>${pname(m.from)}</b> challenged you! Check the league page.`,5000)}if(SCR==='hub')refreshHub()});
  sock.on('challenge-accepted',async m=>{if(!LG||(m.a!==LG.me&&m.b!==LG.me))return;await refreshLG();if(['hub','prac',''].includes(SCR)||SCR==='done')lgGame(m.gid)});
  sock.on('kicked',()=>{if(!HG)return;HG=null;SCR='done';P.innerHTML='<h2>Opened somewhere else</h2><p class="sub">This game is now open on another screen.</p><button class="btn dk" data-a="lg-back">Back to league</button>'});
  sock.on('presence',p=>{if(!HG)return;HG.pres=p;if(SCR==='lobby')drawLobby();if(SCR==='h2h'&&HG.side){const o=other(HG.side);if(!p[o]&&!p.paused)say(`${pname(HG.g[o]).toUpperCase()} LOST CONNECTION…`)}const w=$('#wcount');if(w)w.textContent=p.watchers?`${p.watchers} watching`:''});
@@ -297,7 +297,7 @@ async function h2Result(r){const s=HG.st;if(!s)return;const g0=HG,c=HG.cur&&HG.c
  const mine=!spec&&r[HG.side];if(q&&mine&&!mine.ok){const pk=c&&c.ans!=null?(q.kind==='mc'?q.choices[c.ans]:q.kind==='cmp'?esc(c.ans):c.ans.map(i=>q.items[i].h).join(' &lt; ')):null;openWork(q,pk,!c||c.none)}}
 async function incAnim(sc){const d=sc.d,w=sc.wr[0],px=sc.x0+d*96,py=MID-34;tw(w,px-d*6,py,550);throwBall(sc,px+d*14,py+6,600,28);await wait(620);w.down=1;await wait(500)}
 function h2Final(f){const g=HG.g,spec=HG.spec,win=f.w===LG.me,R0=f.recap;SCR='done';HG=null;crowdOff();
- if(!spec){if(win){boom(['#ffe14d','#fff',TM[pl(LG.me).team].p]);sfx.td(pl(LG.me).team)}else sfx.bad()}say(spec?`FINAL: ${pname(f.w).toUpperCase()} WINS.`:win?'YOU WIN!':`${pname(f.w).toUpperCase()} WINS.`);
+ if(!spec){if(win){boom(['#ffe14d','#fff',TM[pl(LG.me).team].p]);sfx.td(pl(LG.me).team)}else{sfx.whistle('long');sfx.bad()}}say(spec?`FINAL: ${pname(f.w).toUpperCase()} WINS.`:win?'YOU WIN!':`${pname(f.w).toUpperCase()} WINS.`);
  const mySide=g.a===LG.me?'a':'b',sa=f.sa,sb=f.sb;
  P.innerHTML=`<h2>${spec?'Final':f.status==='forfeit'?(win?'You win by forfeit':'Forfeit'):win?'Victory!':'Tough loss'}</h2>${f.status==='final'?`<div class="big">${spec||mySide==='a'?sa:sb}–${spec||mySide==='a'?sb:sa}</div>`:''}
  ${R0?recapHTML(Object.assign({},g,{recap:R0})):''}
@@ -321,7 +321,7 @@ function startPractice(team){const me=pl(LG.me);if(!team||team===me.team)team=pi
 function endPractice(){const g=G,me=TM[SEA.team],op=TM[g.opp],win=g.me>g.them,P0=PRAC;G.phase='over';
  SEA=P0.saved;savedG=P0.savedG;PRAC=null;
  api(`/api/league/${LME.code}/practice`,{cats:g.stats}).catch(()=>{});
- if(win){boom([me.p,me.s,'#ffe14d','#fff']);sfx.td(me.id)}else sfx.bad();say(`PRACTICE: ${me.id} ${g.me}, ${op.id} ${g.them}`);
+ if(win){boom([me.p,me.s,'#ffe14d','#fff']);sfx.td(me.id)}else{sfx.whistle('long');sfx.bad()}say(`PRACTICE: ${me.id} ${g.me}, ${op.id} ${g.them}`);
  const rows=Object.entries(g.stats).map(([k,[r,t]])=>({k,r,t,p:r/t})).sort((a,b)=>a.p-b.p),acc=g.total?Math.round(g.right/g.total*100):0;
  P.innerHTML=`<h2>Practice ${win?'win':'done'}</h2><div class="big">${g.me}–${g.them}</div><p class="sub">Practice doesn't count in the standings. It's all about getting ready for the real game.</p>
  <div class="stats"><div><b>${acc}%</b>Accuracy (${g.right}/${g.total})</div><div><b>${g.best}</b>Best streak</div></div>

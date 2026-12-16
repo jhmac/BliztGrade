@@ -69,3 +69,22 @@ function fightSong(teamId){if(quiet())return;const a=ac(),bus=audBus();if(!a||!b
  let total=0;for(const[m,len]of T.melody){if(m!=null){brass(m,t,len*e);brass(m-12,t,len*e,.35)}total+=len;t+=len*e}
  // tuba on the beat and a marching snare
  const t0=a.currentTime+.15;for(let b=0;b<total/2;b++){const bt=t0+b*2*e,root=T.key-24+(Math.floor(b/4)%2?7:0);brass(root,bt,e*.9,.5);drum(bt,false);drum(bt+e,true);if(b%2)drum(bt+e*1.5,true)}}
+
+/* ---- referee whistle ----
+   Modeled on a pealess tri-chamber whistle: three close pitches near 3 kHz that beat against
+   each other, plus breath noise, a quick pitch scoop as the ref blows, and stadium echo.
+   kind: 'end' one sharp blast, 'long' a long blast (score, end of half), 'double' two short tweets */
+function refWhistle(kind='end'){if(quiet())return;const a=ac(),bus=audBus();if(!a||!bus)return;
+ const blasts=kind==='double'?[[0,.16],[.24,.16]]:kind==='long'?[[0,1.05]]:[[0,.34+Math.random()*.18]];
+ const out=a.createGain(),lp=a.createBiquadFilter(),hp=a.createBiquadFilter();lp.type='lowpass';lp.frequency.value=7000;hp.type='highpass';hp.frequency.value=900;out.gain.value=.11;
+ out.connect(hp).connect(lp).connect(bus);const base=a.currentTime+.02,shift=.97+Math.random()*.06;
+ for(const[off,len]of blasts){const t=base+off,end=t+len,env=a.createGain();env.connect(out);
+  // attack, a little wobble from the ref's breath, then a fast cut-off
+  env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(1,t+.018);env.gain.linearRampToValueAtTime(.82,t+.07);
+  for(let k=t+.09;k<end-.05;k+=.045)env.gain.linearRampToValueAtTime(.78+Math.random()*.2,k);
+  env.gain.linearRampToValueAtTime(0,end+.03);
+  for(const f of[3150,3270,3420]){const o=a.createOscillator(),g=a.createGain();o.type='triangle';const F=f*shift;
+   o.frequency.setValueAtTime(F*.9,t);o.frequency.exponentialRampToValueAtTime(F,t+.045);o.frequency.setValueAtTime(F,end-.04);o.frequency.exponentialRampToValueAtTime(F*.94,end+.03);
+   g.gain.value=f===3270?.5:.3;o.connect(g).connect(env);o.start(t);o.stop(end+.05)}
+  const nb=a.createBuffer(1,Math.ceil(a.sampleRate*(len+.1)),a.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+  const n=a.createBufferSource(),bp=a.createBiquadFilter(),ng=a.createGain();n.buffer=nb;bp.type='bandpass';bp.frequency.value=3300*shift;bp.Q.value=2.5;ng.gain.value=.35;n.connect(bp).connect(ng).connect(env);n.start(t);n.stop(end+.05)}}
