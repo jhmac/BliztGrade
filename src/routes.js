@@ -45,7 +45,7 @@ module.exports = function routes(ctx) {
     for (const code of ((await store.get('owner:' + owner)) || {}).codes || []) {
       const L = await lg.get(code); if (!L || L.owner !== owner) continue;
       const p = L.players.find(x => x.id === L.ownerPlayer);
-      out.push({ code, name: L.name, admin: L.admin, playerId: p ? p.id : null, token: p ? p.token : null });
+      out.push({ code, name: L.name, admin: L.admin, playerId: p ? p.id : null, token: p ? p.token : null, players: L.players.length, locked: !!L.locked, created: L.created, games: L.games.filter(g => g.kind !== 'exh').length, played: L.games.filter(g => g.kind !== 'exh' && ['final', 'forfeit', 'double'].includes(g.status)).length });
     }
     res.set('Cache-Control', 'no-store').json({ leagues: out });
   }));
