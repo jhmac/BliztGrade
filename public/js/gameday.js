@@ -3,17 +3,33 @@
    kickoffs, and the halftime band. Loaded after core.js and audio.js. */
 
 /* ---------- stadium announcer (the browser's own voice, no account or key) ---------- */
-// On iPad and iPhone the browser's speaking voice takes over the sound system and silences the crowd,
-// whistles and music, so the announcer starts off there (it can still be switched on with MIC)
+// On iPad and iPhone the browser's own speaking voice silences the crowd and music, so there the game
+// only uses the recorded announcer below and never falls back to the browser voice.
 const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-const ANN={on:ls('bg-ann',!IOS),voice:null};
+const ANN={on:ls('bg-ann2',true),voice:null};
+/* Recorded announcer: ~250 phrases spoken by Kokoro (a free, open-source voice), in one audio file.
+   A line like "Third down, seven to go." is stitched from its phrases and mixed with the crowd. */
+const ANNC={map:null,buf:null,srcs:[],max:1,loading:false};
+async function loadAnnouncer(){if(ANNC.map||ANNC.loading)return;ANNC.loading=true;const a=ac();if(!a){ANNC.loading=false;return}
+ try{const[m,ab]=await Promise.all([fetch('/audio/announcer.json').then(r=>r.json()),fetch('/audio/announcer.mp3').then(r=>r.arrayBuffer())]);
+  ANNC.buf=await new Promise((ok,no)=>a.decodeAudioData(ab,ok,no));ANNC.map=m.clips;ANNC.max=Math.max(...Object.keys(m.clips).map(k=>k.split(' ').length))}catch(e){ANNC.loading=false}}
+const W1='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '),W10='zero ten twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+const numWords=n=>n<20?W1[n]:n===100?'one hundred':W10[Math.floor(n/10)]+(n%10?' '+W1[n%10]:'');
+const annNorm=s=>String(s).toLowerCase().replace(/&/g,' and ').replace(/-/g,' ').replace(/\d+/g,m=>' '+(+m<=100?numWords(+m):m)+' ').replace(/[^a-z ]/g,'').split(' ').filter(Boolean);
+function speakClips(text){if(!ANNC.buf)return false;const w=annNorm(text),out=[];let miss=0;
+ for(let i=0;i<w.length;){let hit=false;for(let L=Math.min(ANNC.max,w.length-i);L>0;L--){const c=ANNC.map[w.slice(i,i+L).join(' ')];if(c){out.push(c);i+=L;hit=true;break}}if(!hit){miss++;i++}}
+ if(!out.length||miss>w.length*.4)return false;
+ const a=ac();audBus();wake();ANNC.srcs.forEach(s=>{try{s.stop()}catch(e){}});ANNC.srcs=[];
+ const g=a.createGain();g.gain.value=1.2;g.connect(AUD.comp||a.destination);let t=a.currentTime+.05;
+ for(const[st,d]of out){const s=a.createBufferSource();s.buffer=ANNC.buf;s.connect(g);s.start(t,st,d);ANNC.srcs.push(s);t+=d+.05}
+ const L=AUD.lastClip;if(L)L.g.gain.setTargetAtTime(Math.min(L.g.gain.value,.4),a.currentTime,.1);return true}
 function pickVoice(){if(!('speechSynthesis' in window))return null;const v=speechSynthesis.getVoices().filter(x=>/^en/i.test(x.lang));
  return v.find(x=>/Daniel|Alex|Fred|Aaron|Guy|David|Mark|Google US English/i.test(x.name))||v.find(x=>/en-US/i.test(x.lang))||v[0]||null}
 if('speechSynthesis' in window){ANN.voice=pickVoice();speechSynthesis.onvoiceschanged=()=>{ANN.voice=pickVoice()}}
-function announce(text,delay=0){if(!text||!ANN.on||muted||(scene&&scene.silent)||!('speechSynthesis' in window))return;
- const go=()=>{try{if(muted)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);if(ANN.voice)u.voice=ANN.voice;u.rate=1.05;u.pitch=.8;u.volume=1;u.onend=u.onerror=()=>{if(typeof wake==='function')wake()};speechSynthesis.speak(u)}catch(e){}};
+function announce(text,delay=0){if(!text||!ANN.on||muted||(scene&&scene.silent))return;
+ const go=()=>{try{if(muted)return;if(speakClips(text)||IOS||!('speechSynthesis' in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);if(ANN.voice)u.voice=ANN.voice;u.rate=1.05;u.pitch=.8;u.volume=1;u.onend=u.onerror=()=>{if(typeof wake==='function')wake()};speechSynthesis.speak(u)}catch(e){}};
  delay?setTimeout(go,delay):go()}
-function annToggle(b){ANN.on=!ANN.on;if(ANN.on&&IOS)toast('Heads up: on iPad and iPhone the announcer voice can mute the crowd and music while it talks.',4500);try{localStorage.setItem('bg-ann',JSON.stringify(ANN.on))}catch(e){}if(!ANN.on&&'speechSynthesis' in window)speechSynthesis.cancel();if(b)b.textContent=ANN.on?'Announcer on':'Announcer off';if(ANN.on)announce('Announcer is on.')}
+function annToggle(b){ANN.on=!ANN.on;try{localStorage.setItem('bg-ann2',JSON.stringify(ANN.on))}catch(e){}if(!ANN.on&&'speechSynthesis' in window)speechSynthesis.cancel();if(b)b.textContent=ANN.on?'Announcer on':'Announcer off';if(ANN.on)announce('Announcer is on.')}
 const annBtn=()=>`<button class="btn dk" data-a="ann">${ANN.on?'Announcer on':'Announcer off'}</button>`;
 const sayNum=n=>RULES.NUM[n]||String(n);
 const school=id=>(TM[id]||{}).n||id;

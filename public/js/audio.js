@@ -10,7 +10,7 @@ function unlockAudio(){wake();try{if(navigator.audioSession&&navigator.audioSess
  if(!unlockEl){const n=4000,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
   w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i++)v.setUint8(44+i,128);
   unlockEl=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));unlockEl.loop=true;unlockEl.volume=0.01;unlockEl.setAttribute('playsinline','')}
- if(unlockEl.paused)unlockEl.play().catch(()=>{});loadClips()}
+ if(unlockEl.paused)unlockEl.play().catch(()=>{});loadClips();if(typeof loadAnnouncer==='function')loadAnnouncer()}
 ['touchend','pointerdown','keydown'].forEach(e=>addEventListener(e,unlockAudio,{passive:true}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
 function audBus(){const a=ac();if(!a)return null;if(AUD.bus)return AUD.bus;

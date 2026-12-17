@@ -17,6 +17,11 @@ function goHome(b){if(typeof HG!=='undefined'&&HG&&!HG.spec&&HG.st&&Date.now()-h
  homeArm=0;b.innerHTML='&#8962; HOME';if(typeof leaveGame==='function')leaveGame();if(PRAC){SEA=PRAC.saved;savedG=PRAC.savedG;PRAC=null}else if(G&&G.phase!=='over'){persist();savedG=G}
  crowdOff();if('speechSynthesis' in window)speechSynthesis.cancel();const wk=$('#wk');if(wk)wk.hidden=true;homeScreen()}
 ACT.home=(v,b)=>goHome(b);
+// Practice games can be started over at any time (two taps), with the same opponent
+let rsArm=0;
+ACT.restart=(v,b)=>{if(!PRAC||!G)return;if(Date.now()-rsArm>4000){rsArm=Date.now();b.textContent='TAP AGAIN';setTimeout(()=>{b.innerHTML='&#8635; RESTART'},4000);return}
+ rsArm=0;b.innerHTML='&#8635; RESTART';crowdOff();const wk=$('#wk');if(wk)wk.hidden=true;savedG=null;pbpClear();startGame(PRAC.opp,'practice');toast('Practice restarted. Fresh start!',2500)};
+setInterval(()=>{const b=$('#restartB');if(b)b.hidden=!(typeof PRAC!=='undefined'&&PRAC&&G&&G.phase!=='over')},500);
 // A new screen in the side panel starts at its top
 new MutationObserver(()=>{P.scrollTop=0}).observe(P,{childList:true});
 
