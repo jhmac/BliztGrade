@@ -47,8 +47,8 @@ async function renderCrowd(){try{
   AUD.chant=await voices(1.6,56,{vowels:['eh','eh','ah'],bed:.15,pitch:(f,f0)=>{f.setValueAtTime(f0*1.35,0);f.setValueAtTime(f0*1.2,.42)},env:(g,s,r)=>{const j=r(0,.035);g.setValueAtTime(0,0);g.setValueAtTime(0,j);g.linearRampToValueAtTime(1,j+.04);g.linearRampToValueAtTime(.05,j+.2);g.linearRampToValueAtTime(0,j+.4);g.linearRampToValueAtTime(1,.44+j);g.linearRampToValueAtTime(.75,.72+j);g.linearRampToValueAtTime(0,.86+j)}});
   AUD.ready=true}catch(e){console.warn('crowd audio',e)}}
 function chantOn(){if(AUD.chantSrc||quiet()||!AUD.chant)return;const a=ac(),bus=audBus(),s=a.createBufferSource(),g=a.createGain();s.buffer=AUD.chant;s.loop=true;g.gain.value=.7;s.connect(g).connect(bus);s.start();
- const clap=()=>{claps(16,.08);setTimeout(()=>claps(16,.08),260)};AUD.chantSrc={s,g,iv:setInterval(clap,1600)};setTimeout(clap,1000)}
-function chantOff(){const c=AUD.chantSrc;if(!c)return;AUD.chantSrc=null;clearInterval(c.iv);try{const a=ac();c.g.gain.setTargetAtTime(0,a.currentTime,.2);c.s.stop(a.currentTime+.8)}catch(e){}}
+ AUD.chantSrc={s,g}}
+function chantOff(){const c=AUD.chantSrc;if(!c)return;AUD.chantSrc=null;try{const a=ac();c.g.gain.setTargetAtTime(0,a.currentTime,.2);c.s.stop(a.currentTime+.8)}catch(e){}}
 function loopSeam(b){const sr=b.sampleRate,x=Math.floor(sr*.5),n=b.length;for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=0;i<x;i++){const k=i/x;d[i]=d[i]*k+d[n-x+i]*(1-k)}}}
 function playBuf(buf,vol,rate=1){const a=ac(),bus=audBus();if(!a||!bus||!buf)return null;wake();const s=a.createBufferSource(),g=a.createGain();s.buffer=buf;s.playbackRate.value=rate;g.gain.value=vol;s.connect(g).connect(bus);s.start();return{s,g}}
 function claps(n=14,sec=2.2){const a=ac(),bus=audBus();if(!a||!bus)return;for(let i=0;i<n;i++){const t=a.currentTime+Math.random()*sec,len=.03,b=a.createBuffer(1,a.sampleRate*len,a.sampleRate),d=b.getChannelData(0);for(let j=0;j<d.length;j++)d[j]=(Math.random()*2-1)*Math.pow(1-j/d.length,4);
@@ -79,12 +79,12 @@ function tuneFor(id){if(TUNES[id])return TUNES[id];const r=seeded('fight:'+id),p
  const melody=[...phraseA,...A2,...phraseB,...phraseA.slice(0,-1),[key+12,4],[null,4]];
  return TUNES[id]={melody,tempo,key}}
 function fightSong(teamId){if(quiet())return;const a=ac(),bus=audBus();if(!a||!bus)return;wake();const T=tuneFor(teamId),e=60/T.tempo/2;let t=a.currentTime+.15;const hz=m=>440*Math.pow(2,(m-69)/12);
- const out=a.createGain();out.gain.value=.3;const lp=a.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600;out.connect(lp).connect(bus);
+ const out=a.createGain();out.gain.value=asking()?.06:.3;AUD.song=out;const lp=a.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600;out.connect(lp).connect(bus);
  const brass=(m,t0,d,v=1)=>{for(const det of[-6,6]){const o=a.createOscillator(),g=a.createGain();o.type='sawtooth';o.frequency.value=hz(m);o.detune.value=det;g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(.5*v,t0+.03);g.gain.setValueAtTime(.42*v,t0+d*.8);g.gain.linearRampToValueAtTime(0,t0+d*.98);o.connect(g).connect(out);o.start(t0);o.stop(t0+d)}};
- const drum=(t0,hi)=>{const len=hi?.12:.2,b=a.createBuffer(1,a.sampleRate*len,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,hi?3:6);const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=b;f.type=hi?'highpass':'lowpass';f.frequency.value=hi?1800:180;g.gain.value=hi?.18:.6;s.connect(f).connect(g).connect(bus);s.start(t0)};
+
  let total=0;for(const[m,len]of T.melody){if(m!=null){brass(m,t,len*e);brass(m-12,t,len*e,.35)}total+=len;t+=len*e}
  // tuba on the beat and a marching snare
- const t0=a.currentTime+.15;for(let b=0;b<total/2;b++){const bt=t0+b*2*e,root=T.key-24+(Math.floor(b/4)%2?7:0);brass(root,bt,e*.9,.5);drum(bt,false);drum(bt+e,true);if(b%2)drum(bt+e*1.5,true)}}
+ const t0=a.currentTime+.15;for(let b=0;b<total/2;b++){const bt=t0+b*2*e,root=T.key-24+(Math.floor(b/4)%2?7:0);brass(root,bt,e*.9,.5)}}
 
 /* ---- referee whistle ----
    Modeled on a pealess tri-chamber whistle: three close pitches near 3 kHz that beat against
@@ -139,3 +139,12 @@ function crowdReact(t,c,n){if(quiet())return;const r=(g,v)=>!!playClip(g,v);
  if(/FIRST DOWN/.test(t))return cheer(.4);
  if(/IT'S GOOD|2 POINTS/.test(t))return cheer(.55);
  if(/NO GOOD|BLOCKED/.test(t))groan()}
+
+/* ---- quiet while a question is on screen: music and crowd reactions drop way down so the player can think ---- */
+function asking(){return !!((typeof G!=='undefined'&&G&&G.cur&&!G.cur.done)||(typeof HG!=='undefined'&&HG&&HG.cur&&!HG.cur.done))}
+let wasAsking=false;
+setInterval(()=>{const q=asking();if(q===wasAsking)return;wasAsking=q;const a=AC;if(!a)return;const t=a.currentTime;
+ if(AUD.song)AUD.song.gain.setTargetAtTime(q?.06:.3,t,.25);
+ if(q&&AUD.lastClip)AUD.lastClip.g.gain.setTargetAtTime(.12,t,.3);
+ if(AUD.chantSrc)AUD.chantSrc.g.gain.setTargetAtTime(q?.25:.7,t,.3);
+ if(AUD.crowdSrc)AUD.crowdSrc.g.gain.setTargetAtTime(q?.3:(scene&&scene.crowdLv!=null?scene.crowdLv:.55),t,.3)},150);
