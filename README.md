@@ -114,7 +114,7 @@ Then open http://localhost:3000 in two browser windows to play yourself.
 
 ## Commissioner sign-in (Clerk)
 
-Only the person who creates a league needs an account. They sign up or sign in with an email through Clerk; players join with the league code or link and a nickname, with no account and no personal information.
+Everyone signs in (Google, Apple or email) through Clerk before playing. Other players only ever see a nickname, team and player look. A signed-in user gets their leagues back on any device. Parents should create accounts for players under 13.
 
 1. In the Clerk dashboard, create an application with email sign-in.
 2. In Render, add `CLERK_PUBLISHABLE_KEY` (starts with `pk_`) and `CLERK_SECRET_KEY` (starts with `sk_`) to the blitz-grade service.

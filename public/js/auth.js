@@ -22,22 +22,35 @@ async function restoreMine(){if(!signedIn())return 0;try{const r=await api('/api
 /* ---------- account page for commissioners ---------- */
 async function accountScreen(){SCR='account';P.innerHTML='<p class="lab">Loading your account…</p>';await AUTH.ready;if(SCR!=='account')return;
  if(AUTH.mode!=='clerk')return P.innerHTML=`<h2>Account</h2><p class="sub">Commissioner accounts aren't switched on for this site.</p><button class="btn dk" data-a="title">Back</button>`;
- if(!signedIn())return P.innerHTML=`<h2>Commissioner account</h2><p class="sub">Accounts are only for the adult who runs a league. Sign in to see your leagues, invite players and change your email or password.</p><p class="note">Players never need an account: they join with a league code and a nickname.</p>
+ if(!signedIn())return P.innerHTML=`<h2>Your account</h2><p class="sub">Sign in to see your leagues and change your email or password.</p>
   <div class="row"><button class="btn go" data-a="au-in">Sign in</button><button class="btn dk" data-a="au-up">Create an account</button><button class="btn dk" data-a="title">Back</button></div>`;
  const u=AUTH.clerk.user,email=userEmail(),name=[u.firstName,u.lastName].filter(Boolean).join(' '),since=u.createdAt?new Date(u.createdAt).toLocaleDateString([],{month:'long',day:'numeric',year:'numeric'}):'';
  const via=(u.externalAccounts||[]).map(x=>String(x.provider||'').replace(/^oauth_/,'')).filter(Boolean).map(x=>x[0].toUpperCase()+x.slice(1)),pw=!!u.passwordEnabled,verified=(u.primaryEmailAddress&&u.primaryEmailAddress.verification&&u.primaryEmailAddress.verification.status)==='verified';
  P.innerHTML=`<h2>Your account</h2>
- <div class="card acct"><img src="${esc(u.imageUrl||'')}" alt="" class="acimg"><div><b>${esc(name||email)}</b>${name?`<div>${esc(email)}</div>`:''}<div class="note">Commissioner${since?' since '+esc(since):''}</div></div></div>
+ <div class="card acct"><img src="${esc(u.imageUrl||'')}" alt="" class="acimg"><div><b>${esc(name||email)}</b>${name?`<div>${esc(email)}</div>`:''}<div class="note">Member${since?' since '+esc(since):''}</div></div></div>
  <div class="card"><h3 class="h3">Sign-in and security</h3>
   <div class="kv"><span>Email</span><b>${esc(email)} ${verified?'<em class="ok2">verified</em>':'<em class="bad3">not verified</em>'}</b></div>
   <div class="kv"><span>Password</span><b>${pw?'Set':'Not set'}${via.length?` · also signs in with ${esc(via.join(', '))}`:''}</b></div>
   <div class="row"><button class="btn go" data-a="au-prof">Change email, password or security</button></div>
   <p class="note">Opens your secure account settings: change or add an email, set or change your password, turn on two-step verification, see the devices you're signed in on, or delete your account.</p></div>
  <div class="card"><h3 class="h3">Your leagues</h3><div id="acl"><p class="note">Loading…</p></div><div class="row"><button class="btn dk" data-a="lg-new">Create a new league</button></div></div>
- <div class="card"><h3 class="h3">Privacy</h3><p class="note">Only you, the commissioner, have an account. Players never give an email or real name: the game keeps just their nickname, team and player look. Uploaded study material is kept as questions only, not the original photos or PDFs.</p></div>
+ <div class="card"><h3 class="h3">Privacy</h3><p class="note">Your email is only used to sign in. Other players only ever see your nickname, team and player look, never your email or real name. Uploaded study material is kept as questions only, not the original photos or PDFs.</p></div>
  <div class="row"><button class="btn dk" data-a="au-out">Sign out</button><button class="btn dk" data-a="title">Back</button></div>`;
  try{const r=await api('/api/my-leagues');const el=$('#acl');if(!el)return;await restoreMine();
-  el.innerHTML=r.leagues.length?r.leagues.map(x=>`<div class="acl"><div><b>${esc(x.name)}</b><span class="note">Code <b class="hi2">${esc(x.code)}</b> · ${x.players} player${x.players===1?'':'s'}${x.locked?` · ${x.played}/${x.games} games played`:' · schedule not made yet'}</span></div><div class="row" style="margin:0"><button class="btn go sm" data-a="lg-open" data-v="${esc(x.code)}">Open</button><button class="btn dk sm" data-a="au-copy" data-v="${esc(x.code)}">Copy invite link</button></div></div>`).join('')
-   :'<p class="note">You haven\'t created a league yet.</p>'}catch(e){const el=$('#acl');if(el)el.innerHTML=`<p class="note bad3">${esc(e.message)}</p>`}}
+  el.innerHTML=r.leagues.length?r.leagues.map(x=>`<div class="acl"><div><b>${esc(x.name)}</b><span class="note">${x.role==='commissioner'?'Commissioner':'Player'}${x.nick?` as ${esc(x.nick)}`:''} · Code <b class="hi2">${esc(x.code)}</b> · ${x.players} player${x.players===1?'':'s'}${x.locked?` · ${x.played}/${x.games} games played`:' · schedule not made yet'}</span></div><div class="row" style="margin:0"><button class="btn go sm" data-a="lg-open" data-v="${esc(x.code)}">Open</button><button class="btn dk sm" data-a="au-copy" data-v="${esc(x.code)}">Copy invite link</button></div></div>`).join('')
+   :'<p class="note">You\'re not in a league yet. Create one, or join with a code from a friend.</p>'}catch(e){const el=$('#acl');if(el)el.innerHTML=`<p class="note bad3">${esc(e.message)}</p>`}}
 async function copyInvite(code,b){const link=`${location.origin}/?join=${encodeURIComponent(code)}`;try{await navigator.clipboard.writeText(link);b.textContent='Copied!'}catch(e){prompt('Copy this invite link:',link)}setTimeout(()=>{if(b.isConnected)b.textContent='Copy invite link'},2000)}
 Object.assign(ACT,{account:accountScreen,'au-prof':()=>{if(AUTH.clerk)AUTH.clerk.openUserProfile({})},'au-copy':(v,b)=>copyInvite(v,b)});
+
+/* ---------- everyone signs in: the gate shown to signed-out visitors ---------- */
+const gated=()=>AUTH.mode==='clerk'&&!signedIn();
+let PENDING_JOIN='';
+// Things a signed-out visitor can still do: sign in, read the playbook, change sound
+const OPEN_ACTS=new Set(['au-in','au-up','home','snd','annq','mute','ann','pb','account','title']);
+function gateScreen(){SCR='gate';G=null;if(typeof HG!=='undefined')HG=null;if(typeof stopLeague==='function')stopLeague();hud();attract();
+ P.innerHTML=`<h2>Welcome to Blitz Grade</h2><p class="sub">The football study game. Sign in to play a solo season, join your friends' league, or run one.</p>
+ ${PENDING_JOIN?`<p class="note">You were invited to league <b class="hi2">${esc(PENDING_JOIN)}</b>. Sign in and you'll go straight to joining it.</p>`:''}
+ ${AUTH.clerk?`<div class="row"><button class="btn go" data-a="au-up">Create an account</button><button class="btn dk" data-a="au-in">Sign in</button></div>
+ <p class="note">Use Google, Apple or an email. <b>Parents:</b> if your player is under 13, please create the account for them with your own email or Google or Apple sign-in.</p>`
+ :'<p class="note bad3">Sign-in could not load. Check your connection and refresh.</p>'}
+ <div class="row"><button class="btn dk" data-a="pb">How to play</button></div>`}

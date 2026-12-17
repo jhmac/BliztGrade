@@ -17,6 +17,7 @@ function goHome(b){if(typeof HG!=='undefined'&&HG&&!HG.spec&&HG.st&&Date.now()-h
  homeArm=0;b.innerHTML='&#8962; HOME';if(typeof leaveGame==='function')leaveGame();if(PRAC){SEA=PRAC.saved;savedG=PRAC.savedG;PRAC=null}else if(G&&G.phase!=='over'){persist();savedG=G}
  crowdOff();if('speechSynthesis' in window)speechSynthesis.cancel();const wk=$('#wk');if(wk)wk.hidden=true;homeScreen()}
 ACT.home=(v,b)=>goHome(b);
+function goneHome(){if(typeof leaveGame==='function')leaveGame();if(PRAC){SEA=PRAC.saved;savedG=PRAC.savedG;PRAC=null}else if(G&&G.phase!=='over'){persist();savedG=G}crowdOff()}
 // Practice games can be started over at any time (two taps), with the same opponent
 let rsArm=0;
 ACT.restart=(v,b)=>{if(!PRAC||!G)return;if(Date.now()-rsArm>4000){rsArm=Date.now();b.textContent='TAP AGAIN';setTimeout(()=>{b.innerHTML='&#8635; RESTART'},4000);return}
@@ -26,7 +27,10 @@ setInterval(()=>{const b=$('#restartB');if(b)b.hidden=!(typeof PRAC!=='undefined
 new MutationObserver(()=>{P.scrollTop=0}).observe(P,{childList:true});
 
 // Every button with data-a="name" runs ACT[name](value, button)
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;ac();const f=ACT[b.dataset.a];if(f)f(b.dataset.v,b,e)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;ac();
+ // signed-out visitors only get the sign-in screen
+ if(typeof gated==='function'&&gated()&&!OPEN_ACTS.has(b.dataset.a))return gateScreen();
+ const f=ACT[b.dataset.a];if(f)f(b.dataset.v,b,e)});
 P.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='jcode')ACT['lg-join']()});
 addEventListener('keydown',e=>{
  if(!$('#wk').hidden){if(e.key==='Escape'||e.key==='Enter'){e.preventDefault();$('#wkX').click()}return}
@@ -38,4 +42,5 @@ addEventListener('keydown',e=>{
 document.fonts&&document.fonts.load('8px "Press Start 2P"');
 
 // Open the right screen: an invite link, a "play on another device" link, or the start screen
-{const q=new URLSearchParams(location.search);if(q.get('claim'))claim(q.get('claim'));else if(q.get('join'))lgJoin(q.get('join'));else homeScreen()}
+{const q=new URLSearchParams(location.search);P.innerHTML='<p class="lab">Loading…</p>';
+ AUTH.ready.then(()=>{if(gated()){PENDING_JOIN=(q.get('join')||'').toUpperCase();return gateScreen()}if(q.get('claim'))claim(q.get('claim'));else if(q.get('join'))lgJoin(q.get('join'));else homeScreen()})}

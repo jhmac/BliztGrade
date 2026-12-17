@@ -35,31 +35,39 @@ module.exports = function routes(ctx) {
       code, name: clean(name, 30) || 'Friends League', created: Date.now(), admin: tok(), owner: owner || null, ownerPlayer: p.id, locked: false, players: [p], games: [], packs: [], packMeta: [],
       settings: { drives: settings.drives === 4 ? 4 : 2, clock: [15, 20, 25, 30].includes(settings.clock) ? settings.clock : 20, playoff: [2, 4, 8].includes(settings.playoff) ? settings.playoff : 4, subjects: ['math'] },
     });
-    if (owner) { const mine = ((await store.get('owner:' + owner)) || {}).codes || []; mine.push(L.code); await store.set('owner:' + owner, { codes: mine.slice(-50) }); }
+    if (owner) { p.user = owner; await remember('owner:' + owner, L.code); await remember('user:' + owner, L.code); }
     res.json({ code: L.code, playerId: p.id, token: p.token, admin: L.admin });
   }));
-  // A signed-in commissioner gets their leagues back on any device
+  // Leagues a signed-in user created or plays in, so they come back on any device
+  async function remember(key, code) { const c = ((await store.get(key)) || {}).codes || []; if (!c.includes(code)) { c.push(code); await store.set(key, { codes: c.slice(-60) }); } }
   app.get('/api/my-leagues', wrap(async (req, res) => {
-    const owner = ctx.userOf(req); if (!owner) return bad(res, 'Sign in first', 401);
-    const out = [];
-    for (const code of ((await store.get('owner:' + owner)) || {}).codes || []) {
-      const L = await lg.get(code); if (!L || L.owner !== owner) continue;
-      const p = L.players.find(x => x.id === L.ownerPlayer);
-      out.push({ code, name: L.name, admin: L.admin, playerId: p ? p.id : null, token: p ? p.token : null, players: L.players.length, locked: !!L.locked, created: L.created, games: L.games.filter(g => g.kind !== 'exh').length, played: L.games.filter(g => g.kind !== 'exh' && ['final', 'forfeit', 'double'].includes(g.status)).length });
+    const uid = ctx.userOf(req); if (!uid) return bad(res, 'Sign in first', 401);
+    const out = [], codes = [...new Set([...(((await store.get('owner:' + uid)) || {}).codes || []), ...(((await store.get('user:' + uid)) || {}).codes || [])])];
+    for (const code of codes) {
+      const L = await lg.get(code); if (!L) continue;
+      const own = L.owner === uid, p = L.players.find(x => x.user === uid) || (own ? L.players.find(x => x.id === L.ownerPlayer) : null);
+      if (!own && !p) continue;
+      out.push({ code, name: L.name, role: own ? 'commissioner' : 'player', admin: own ? L.admin : null, playerId: p ? p.id : null, token: p ? p.token : null, team: p ? p.team : null, nick: p ? p.name : null, players: L.players.length, locked: !!L.locked, created: L.created, games: L.games.filter(g => g.kind !== 'exh').length, played: L.games.filter(g => g.kind !== 'exh' && ['final', 'forfeit', 'double'].includes(g.status)).length });
     }
     res.set('Cache-Control', 'no-store').json({ leagues: out });
   }));
   app.post('/api/league/:code/join', load(), wrap(async (req, res) => {
     if (!limits.join(req.ip)) return bad(res, 'Too many tries. Wait a bit.', 429);
     const L = req.L, { player, team, av } = req.body || {};
+    // Everyone has an account: joining needs a signed-in user, and the same account gets the same player back on any device
+    const uid = ctx.userOf(req);
+    if (ctx.authMode === 'off') return bad(res, 'Sign-in is not set up on this server yet.', 503);
+    if (ctx.authMode === 'clerk' && !uid) return bad(res, 'Sign in first to join a league.', 401);
+    const mine = uid && L.players.find(x => x.user === uid);
+    if (mine) return res.json({ code: L.code, playerId: mine.id, token: mine.token, again: true });
     if (L.locked) return bad(res, 'This league already has its schedule, so it can\'t take new players.');
     if (L.players.length >= MAX_PLAYERS) return bad(res, `This league is full (${MAX_PLAYERS} players)`);
     const nick = clean(player, 16), e = nameErr(nick); if (e) return bad(res, e);
     if (!TEAM_IDS.includes(team)) return bad(res, 'Pick a team');
     if (L.players.some(p => p.team === team)) return bad(res, 'Someone already picked that team');
     if (L.players.some(p => p.name.toLowerCase() === nick.toLowerCase())) return bad(res, 'That nickname is taken in this league');
-    const p = { id: tok(4), name: nick, team, token: tok(), av: cleanAvatar(av) };
-    L.players.push(p); changed(L);
+    const p = { id: tok(4), name: nick, team, token: tok(), av: cleanAvatar(av), user: uid || null };
+    L.players.push(p); changed(L); if (uid) await remember('user:' + uid, L.code);
     res.json({ code: L.code, playerId: p.id, token: p.token });
   }));
   app.get('/api/league/:code', load(), (req, res) => {
