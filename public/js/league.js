@@ -290,6 +290,7 @@ function h2Q(m){const s=HG.st;s.play=m.play;s.blitz=m.blitz;s.phase='q';HG.pause
  scene=m.play==='kr'?h2KickScene():h2Scene(['fg','kick'].includes(m.play)?'kick':m.play==='two'?'pass':m.play);scene.lt0=HG.cur.t0;scene.ld=HG.cur.lim;
  P.innerHTML=`<span class="tag">${mine?'Your '+LBL2[m.play]:'Defense vs the '+LBL2[m.play]}${m.blitz?' · BLITZ':''} · ${esc(CAT[q.cat]||'Study')}</span><div class="clock"><i id="ck"></i>${m.cut?`<b class="cut" style="left:${(1-m.cut)*100}%"></b>`:''}</div>${m.cut&&mine?'<p class="note">Deep ball: answer before the bar reaches the white line, or it\'s broken up.</p>':''}${qUI(q,'h2')}<p class="note" id="h2s">Get ready… both of you get this question. Right and fast wins.</p><div id="fbx"></div>`;
  if(q.kind==='ord')h2Ord();
+ mountPlayCard(mine?m.play:'def',HG.cur);
  // Choices unlock when the clock starts, so nobody gets a head start
  setTimeout(()=>{const c=HG&&HG.cur;if(!c||c.qid!==m.qid||c.done)return;c.open=true;P.querySelectorAll('[data-a=h2ch],[data-a=h2cmp]').forEach(b=>b.disabled=false);if(c.q.kind==='ord')h2Ord();const h=$('#h2s');if(h)h.textContent='Go!';scene.mode='live';sfx.hut();crowdOn()},hut)}
 function h2Ord(){const c=HG.cur,q=c.q,n=q.items.length,lock=!c.open||c.done;

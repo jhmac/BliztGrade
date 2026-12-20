@@ -7,10 +7,11 @@ const quiet=()=>muted||(scene&&scene.silent);
 let unlockEl=null;
 function wake(){const a=ac();if(a&&a.state!=='running'){try{a.resume()}catch(e){}}}
 function unlockAudio(){wake();try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch(e){}
+ if(muted)return;
  if(!unlockEl){const n=4000,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
   w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i++)v.setUint8(44+i,128);
   unlockEl=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));unlockEl.loop=true;unlockEl.volume=0.01;unlockEl.setAttribute('playsinline','')}
- if(unlockEl.paused)unlockEl.play().catch(()=>{});loadClips();if(typeof loadAnnouncer==='function')loadAnnouncer()}
+ if(unlockEl.paused)unlockEl.play().catch(()=>{});loadClips();if(ANN.on)loadAnnouncer()}
 ['touchend','pointerdown','keydown'].forEach(e=>addEventListener(e,unlockAudio,{passive:true}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
 function audBus(){const a=ac();if(!a)return null;if(AUD.bus)return AUD.bus;
@@ -56,7 +57,7 @@ function claps(n=14,sec=2.2){const a=ac(),bus=audBus();if(!a||!bus)return;for(le
 function whistles(n=3){const a=ac(),bus=audBus();if(!a||!bus)return;for(let i=0;i<n;i++){const t=a.currentTime+.2+Math.random()*1.4,o=a.createOscillator(),v=a.createOscillator(),vg=a.createGain(),g=a.createGain(),f=2600+Math.random()*900;o.frequency.value=f;v.frequency.value=7;vg.gain.value=40;v.connect(vg).connect(o.frequency);
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.025,t+.05);g.gain.setValueAtTime(.025,t+.35);g.gain.linearRampToValueAtTime(0,t+.5);o.connect(g).connect(bus);o.start(t);v.start(t);o.stop(t+.55);v.stop(t+.55)}}
 // The crowd during a live play
-function crowdOn(lv){if(AUD.crowdSrc||quiet())return;const a=ac(),bus=audBus();if(!a||!bus)return;wake();if(lv==null)lv=scene&&scene.crowdLv!=null?scene.crowdLv:.55;if(scene&&scene.chant)chantOn();
+function crowdOn(lv){if(AUD.crowdSrc||quiet())return;const a=ac(),bus=audBus();if(!a||!bus)return;wake();if(asking())lv=.16;else if(lv==null)lv=scene&&scene.crowdLv!=null?scene.crowdLv:.55;if(scene&&scene.chant)chantOn();
  if(!AUD.ready||!AUD.crowd)return;
  const s=a.createBufferSource(),g=a.createGain(),t=a.currentTime;s.buffer=AUD.crowd;s.loop=true;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(lv,t+.8);s.connect(g).connect(bus);s.start(0,Math.random()*5);AUD.crowdSrc={s,g}}
 function crowdOff(){chantOff();const c=AUD.crowdSrc;if(!c)return;const a=ac(),t=a.currentTime;AUD.crowdSrc=null;c.g.gain.cancelScheduledValues(t);c.g.gain.setValueAtTime(c.g.gain.value,t);c.g.gain.linearRampToValueAtTime(.0001,t+.9);c.s.stop(t+1)}
@@ -78,8 +79,9 @@ function tuneFor(id){if(TUNES[id])return TUNES[id];const r=seeded('fight:'+id),p
  const A2=phraseA.slice(0,-1).concat([[key+SC[2],phraseA[phraseA.length-1][1]]]);
  const melody=[...phraseA,...A2,...phraseB,...phraseA.slice(0,-1),[key+12,4],[null,4]];
  return TUNES[id]={melody,tempo,key}}
-function fightSong(teamId){if(quiet())return;const a=ac(),bus=audBus();if(!a||!bus)return;wake();const T=tuneFor(teamId),e=60/T.tempo/2;let t=a.currentTime+.15;const hz=m=>440*Math.pow(2,(m-69)/12);
- const out=a.createGain();out.gain.value=asking()?.06:.3;AUD.song=out;const lp=a.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600;out.connect(lp).connect(bus);
+function fightSong(teamId){if(!musicOn||quiet()||asking())return;const a=ac(),bus=audBus();if(!a||!bus)return;wake();const T=tuneFor(teamId),e=60/T.tempo/2;let t=a.currentTime+.15;const hz=m=>440*Math.pow(2,(m-69)/12);
+ stopBand();
+ const out=a.createGain();out.gain.value=.3;AUD.song=out;const lp=a.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600;out.connect(lp).connect(bus);
  const brass=(m,t0,d,v=1)=>{for(const det of[-6,6]){const o=a.createOscillator(),g=a.createGain();o.type='sawtooth';o.frequency.value=hz(m);o.detune.value=det;g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(.5*v,t0+.03);g.gain.setValueAtTime(.42*v,t0+d*.8);g.gain.linearRampToValueAtTime(0,t0+d*.98);o.connect(g).connect(out);o.start(t0);o.stop(t0+d)}};
 
  let total=0;for(const[m,len]of T.melody){if(m!=null){brass(m,t,len*e);brass(m-12,t,len*e,.35)}total+=len;t+=len*e}
@@ -111,7 +113,7 @@ function themeSetup(){if(THEME.el)return true;const a=ac();if(!a)return false;co
  try{const src=a.createMediaElementSource(el),g=a.createGain();g.gain.value=0;src.connect(g).connect(a.destination);THEME.gain=g}catch(e){}THEME.el=el;return true}
 function themeFade(v,sec){const a=ac();if(THEME.gain&&a){THEME.gain.gain.cancelScheduledValues(a.currentTime);THEME.gain.gain.setTargetAtTime(v,a.currentTime,sec/3)}else if(THEME.el)THEME.el.volume=v}
 function themeTick(){const inGame=!!((G&&G.phase!=='over')||(typeof HG!=='undefined'&&HG&&HG.st)||(scene&&scene.band));
- const want=!inGame&&!muted&&!document.hidden&&!!unlockEl;
+ const want=musicOn&&!inGame&&!muted&&!document.hidden&&!!unlockEl;
  if(want&&!THEME.on){if(!themeSetup())return;THEME.on=true;wake();const p=THEME.el.play();if(p&&p.catch)p.catch(()=>{THEME.on=false});themeFade(.38,1.5)}
  else if(!want&&THEME.on){THEME.on=false;themeFade(0,1.2);const el=THEME.el;setTimeout(()=>{if(!THEME.on&&el)el.pause()},1500)}}
 setInterval(themeTick,400);
@@ -144,7 +146,44 @@ function crowdReact(t,c,n){if(quiet())return;const r=(g,v)=>!!playClip(g,v);
 function asking(){return !!((typeof G!=='undefined'&&G&&G.cur&&!G.cur.done)||(typeof HG!=='undefined'&&HG&&HG.cur&&!HG.cur.done))}
 let wasAsking=false;
 setInterval(()=>{const q=asking();if(q===wasAsking)return;wasAsking=q;const a=AC;if(!a)return;const t=a.currentTime;
- if(AUD.song)AUD.song.gain.setTargetAtTime(q?.06:.3,t,.25);
+ if(q){stopBand();stopCommentary()}
  if(q&&AUD.lastClip)AUD.lastClip.g.gain.setTargetAtTime(.12,t,.3);
  if(AUD.chantSrc)AUD.chantSrc.g.gain.setTargetAtTime(q?.25:.7,t,.3);
- if(AUD.crowdSrc)AUD.crowdSrc.g.gain.setTargetAtTime(q?.3:(scene&&scene.crowdLv!=null?scene.crowdLv:.55),t,.3)},150);
+ if(AUD.crowdSrc)AUD.crowdSrc.g.gain.setTargetAtTime(q?.16:(scene&&scene.crowdLv!=null?scene.crowdLv:.55),t,.3)},150);
+
+// Share the music preference between the main theme, team songs and first downs.
+let musicOn = ls('bg-music',true);
+function stopBand(){
+  if(!AUD.song)return;
+  AUD.song.gain.setTargetAtTime(0,AC.currentTime,.035);
+  AUD.song=null;
+}
+function firstDownCue(){
+  if(!musicOn || quiet() || asking() || document.hidden)return;
+  const ctx=ac(), bus=audBus();
+  if(!ctx||!bus)return;
+  stopBand();
+  const mix=ctx.createGain();
+  mix.gain.value=.085;
+  mix.connect(bus);
+  AUD.song=mix;
+  [392,523.25,659.25,784].forEach((frequency,i)=>{
+    const note=ctx.createOscillator(), env=ctx.createGain();
+    const start=ctx.currentTime+i*.105;
+    note.type='triangle';
+    note.frequency.value=frequency;
+    env.gain.setValueAtTime(0,start);
+    env.gain.linearRampToValueAtTime(1,start+.012);
+    env.gain.exponentialRampToValueAtTime(.001,start+(i===3?.36:.15));
+    note.connect(env).connect(mix);
+    note.start(start);
+    note.stop(start+.4);
+  });
+}
+ACT.music=()=>{
+  musicOn=!musicOn;
+  try{localStorage.setItem('bg-music',JSON.stringify(musicOn))}catch{}
+  if(!musicOn)stopBand();
+  themeTick();
+  syncSwitches();
+};

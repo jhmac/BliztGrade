@@ -27,22 +27,30 @@ function pickVoice(){if(!('speechSynthesis' in window))return null;const v=speec
  return v.find(x=>/Daniel|Alex|Fred|Aaron|Guy|David|Mark|Google US English/i.test(x.name))||v.find(x=>/en-US/i.test(x.lang))||v[0]||null}
 if('speechSynthesis' in window){ANN.voice=pickVoice();speechSynthesis.onvoiceschanged=()=>{ANN.voice=pickVoice()}}
 function announce(text,delay=0){if(!text||!ANN.on||muted||(scene&&scene.silent))return;
- const go=()=>{try{if(muted)return;if(speakClips(text)||IOS||!('speechSynthesis' in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);if(ANN.voice)u.voice=ANN.voice;u.rate=1.05;u.pitch=.8;u.volume=1;u.onend=u.onerror=()=>{if(typeof wake==='function')wake()};speechSynthesis.speak(u)}catch(e){}};
+ const go=()=>{try{if(!ANN.on||muted||asking())return;if(speakClips(text)||IOS||!('speechSynthesis' in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);if(ANN.voice)u.voice=ANN.voice;u.rate=1.05;u.pitch=.8;u.volume=1;u.onend=u.onerror=()=>{if(typeof wake==='function')wake()};speechSynthesis.speak(u)}catch(e){}};
  delay?setTimeout(go,delay):go()}
-function annToggle(b){ANN.on=!ANN.on;try{localStorage.setItem('bg-ann2',JSON.stringify(ANN.on))}catch(e){}if(!ANN.on&&'speechSynthesis' in window)speechSynthesis.cancel();if(b)b.textContent=ANN.on?'Announcer on':'Announcer off';if(ANN.on)announce('Announcer is on.')}
-const annBtn=()=>`<button class="btn dk" data-a="ann">${ANN.on?'Announcer on':'Announcer off'}</button>`;
+function stopCommentary(){
+  ANNC.srcs.forEach(source=>{try{source.stop()}catch{}});
+  ANNC.srcs=[];
+  if('speechSynthesis' in window)speechSynthesis.cancel();
+}
+function annToggle(b){ANN.on=!ANN.on;try{localStorage.setItem('bg-ann2',JSON.stringify(ANN.on))}catch(e){}if(!ANN.on)stopCommentary();else loadAnnouncer();if(b)b.textContent=ANN.on?'Announcer on':'Announcer off';if(ANN.on)announce('Announcer is on.')}
+const annBtn=()=>`<button class="btn dk" data-a="music" aria-pressed="${musicOn}">Music ${musicOn?'on':'off'}</button><button class="btn dk" data-a="ann">${ANN.on?'Announcer on':'Announcer off'}</button>`;
 const sayNum=n=>RULES.NUM[n]||String(n);
 const school=id=>(TM[id]||{}).n||id;
 // What the announcer says about a play
 function callPlayText(o){const{kind,gain,team,first,play}=o,abs=Math.abs(gain||0),yd=abs===1?'one yard':`${sayNum(abs)} yards`;
  switch(kind){
   case 'td':return `Touchdown, ${school(team)}!`;
-  case 'gain':return (play==='run'?`Run for ${yd}.`:`Complete, ${yd}.`)+(first?' First down!':'');
+  case 'gain':
+   if(first)firstDownCue();
+   if(gain>=10 && Math.random()<.5)return `They pick up ${yd}.`+(first?' First down!':'');
+   return (play==='run'?`Run for ${yd}.`:`Complete, ${yd}.`)+(first?' First down!':'');
   case 'sack':return `Sacked! Loss of ${yd}.`;
   case 'stuff':return 'Stopped at the line.';
   case 'inc':return 'Incomplete.';
   case 'int':return 'Intercepted!';
-  case 'fg':return 'The kick is up, and it is good!';
+  case 'fg':return pick(['Field goal is good!', 'The kick is up, and it is good!']);
   case 'fgmiss':return 'The kick is no good.';
   case 'blocked':return 'Blocked kick!';
   case 'pat':return play==='two'?'Two point try is good!':'Extra point is good.';
