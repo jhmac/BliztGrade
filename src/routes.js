@@ -135,7 +135,7 @@ module.exports = function routes(ctx) {
     if ([15, 20, 25, 30].includes(s.clock)) L.settings.clock = s.clock;
     if ([2, 4, 8].includes(s.playoff) && !L.games.some(g => g.stage != null)) { L.settings.playoff = s.playoff; if (L.locked) L.bracket = lg.bracketSize(L); }
     if (Array.isArray(s.subjects)) {
-      const ok = s.subjects.filter(x => x === 'math' || (L.packs.includes(String(x).slice(5)) && QB.SUBJECTS[x]));
+      const ok = s.subjects.filter(x => typeof x === 'string' && QB.SUBJECTS[x] && (ctx.STARTER.isBuiltIn(x) || L.packs.includes(x.slice(5))));
       if (ok.length) L.settings.subjects = [...new Set(ok)];
     }
     changed(L); res.json({ ok: true });

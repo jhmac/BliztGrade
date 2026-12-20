@@ -95,6 +95,16 @@ The defense can call a blitz before the snap. If the defense wins the play, the 
 
 The server picks every question and decides every play. Each iPad times its own player from the moment the question appears on its screen, so a slow connection doesn't cost anyone time.
 
+## Built-in subjects
+
+These work with no uploads, in solo seasons and leagues:
+
+- **Math** (percents, fractions and decimals) in `public/questions.js`
+- **Math: integers and order of operations** and **Geography: U.S. states and capitals**, with fresh questions every time, in `public/starter.js`
+- **Grammar** (parts of speech), **English** (figurative language and story terms), **Science** (cells and ecosystems) and **Social Studies** (U.S. government), as fixed question packs in `public/starter.js`
+
+To add a built-in pack, add it to `PACKS` in `public/starter.js` in the same shape as an upload. `npm test` checks that every item makes a fair question.
+
 ## Adding built-in subjects in code
 
 Most subjects come from uploads (above). To build a subject into the code instead, edit `public/questions.js`:
