@@ -91,7 +91,7 @@ module.exports = function routes(ctx) {
     const L = req.L;
     if (L.players.length < 2) return bad(res, 'Need at least 2 players');
     if (L.locked) return bad(res, 'There is already a schedule. Reset it first.');
-    const e = lg.makeSchedule(L, req.body.slots, req.body.rounds); if (e) return bad(res, e);
+    const e = lg.makeSchedule(L, req.body.slots, req.body.rounds, req.body.balanced === true); if (e) return bad(res, e);
     changed(L); res.json({ ok: true });
   });
   app.post('/api/league/:code/schedule/reset', load('admin'), (req, res) => {
@@ -127,12 +127,22 @@ module.exports = function routes(ctx) {
   });
   app.post('/api/league/:code/packs/remove', load('admin'), (req, res) => {
     const L = req.L, id = String(req.body.id || '');
+    for (const p of L.players) if (p.learning) delete p.learning['pack:' + id];
     L.packs = L.packs.filter(x => x !== id); L.packMeta = L.packMeta.filter(x => x.id !== id);
     L.settings.subjects = L.settings.subjects.filter(x => x !== 'pack:' + id); if (!L.settings.subjects.length) L.settings.subjects = ['math'];
     changed(L); res.json({ ok: true });
   });
 
   /* ---- players ---- */
+  const training = require('./training');
+  app.post('/api/league/:code/drill', load('player'), (req,res) => {
+    const {subject,mode,key,value} = req.body || {};
+    const result = key ? training.answer(req.L,req.me,key,value)
+      : training.issue(req.L,req.me,subject,mode);
+    if (!result) return bad(res,'Round unavailable. Open the training center again.');
+    if (key) lg.save(req.L);
+    res.set('Cache-Control','no-store').json(result);
+  });
   app.post('/api/league/:code/practice', load('player'), (req, res) => {
     const p = req.me; p.practice = p.practice || { games: 0 }; p.practice.games++;
     lg.addCats(p, req.body.cats); lg.save(req.L); res.json({ ok: true });

@@ -134,6 +134,7 @@ function renderHub(){const me=pl(LG.me),now=Date.now(),n=LG.players.length,full=
   ${A?`<h3 class="h3" style="margin-top:16px">Make the schedule</h3><p class="note">Wait until everyone has joined: new players can't join after this. Each round everyone plays one game${n%2?' (one player sits out each round)':''}. Then the top ${Math.min(LG.settings.playoff,n>=8?8:n>=4?4:2)} play the playoffs.</p>
   <div class="frm"><label>First game day<input type="date" id="sd" class="inp" value="${ds}"></label><label>Kickoff time<input type="time" id="stm" class="inp" value="19:00"></label><label>Rounds (max ${full})<input type="number" id="srd" class="inp" min="1" max="${full}" value="${Math.min(full,7)}"></label></div>
   <div class="lab">Game days</div><div class="row">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>`<button class="tog" data-a="lg-day" data-v="${i}" aria-pressed="${DAYS.has(i)}">${d}</button>`).join('')}</div>
+  <label class="note"><input id="skillPair" type="checkbox" checked onchange="this.closest('.card').classList.add('editing')"> Match by subject mastery</label><p class="note">Ask everyone to warm up first. Later opponents may change between weeks. Rematches are possible. Uncheck for round robin.</p>
   <button class="btn go" data-a="lg-sched" ${n<2?'disabled':''}>Make the schedule</button><p class="note" id="serr" aria-live="polite"></p>`:'<p class="note">Waiting for the commissioner to make the schedule. Share the invite link so friends can join.</p>'}</div>`}
  else if(myG){const op=myG.a===LG.me?myG.b:myG.a,open=now>=myG.at-30*6e4;
   top+=`<div class="card nextg"><div class="lab" style="margin-top:0">${esc(myG.round)} · ${fmt(myG.at)}${myG.status==='live'?' · LIVE NOW':''}</div><div class="vs">${pav(LG.me,'av lg')}<b>${esc(me.name)}</b><span class="ps" style="font-size:12px">VS</span>${pav(op,'av lg')}<b>${pname(op)}</b></div>
@@ -171,13 +172,13 @@ function renderHub(){const me=pl(LG.me),now=Date.now(),n=LG.players.length,full=
   ${(LG.packs||[]).length?`<div class="lab">Remove study material</div><div class="row">${LG.packs.map(p=>`<button class="tog" data-a="lg-packdel" data-v="${p.id}">✕ ${esc(p.subject)} · ${esc(p.title)}</button>`).join('')}</div>`:''}
   <p class="note" id="terr" aria-live="polite"></p></details>`:'';
  P.innerHTML=`<h2>${esc(LG.name)}</h2><div class="invite">Invite code <b class="ps">${LG.code}</b><button class="btn dk sm" data-a="lg-copy">Copy invite link</button><span class="note" id="cpn" aria-live="polite"></span></div>
- ${top}${liveH}${meCard}${onH}${potw()}${stand}${bracketHTML()}${lead}${sched}${study}${scout}${tools}
+ ${trainingCard()}${top}${liveH}${meCard}${onH}${potw()}${stand}${bracketHTML()}${lead}${sched}${study}${scout}${tools}
  <div class="row" style="margin-top:16px"><button class="btn dk" data-a="lg-ics">Add my games to calendar</button><button class="btn dk" data-a="lg-md">Copy results</button><button class="btn dk" data-a="lg-device">Play on another device</button></div>
  <div class="row"><button class="btn dk" data-a="pb">Playbook</button><button class="btn dk" data-a="lg-home">All leagues</button><button class="btn dk" data-a="lg-forget" data-v="${LG.code}">Remove from this device</button></div><div id="devbox"></div>`}
 async function lgSched(){const[y,mo,d]=$('#sd').value.split('-').map(Number),[h,mi]=$('#stm').value.split(':').map(Number),R0=+$('#srd').value;
  if(!y||!DAYS.size||!(R0>=1)){$('#serr').textContent='Pick a date, a time and at least one game day.';return}
  const slots=[];for(let i=0;slots.length<R0+3&&i<500;i++){const t=new Date(y,mo-1,d+i,h||0,mi||0);if(DAYS.has(t.getDay()))slots.push(t.getTime())}
- try{await api(`/api/league/${LG.code}/schedule`,{slots,rounds:R0});$('#sd').blur();refreshHub()}catch(e){$('#serr').textContent=e.message}}
+ try{await api(`/api/league/${LG.code}/schedule`,{slots,rounds:R0,balanced:$('#skillPair').checked});$('#skillPair').closest('.card').classList.remove('editing');$('#sd').blur();refreshHub()}catch(e){$('#serr').textContent=e.message}}
 function lgMove(gid){const g=LG.games.find(x=>x.id===gid),el=$('#gm-'+gid);if(!g||!el)return;const t=new Date(g.at),v=`${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}T${pad(t.getHours())}:${pad(t.getMinutes())}`;
  el.classList.add('editing');el.innerHTML=`<span>${pname(g.a)} vs ${pname(g.b)}</span><input type="datetime-local" class="inp" id="mv-${gid}" value="${v}"><button class="lnk" data-a="lg-movesave" data-v="${gid}">Save</button><button class="lnk" data-a="lg-movenow" data-v="${gid}">Play now</button><button class="lnk" data-a="lg-movex">Cancel</button>`}
 async function lgMoveSave(gid,now){const at=now?Date.now()+60e3:new Date($('#mv-'+gid).value).getTime();if(!at)return;try{await api(`/api/league/${LG.code}/game/${gid}/time`,{at});const e=$('#gm-'+gid);e&&e.classList.remove('editing');document.activeElement&&document.activeElement.blur();refreshHub()}catch(e){toast(esc(e.message))}}
@@ -337,7 +338,7 @@ function h2Final(f){const g=HG.g,spec=HG.spec,win=f.w===LG.me,R0=f.recap;SCR='do
  const mySide=g.a===LG.me?'a':'b',sa=f.sa,sb=f.sb;
  P.innerHTML=`<h2>${spec?'Final':f.status==='forfeit'?(win?'You win by forfeit':'Forfeit'):win?'Victory!':'Tough loss'}</h2>${f.status==='final'?`<div class="big">${spec||mySide==='a'?sa:sb}–${spec||mySide==='a'?sb:sa}</div>`:''}
  ${R0?recapHTML(Object.assign({},g,{recap:R0})):''}
- <div class="row"><button class="btn go" data-a="lg-back">Back to league</button>${spec?'':'<button class="btn dk" data-a="lg-prac" data-v="">Practice vs computer</button>'}</div>`;refreshLG()}
+ <div class="row"><button class="btn go" data-a="lg-back">Back to league</button>${spec?'':'<button class="btn dk" data-a="train">Coach report & drills</button><button class="btn dk" data-a="lg-prac"  data-v="">Practice vs computer</button>'}</div>`;refreshLG()}
 
 /* ---------- watching a live game ---------- */
 function watchPhase(){const s=HG.st;if(!s)return;h2Hud();const nm=pname(HG.g[s.off]);scene=h2Scene(s.phase==='pat'?'kick':'pass');say(`WATCHING: ${pname(HG.g.a).toUpperCase()} VS ${pname(HG.g.b).toUpperCase()}`);

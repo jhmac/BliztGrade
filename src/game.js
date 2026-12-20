@@ -113,6 +113,13 @@ module.exports = function game(ctx) {
     const s = r.st; if (!s || s.phase !== 'q') return; clearTimeout(r.timer); s.phase = 'result';
     const lim = s.lim * 1000, off = s.off, def = other(off), none = { ok: false, ms: lim, none: true };
     const O = s.ans[off] || none, D = s.ans[def] || none;
+    if (r.g.kind !== 'exh') {
+      for (const side of ['a','b']) {
+        const player = r.L.players.find(p=>p.id===r.g[side]);
+        if (player) require('./training').record(player,s.q,!!s.ans[side]?.ok,s.tier);
+      }
+      ctx.leagues.save(r.L);
+    }
     tally(s.stats[off], O, s.q.cat); tally(s.stats[def], D, s.q.cat);
     const gap = (D.ms - O.ms) / 1000; // > 0: offense was faster
     const lvl = g => (g < 1 ? 'sm' : g <= 3 ? 'med' : 'big');
