@@ -1,6 +1,7 @@
 // Live head-to-head games. The server picks each question and decides each play.
 const QB = require('../public/questions.js');
 const RULES = require('../public/rules.js');
+const PLAYS = require('../public/plays.js');
 
 const OPEN_EARLY = 30 * 60 * 1000;  // a game's lobby opens 30 min before kickoff
 const DROP_LIMIT = 5 * 60 * 1000;   // gone 5 min during a live game = forfeit
@@ -73,6 +74,8 @@ module.exports = function game(ctx) {
   function onCall(r, side, play) {
     const s = r.st; if (!s || r.paused || s.phase !== 'call' || side !== s.off) return;
     const four = s.down === 4;
+    // A named play from the playbook runs on its base play (run, pass or bomb)
+    s.call = PLAYS.get(play) ? play : null; if (s.call) play = PLAYS.baseOf(play);
     if (play === 'punt' && four) return punt(r);
     if (play === 'fg' && !(four && s.y >= 60)) play = 'pass';
     if (!['run', 'pass', 'bomb', 'fg'].includes(play)) play = 'pass';
@@ -91,7 +94,7 @@ module.exports = function game(ctx) {
     s.tier = tier; s.lastCat = q.cat; s.q = q; s.qid++; s.ans = {}; s.phase = 'q';
     s.lim = Math.max(6, s.clock - (s.play === 'bomb' ? 3 * Math.max(0, (s.bombRun || 1) - 1) : 0)) * (q.kind === 'ord' ? 2 : 1); s.qAt = Date.now();
     // Only the two players get the question now; watchers see it with the result, so nobody can feed answers
-    toPlayers(r).emit('question', { qid: s.qid, q: QB.pub(q), lim: s.lim, hut: HUT, play: s.play, blitz: s.blitz, off: s.off, cut: s.play === 'bomb' ? (s.pa >= 2 ? RULES.DEEP_PA : RULES.DEEP) : null });
+    toPlayers(r).emit('question', { qid: s.qid, q: QB.pub(q), lim: s.lim, hut: HUT, play: s.play, call: s.call && ['run', 'pass', 'bomb'].includes(s.play) ? PLAYS.get(s.call).n : null, blitz: s.blitz, off: s.off, cut: s.play === 'bomb' ? (s.pa >= 2 ? RULES.DEEP_PA : RULES.DEEP) : null });
     io.to([...r.spec]).emit('spec-q', { qid: s.qid, cat: QB.CAT[q.cat] || 'Study', play: s.play, blitz: s.blitz, off: s.off, lim: s.lim });
     later(r, s.lim * 1000 + HUT + LAG + 2000, () => resolve(r));
   }
@@ -149,6 +152,7 @@ module.exports = function game(ctx) {
       if (win === 'off') {
         const T = { sm: { run: [2, 3], pass: [5, 8], bomb: [10, 16] }, med: { run: [4, 7], pass: [10, 16], bomb: [24, 34] }, big: { run: [9, 13], pass: [18, 26], bomb: [40, 55] } };
         gain = R(...T[size][play]); if (bl) gain = Math.round(gain * 1.5); kind = 'gain';
+        const adj = PLAYS.adjust(s.call, gain, { y: s.y, toGo: s.fd - s.y, blitz: bl }); gain = adj.gain; if (adj.note) res.callNote = adj.note;
         if (play === 'pass' && s.pa >= 1) { gain += 4; res.pa = 'Play-action +4'; }
         if (play === 'bomb' && s.pa >= 2) { gain += 8; res.pa = 'Defense crept up +8'; }
         // A deep ball needs a fast answer: right but slow is broken up
@@ -309,7 +313,7 @@ module.exports = function game(ctx) {
       presence(r);
       const s = r.st;
       cb({ side, state: pubState(r), last: s && s.phase === 'result' ? s.last : null,
-        question: s && s.phase === 'q' && !r.paused && !s.ans[side] ? { qid: s.qid, q: QB.pub(s.q), lim: Math.max(3, s.lim - (Date.now() - s.qAt) / 1000), hut: HUT, play: s.play, blitz: s.blitz, off: s.off } : null });
+        question: s && s.phase === 'q' && !r.paused && !s.ans[side] ? { qid: s.qid, q: QB.pub(s.q), lim: Math.max(3, s.lim - (Date.now() - s.qAt) / 1000), hut: HUT, play: s.play, call: s.call && ['run', 'pass', 'bomb'].includes(s.play) ? PLAYS.get(s.call).n : null, blitz: s.blitz, off: s.off } : null });
       if (s && r.paused) resume(r);
     }));
     sock.on('leave-game', act(() => leave(sock)));
