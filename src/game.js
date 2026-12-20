@@ -1,4 +1,5 @@
 // Live head-to-head games. The server picks each question and decides each play.
+const training = require('./training');
 const QB = require('../public/questions.js');
 const RULES = require('../public/rules.js');
 const PLAYS = require('../public/plays.js');
@@ -31,14 +32,14 @@ module.exports = function game(ctx) {
   const subsOf = L => (L.settings.subjects || ['math']).filter(x => QB.SUBJECTS[x]);
   // Which subject this play uses: a random turned-on subject, or in 'pick' mode player A's pick for the 1st half and B's for the 2nd
   function halfInfo(r) {
-    const s = r.st; if (!s || r.L.settings.subjMode !== 'pick') return null;
+    const s = r.st; if (!s || r.g.subject || r.L.settings.subjMode !== 'pick') return null;
     const half = s.ot ? 2 : (s.drive.a + s.drive.b <= s.drives ? 0 : 1);
     const subj = half === 2 ? null : s.halfSubj[half];
     return { half, subj, name: subj ? (QB.SUBJECTS[subj] || {}).name || 'Math' : 'Both picks', by: half === 2 ? null : (half === 0 ? 'a' : 'b') };
   }
   const pubState = r => {
     const s = r.st; if (!s) return null;
-    return { bombRun: s.bombRun || 0, runRun: s.runRun || 0, off: s.off, y: s.y, down: s.down, fd: s.fd, score: s.score, drive: s.drive, drives: s.drives, ot: s.ot, phase: s.phase, toss: s.toss || null, halfDone: !!s.halfDone, blitz: s.blitz, clock: s.clock, qid: s.qid, play: s.play, paused: r.paused, half: halfInfo(r) };
+    return { remaining:s.until ? Math.max(0,s.until-Date.now()) : null, bombRun: s.bombRun || 0, runRun: s.runRun || 0, off: s.off, y: s.y, down: s.down, fd: s.fd, score: s.score, drive: s.drive, drives: s.drives, ot: s.ot, phase: s.phase, toss: s.toss || null, halfDone: !!s.halfDone, blitz: s.blitz, clock: s.clock, qid: s.qid, play: s.play, paused: r.paused, half: halfInfo(r) };
   };
   const emitState = r => io.to(r.g.id).emit('state', pubState(r));
   const liveScore = r => io.to('L:' + r.L.code).emit('live', { gid: r.g.id, score: r.st.score, off: r.st.off });
@@ -49,6 +50,17 @@ module.exports = function game(ctx) {
     if (r.st || r.g.status !== 'scheduled') return;
     const base = r.L.settings.clock || 20;
     r.st = { off: 'a', y: 25, down: 1, fd: 35, score: { a: 0, b: 0 }, drive: { a: 0, b: 0 }, drives: r.L.settings.drives || 2, ot: 0, phase: 'call', blitz: false, play: null, q: null, qid: 0, ans: {}, plays: 0, total: 0, clock: PROG.clockFor(clockFor(r.g, base), r.L.settings.diff), stats: { a: blankStats(), b: blankStats() }, big: null, last: null };
+    if (r.g.minutes) {
+      const s=r.st;
+      s.until=Date.now()+r.g.minutes*60000;
+      s.xp={a:0,b:0};
+      const levels=['a','b'].map(side=>training.level(r.L.players.find(p=>p.id===r.g[side]),r.g.subject));
+      s.bonus={a:levels[0]<levels[1],b:levels[1]<levels[0]};
+      // Allow the last question to finish. Never start another after the deadline.
+      r.deadline=setTimeout(()=>{
+        if (r.st===s && (r.paused || s.phase!=='q')) finish(r);
+      }, r.g.minutes*60000);
+    }
     const subs = subsOf(r.L), fallback = () => QB.pick(subs.length ? subs : ['math']);
     r.st.halfSubj = [subs.includes(r.pick.a) ? r.pick.a : fallback(), subs.includes(r.pick.b) ? r.pick.b : fallback()];
     ctx.emitLeague(r.L);
@@ -90,7 +102,8 @@ module.exports = function game(ctx) {
   }
   function ask(r, tier) {
     const s = r.st, subs = subsOf(r.L), h = halfInfo(r);
-    const subj = h ? (h.subj || QB.pick(s.halfSubj)) : QB.pick(subs.length ? subs : ['math']);
+    if (s.until && Date.now()>=s.until) return finish(r);
+    const subj = r.g.subject || (h ? (h.subj || QB.pick(s.halfSubj)) : QB.pick(subs.length ? subs : ['math']));
     const q = QB.make(subj, PROG.tierFor(tier, r.L.settings.diff), s.lastCat); // the league's question level
     s.tier = tier; s.lastCat = q.cat; s.q = q; s.qid++; s.ans = {}; s.phase = 'q';
     s.lim = Math.max(6, s.clock - (s.play === 'bomb' ? 3 * Math.max(0, (s.bombRun || 1) - 1) : 0)) * (q.kind === 'ord' ? 2 : 1); s.qAt = Date.now();
@@ -117,6 +130,16 @@ module.exports = function game(ctx) {
     const s = r.st; if (!s || s.phase !== 'q') return; clearTimeout(r.timer); s.phase = 'result';
     const lim = s.lim * 1000, off = s.off, def = other(off), none = { ok: false, ms: lim, none: true };
     const O = s.ans[off] || none, D = s.ans[def] || none;
+    if (r.g.kind !== 'exh' || s.xp) {
+      for (const side of ['a','b']) {
+        const player = r.L.players.find(p=>p.id===r.g[side]);
+        if (player) {
+          const earned=training.record(player,s.q,!!s.ans[side]?.ok,s.tier,false,s.bonus?.[side]);
+          if (s.xp) s.xp[side]+=earned;
+        }
+      }
+      ctx.leagues.save(r.L);
+    }
     tally(s.stats[off], O, s.q.cat); tally(s.stats[def], D, s.q.cat);
     const gap = (D.ms - O.ms) / 1000; // > 0: offense was faster
     const lvl = g => (g < 1 ? 'sm' : g <= 3 ? 'med' : 'big');
@@ -200,9 +223,9 @@ module.exports = function game(ctx) {
     if (pen) { pen.call = pen.offsetting ? 'Offsetting penalties. Replay the down.' : pen.declined ? `${pen.n}. The offense declines: the play stands.` : pen.key === 'ibb' ? `${pen.n}. Ten yards from the end of the return.` : RULES.call(pen); res.pen = pen; }
     s.total++;
     Object.assign(res, { kind, gain, y: s.y, score: s.score, ans: s.q.ans, why: s.q.why, q: s.q, qid: s.qid });
-    s.last = res; s.next = next; s.acks = new Set();
+    s.last = res; s.next = s.until && Date.now()>=s.until ? ()=>finish(r) : next; s.acks = new Set();
     io.to(r.g.id).emit('result', res); liveScore(r);
-    later(r, 15000, () => advance(r));
+    later(r, s.until && Date.now()>=s.until ? 3500 : 15000, () => advance(r));
   }
   function onNext(r, side) { const s = r.st; if (!s || (s.phase !== 'result' && s.phase !== 'half')) return; s.acks.add(side); if (s.acks.has('a') && s.acks.has('b')) advance(r); }
   function advance(r) { const s = r.st; if (!s || (s.phase !== 'result' && s.phase !== 'half') || r.paused) return; clearTimeout(r.timer); const n = s.next; s.next = null; n(); }
@@ -214,6 +237,7 @@ module.exports = function game(ctx) {
   }
   function nextDrive(r, team, y) {
     const s = r.st;
+    if (s.until) return Date.now()>=s.until ? finish(r) : startDrive(r,team,y);
     if (team === 'a' && s.drive.a >= s.drives) {
       if (s.score.a === s.score.b && s.ot < 3) { s.ot++; s.drives++; } else return finish(r);
     }
@@ -225,7 +249,7 @@ module.exports = function game(ctx) {
     if (forfeitTo) { g.status = 'forfeit'; g.w = forfeitTo; }
     else {
       g.status = 'final'; g.sa = s.score.a; g.sb = s.score.b;
-      g.w = s.score.a > s.score.b ? g.a : s.score.b > s.score.a ? g.b : (s.stats.a.r >= s.stats.b.r ? g.a : g.b);
+      g.w = s.until && s.score.a===s.score.b && s.stats.a.r===s.stats.b.r ? null : s.score.a > s.score.b ? g.a : s.score.b > s.score.a ? g.b : (s.stats.a.r >= s.stats.b.r ? g.a : g.b);
     }
     if (s) {
       const box = x => ({ r: x.r, t: x.t, c: x.c, ms: x.ms, td: x.td, best: x.best, pen: x.pen });
@@ -233,6 +257,9 @@ module.exports = function game(ctx) {
       for (const side of ['a', 'b']) { const p = L.players.find(x => x.id === g[side]); if (p) ctx.leagues.addCats(p, s.stats[side].cats); }
     }
     if (g.kind === 'exh') g.challenge = 'played';
+    if (s?.xp) for (const side of ['a','b']) {
+      if (r.sock[side]) io.to(r.sock[side]).emit('study-xp',s.xp[side]);
+    }
     // XP for a played game (not a forfeit), for each player's account
     const xp = {};
     if (s && !forfeitTo) for (const side of ['a', 'b']) {
@@ -247,7 +274,7 @@ module.exports = function game(ctx) {
   }
   // Remove a room, telling anyone still in it why
   function close(r, why) {
-    clearTimeout(r.timer); rooms.delete(r.g.id);
+    clearTimeout(r.deadline); clearTimeout(r.timer); rooms.delete(r.g.id);
     if (why) io.to(r.g.id).emit('forfeit', { status: r.g.status, w: r.g.w || null, why });
     for (const [id, j] of bySock) if (j.r === r) bySock.delete(id);
   }
@@ -255,6 +282,7 @@ module.exports = function game(ctx) {
   /* ---- pausing when someone drops, so a Wi-Fi blip doesn't cost plays ---- */
   function pause(r) {
     if (r.paused || !r.st) return;
+    if (r.st.until && r.st.until<=Date.now()) return finish(r);
     r.paused = true; clearTimeout(r.timer);
     io.to(r.g.id).emit('paused', { a: !!r.sock.a, b: !!r.sock.b }); presence(r);
   }

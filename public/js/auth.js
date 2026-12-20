@@ -46,7 +46,7 @@ async function copyInvite(code,b){const link=`${location.origin}/?join=${encodeU
 async function deleteMine(b){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Delete my Blitz Grade data'}},5000);return}
  b.disabled=true;const m=$('#delmsg');try{const r=await api('/api/me/delete',{});MY=[];saveMy();if(m)m.textContent=`Done. Your account is out of ${r.leagues} league${r.leagues===1?'':'s'}. You can close the sign-in account with the button above.`;b.textContent='Deleted'}
  catch(e){b.disabled=false;delete b.dataset.sure;b.textContent='Delete my Blitz Grade data';if(m)m.textContent=e.message}}
-Object.assign(ACT,{'au-del':(v,b)=>deleteMine(b),account:accountScreen,'au-prof':()=>{if(AUTH.clerk)AUTH.clerk.openUserProfile({})},'au-copy':(v,b)=>copyInvite(v,b)});
+if(typeof ACT!=="undefined")Object.assign(ACT,{'au-del':(v,b)=>deleteMine(b),account:accountScreen,'au-prof':()=>{if(AUTH.clerk)AUTH.clerk.openUserProfile({})},'au-copy':(v,b)=>copyInvite(v,b)});
 
 /* ---------- everyone signs in: the gate shown to signed-out visitors ---------- */
 const gated=()=>AUTH.mode==='clerk'&&!signedIn();

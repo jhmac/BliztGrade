@@ -1,6 +1,7 @@
 // Leagues: loading and saving, standings, schedule, playoffs, forfeits, and what clients see
 const { tok } = require('./util');
 
+const training = require('./training');
 const NO_SHOW = 10 * 60 * 1000;       // 10 min after kickoff, a missing player forfeits
 const CHALLENGE_TTL = 15 * 60 * 1000; // an exhibition challenge expires after 15 min
 const STAGES = { 2: ['Championship'], 4: ['Semifinal', 'Championship'], 8: ['Quarterfinal', 'Semifinal', 'Championship'] };
@@ -86,12 +87,14 @@ module.exports = function leagues(ctx) {
     return n >= 2 ? 2 : 0;
   }
   // slots = kickoff times: one per round, then one per playoff stage
-  function makeSchedule(L, slots, rounds) {
+  function makeSchedule(L, slots, rounds, balanced=false) {
     const rr = roundRobin(L.players.map(p => p.id)), R = Math.max(1, Math.min(rr.length, +rounds || rr.length));
     const need = R + STAGES[bracketSize(L) || 2].length;
     if (!Array.isArray(slots) || slots.length < need || slots.some(x => !Number.isFinite(x))) return `Need ${need} game times`;
     L.games = L.games.filter(g => g.kind === 'exh' && g.status === 'scheduled');
-    rr.slice(0, R).forEach((pairs, r) => pairs.forEach(([a, b]) => L.games.push({ id: tok(6), round: `Week ${r + 1}`, kind: 'reg', a, b, at: slots[r], status: 'scheduled' })));
+    L.balanced = balanced;
+    L.pairedThrough = 0;
+    rr.slice(0, R).forEach((pairs, r) => (balanced ? training.pair(L,r,L.games.filter(counts)) : pairs).forEach(([a, b]) => L.games.push({ id: tok(6), round: `Week ${r + 1}`, kind: 'reg', a, b, at: slots[r], status: 'scheduled' })));
     L.playoffSlots = slots.slice(R); L.bracket = bracketSize(L); L.locked = true; L.champion = null;
     save(L); return null;
   }
@@ -105,7 +108,21 @@ module.exports = function leagues(ctx) {
   function maybePlayoffs(L) {
     if (!L.locked || L.champion) return false;
     const reg = L.games.filter(counts);
-    if (!reg.length || !reg.every(done)) return false;
+    if (!reg.length) return false;
+    if (!reg.every(done)) {
+      if (!L.balanced) return false;
+      const weeks = [...new Set(reg.map(g=>g.round))];
+      const next = weeks.findIndex(w=>reg.some(g=>g.round===w && !done(g)));
+      if (next<=L.pairedThrough) return false;
+      L.pairedThrough = next;
+      const games = reg.filter(g=>g.round===weeks[next]);
+      // Never move an individually rescheduled game, an open lobby or an occupied room.
+      if (games.every(g=>!done(g) && !ctx.game.room(g.id) && g.at===games[0].at && g.at>Date.now()+30*60e3)) {
+        const pairs = training.pair(L,next,reg.filter(g=>weeks.indexOf(g.round)<next));
+        games.forEach((g,i)=>{ [g.a,g.b] = pairs[i]; });
+      }
+      return true;
+    }
     if (!L.bracket) L.bracket = bracketSize(L);
     const S = L.bracket, names = STAGES[S], po = L.games.filter(g => g.stage != null);
     const lastAt = Math.max(...L.games.map(g => g.at));
@@ -160,11 +177,14 @@ module.exports = function leagues(ctx) {
   }
 
   /* ---- exhibition challenges (don't count) ---- */
-  function challenge(L, from, to) {
+  function challenge(L, from, to, minutes=15, subject=L.settings.subjects[0]) {
     if (from === to || !L.players.some(p => p.id === to)) return [null, 'Pick another player'];
-    const busy = L.games.find(g => g.kind === 'exh' && g.status === 'scheduled' && [g.a, g.b].some(x => x === from || x === to));
+    if (!Number.isInteger(minutes) || minutes<1 || minutes>60) return [null,'Choose 1 to 60 minutes'];
+    if (!L.settings.subjects.includes(subject) || !QB.SUBJECTS[subject]) return [null,'Choose an active subject'];
+    if (!ctx.online(L.code).has(to)) return [null,'That player is offline'];
+    const busy = L.games.find(g => (g.kind === 'exh' || ctx.game.isLive(g.id)) && g.status === 'scheduled' && [g.a, g.b].some(x => x === from || x === to));
     if (busy) return [null, 'One of you already has a challenge waiting'];
-    const g = { id: tok(6), round: 'Exhibition', kind: 'exh', a: from, b: to, at: Date.now(), status: 'scheduled', challenge: 'pending' };
+    const g = { id: tok(6), round: 'Study challenge', minutes, subject, kind: 'exh', a: from, b: to, at: Date.now(), status: 'scheduled', challenge: 'pending' };
     L.games.push(g); save(L); return [g, null];
   }
 
@@ -182,11 +202,14 @@ module.exports = function leagues(ctx) {
     const online = ctx.online(L.code);
     return {
       code: L.code, name: L.name, created: L.created, settings: L.settings, locked: !!L.locked, champion: L.champion || null,
+      training: me ? training.report(L,me) : [], balanced: !!(L.locked && L.balanced),
       bracket: L.bracket || bracketSize(L),
-      players: L.players.map(p => ({ id: p.id, name: p.name, team: p.team, av: p.av, cats: p.cats || {}, practice: p.practice || { games: 0 }, online: online.has(p.id) })),
+      players: L.players.map(p => ({ id: p.id, name: p.name, team: p.team, av: p.av,
+        levels: me && online.has(p.id) ? Object.fromEntries(L.settings.subjects.map(s=>[s,training.level(p,s)])) : undefined,
+        cats: p===me ? p.cats || {} : {}, practice: p===me ? p.practice || { games: 0 } : {}, online: online.has(p.id) })),
       games: L.games.map(g => {
         const live = ctx.game.liveInfo(g.id);
-        return { id: g.id, round: g.round, kind: g.kind, stage: g.stage, slot: g.slot, a: g.a, b: g.b, at: g.at, seedA: g.seedA, seedB: g.seedB, status: live ? 'live' : g.status, sa: g.sa, sb: g.sb, w: g.w, recap: g.recap || null, challenge: g.challenge || null, live };
+        return { id: g.id, round: g.round, minutes:g.minutes, subject:g.subject, kind: g.kind, stage: g.stage, slot: g.slot, a: g.a, b: g.b, at: g.at, seedA: g.seedA, seedB: g.seedB, status: live ? 'live' : g.status, sa: g.sa, sb: g.sb, w: g.w, recap: g.recap || null, challenge: g.challenge || null, live };
       }),
       packs: L.packMeta, standings: standings(L), me: me ? me.id : null, isAdmin: !!isAdmin, now: Date.now(),
     };
