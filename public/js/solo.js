@@ -11,6 +11,7 @@ function title(){if(SEA&&SEA.subjects)opt.subjects=[...SEA.subjects];scrollTo(0,
  <div class="lab">Regular season</div><div class="row">${[4,6,8].map(n=>`<button class="tog" data-a="games" data-v="${n}" aria-pressed="${opt.games===n}">${n} games</button>`).join('')}</div>
  <div class="lab">Game length</div><div class="row"><button class="tog" data-a="len" data-v="2" aria-pressed="${opt.len===2}">2 quarters</button><button class="tog" data-a="len" data-v="4" aria-pressed="${opt.len===4}">4 quarters</button></div>
  <div class="lab">Play clock</div><div class="row"><button class="tog" data-a="clock" data-v="normal" aria-pressed="${opt.clock==='normal'}">Normal</button><button class="tog" data-a="clock" data-v="rookie" aria-pressed="${opt.clock==='rookie'}">Rookie +12s</button></div>
+ <div class="lab">Question level</div>${diffRow('sdiff')}
  <div class="row" style="margin-top:18px"><button class="btn dk" data-a="av-solo">${avImg(opt.team||'MSST',SOLO_AV,'av xs')} My player</button><button class="btn go" data-a="start" ${t?'':'disabled'}>${t?`Start season: ${esc(t.n)}`:'Pick a team first'}</button><button class="btn dk" data-a="title">Back</button><button class="btn dk" data-a="pb">Playbook</button>${SEA||HIST.length?'<button class="btn dk" data-a="results">Results</button>':''}<button class="btn dk" data-a="mute">${muted?'Sound off':'Sound on'}</button>${annBtn()}</div>
  <p class="note">Teams are ranked in a Top 25 poll that moves every week. The higher a team is ranked, the less time you get per question: #1 gives you only 9 seconds. Win to climb the poll. Top 4 in each conference make the playoff. Win your conference, then beat the other conference's champ for the national title.</p>`}
 
@@ -105,8 +106,8 @@ function callPlay(){hud();persist();scene=usScene('pass');const four=G.down===4,
 const LBL={kr:'Kickoff return',run:'Run play',pass:'Pass play',bomb:'Deep bomb',fg:'Field goal',kick:'Extra point',two:'2-point try',def:'Defense'};
 let last='';
 function ask(mode){if(innerWidth<1000)scrollTo(0,0);const tier={kr:'easy',run:'easy',pass:'med',bomb:'hard',fg:'med',kick:'easy',two:'hard',def:'any'}[mode];
- const q=QB.make(pick(subs()),tier,last);last=q.cat;
- const ck=Math.max(6000,(G.clk||20)*1000-(mode==='bomb'?3000*Math.max(0,(G.bombRun||1)-1):0)),lim=ck+(q.kind==='ord'?ck:0),t0=performance.now()+700;
+ const q=QB.make(pick(subs()),PROG.tierFor(tier,MYDIFF),last);last=q.cat;
+ const ck=Math.max(6000,PROG.clockFor(G.clk||20,MYDIFF)*1000-(mode==='bomb'?3000*Math.max(0,(G.bombRun||1)-1):0)),lim=ck+(q.kind==='ord'?ck:0),t0=performance.now()+700;
  G.cur={mode,q,t0,lim,done:0};G.sel=[];scene.lt0=t0;scene.ld=lim;setTimeout(()=>{if(G&&G.cur&&G.cur.q===q&&!G.cur.done){scene.mode='live';sfx.hut();crowdOn()}},650);
  let ui='';
  if(q.kind==='mc')ui=`<div class="choices${q.txt?' one':''}">${q.choices.map((h,i)=>`<button class="ch${q.txt?' txt':''}" data-a="ch" data-i="${i}"><span class="k">${i+1}</span><span>${h}</span></button>`).join('')}</div>`;
@@ -215,7 +216,7 @@ function halftime(t,start){const me=TM[SEA.team],op=TM[G.opp];scene=makeScene({o
  <p class="sub"><b>Halftime adjustment:</b> ${w&&w[1][0]/w[1][1]<1?`review <b>${esc(CAT[w[0]]||'your study pack')}</b> (${w[1][0]} of ${w[1][1]} right so far).`:'no weak spots. Keep it rolling!'}${(G.pens||0)>=2?' And slow down: rushed guesses are drawing flags.':''}</p>
  <div class="row"><button class="btn go" data-a="next" id="nx">Second half</button><button class="btn dk" data-a="pb">Playbook</button></div>`;$('#nx').focus({preventScroll:true})}
 function show(h,t,btn,next){G.next=next;hud();persist();P.innerHTML=`<h2>${h}</h2><p class="sub">${t}</p><div class="row"><button class="btn go" data-a="next" id="nx">${btn}</button><button class="btn dk" data-a="pb">Playbook</button></div>`;$('#nx').focus({preventScroll:true})}
-function endGame(){if(G.kind==='practice')return endPractice();const g=G,me=TM[SEA.team],op=TM[g.opp],win=g.me>g.them;G.phase='over';hud();savedG=null;
+function endGame(){reportGame(G.right||0,G.total||0,G.me>G.them);if(G.kind==='practice')return endPractice();const g=G,me=TM[SEA.team],op=TM[g.opp],win=g.me>g.them;G.phase='over';hud();savedG=null;
  (SEA.log=SEA.log||[]).push({k:g.kind==='season'?`Week ${SEA.week+1}`:RND[SEA.po.r],o:op.id,me:g.me,them:g.them,right:g.right,total:g.total,d:today()});
  SEA.prev=ranks();if(g.kind==='season'){record(me.id,op.id,g.me,g.them);SEA.res.push({o:op.id,me:g.me,them:g.them});simWeek([me.id,op.id]);SEA.week++;if(SEA.week>=SEA.games)setupPO()}
  else{const m=SEA.po.rounds[SEA.po.r].find(x=>!x.w&&(x.a===me.id||x.b===me.id));const a=m.a===me.id;Object.assign(m,{sa:a?g.me:g.them,sb:a?g.them:g.me,w:win?me.id:op.id});poll(me.id,op.id,g.me,g.them);simRound()}

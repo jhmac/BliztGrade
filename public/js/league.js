@@ -47,7 +47,9 @@ function homeScreen(){if(typeof gated==='function'&&gated())return gateScreen();
  P.innerHTML=`<h2>Choose your mode</h2><div class="modes">
  <button class="mode" data-a="lg-home"><b>Friends league</b><span>Play your friends live on a schedule. You both answer the same question: right and faster wins the play. Watch other games, send challenges, practice against the computer.</span></button>
  <button class="mode" data-a="solo"><b>Solo season</b><span>Pick an SEC or Big Ten team. Climb the Top 25 and win the playoff, all against the computer.</span></button></div>
- <div class="row"><button class="btn go" data-a="pk-new">+ Add study material</button><button class="btn dk" data-a="lib">My study material</button><button class="btn dk" data-a="account">Account</button><button class="btn dk" data-a="pb">Playbook</button><button class="btn dk" data-a="mute">${muted?'Sound off':'Sound on'}</button>${annBtn()}</div>`}
+ <div id="prog">${progressCard()}</div>
+ <div class="lab">Question level (solo and practice)</div>${diffRow('diff')}
+ <div class="row"><button class="btn go" data-a="pk-new">+ Add study material</button><button class="btn dk" data-a="lib">My study material</button><button class="btn dk" data-a="account">Account</button><button class="btn dk" data-a="pb">Playbook</button><button class="btn dk" data-a="mute">${muted?'Sound off':'Sound on'}</button>${annBtn()}</div>`;fillProgress()}
 
 async function lgHome(){scrollTo(0,0);stopLeague();SCR='';HG=null;
  P.innerHTML=`<h2>Friends league</h2><p class="sub">One person creates the league and shares the code. Everyone picks a nickname and a team. Other players never see your email or real name.</p>
@@ -163,6 +165,7 @@ function renderHub(){const me=pl(LG.me),now=Date.now(),n=LG.players.length,full=
  const played=LG.games.some(g=>g.kind!=='exh'&&(isDone(g)||g.status==='live'));
  const tools=A?`<details class="card"><summary class="h3">Commissioner tools</summary>
   <div class="frm"><label>League name<input id="st-name" class="inp" maxlength="30" value="${esc(LG.name)}"></label>
+  <label>Question level<select id="st-diff" class="inp">${Object.values(PROG.DIFF).map(d=>`<option value="${d.id}"${(LG.settings.diff||'varsity')===d.id?' selected':''}>${esc(d.n)}</option>`).join('')}</select></label>
   <label>Seconds per question<select id="st-clock" class="inp">${[15,20,25,30].map(x=>`<option${LG.settings.clock===x?' selected':''}>${x}</option>`).join('')}</select></label>
   <label>Game length<select id="st-drives" class="inp"><option value="2"${LG.settings.drives===2?' selected':''}>2 drives each</option><option value="4"${LG.settings.drives===4?' selected':''}>4 drives each</option></select></label>
   <label>Subjects in games<select id="st-sm" class="inp"><option value="random"${LG.settings.subjMode!=='pick'?' selected':''}>Random each play</option><option value="pick"${LG.settings.subjMode==='pick'?' selected':''}>Players pick, one per half</option></select></label>
@@ -332,7 +335,7 @@ async function h2Result(r){const s=HG.st;if(!s)return;const g0=HG,c=HG.cur&&HG.c
  if($('#fbx'))$('#fbx').innerHTML=html;else P.innerHTML=reveal+html;{const nx=$('#nx');if(nx&&innerWidth>=1000)nx.scrollIntoView({block:'nearest'})}
  const mine=!spec&&r[HG.side];if(q&&mine&&!mine.ok){const pk=c&&c.ans!=null?(q.kind==='mc'?q.choices[c.ans]:q.kind==='cmp'?esc(c.ans):c.ans.map(i=>q.items[i].h).join(' &lt; ')):null;openWork(q,pk,!c||c.none)}}
 async function incAnim(sc){const d=sc.d,w=sc.wr[0],px=sc.x0+d*96,py=MID-34;tw(w,px-d*6,py,550);throwBall(sc,px+d*14,py+6,600,28);await wait(620);w.down=1;await wait(500)}
-function h2Final(f){const g=HG.g,spec=HG.spec,win=f.w===LG.me,R0=f.recap;SCR='done';HG=null;crowdOff();
+function h2Final(f){const g=HG.g,spec=HG.spec,win=f.w===LG.me,R0=f.recap;if(!spec&&f.xp)leagueXp(f.xp[g.a===LG.me?'a':'b']);SCR='done';HG=null;crowdOff();
  if(!spec){if(win){boom(['#ffe14d','#fff',TM[pl(LG.me).team].p]);sfx.td(pl(LG.me).team)}else{sfx.whistle('long');sfx.bad()}}say(spec?`FINAL: ${pname(f.w).toUpperCase()} WINS.`:win?'YOU WIN!':`${pname(f.w).toUpperCase()} WINS.`);
  const mySide=g.a===LG.me?'a':'b',sa=f.sa,sb=f.sb;
  P.innerHTML=`<h2>${spec?'Final':f.status==='forfeit'?(win?'You win by forfeit':'Forfeit'):win?'Victory!':'Tough loss'}</h2>${f.status==='final'?`<div class="big">${spec||mySide==='a'?sa:sb}–${spec||mySide==='a'?sb:sa}</div>`:''}
@@ -382,7 +385,7 @@ Object.assign(ACT,{
  'lg-chno':async v=>{try{await api(`/api/league/${LG.code}/challenge/${v}/decline`,{})}catch(e){}refreshHub()},
  'lg-chcancel':async v=>{try{await api(`/api/league/${LG.code}/challenge/${v}/cancel`,{})}catch(e){}refreshHub()},
  'lg-subj':v=>{let l=[...(LG.settings.subjects||['math'])];const i=l.indexOf(v);i>=0?l.splice(i,1):l.push(v);if(!l.length)return;api(`/api/league/${LG.code}/settings`,{settings:{subjects:l}}).then(refreshHub,e=>toast(esc(e.message)))},
- 'lg-settings':async()=>{try{await api(`/api/league/${LG.code}/settings`,{settings:{name:$('#st-name').value,clock:+$('#st-clock').value,drives:+$('#st-drives').value,playoff:+$('#st-po').value,subjMode:$('#st-sm').value}});document.activeElement&&document.activeElement.blur();toast('Settings saved.');refreshHub()}catch(e){$('#terr').textContent=e.message}},
+ 'lg-settings':async()=>{try{await api(`/api/league/${LG.code}/settings`,{settings:{name:$('#st-name').value,clock:+$('#st-clock').value,diff:$('#st-diff').value,drives:+$('#st-drives').value,playoff:+$('#st-po').value,subjMode:$('#st-sm').value}});document.activeElement&&document.activeElement.blur();toast('Settings saved.');refreshHub()}catch(e){$('#terr').textContent=e.message}},
  'lg-reset':async(v,b)=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again: clears all games';return}try{await api(`/api/league/${LG.code}/schedule/reset`,{});refreshHub()}catch(e){$('#terr').textContent=e.message}},
  'lg-kick':async(v,b)=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='remove?';return}try{await api(`/api/league/${LG.code}/players/${v}/remove`,{});refreshHub()}catch(e){toast(esc(e.message))}},
  'lg-packdel':async(v,b)=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to remove';return}try{await api(`/api/league/${LG.code}/packs/remove`,{id:v});refreshHub()}catch(e){toast(esc(e.message))}},
