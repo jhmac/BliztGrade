@@ -40,7 +40,7 @@ async function accountScreen(){SCR='account';P.innerHTML='<p class="lab">Loading
   el.innerHTML=r.leagues.length?r.leagues.map(x=>`<div class="acl"><div><b>${esc(x.name)}</b><span class="note">${x.role==='commissioner'?'Commissioner':'Player'}${x.nick?` as ${esc(x.nick)}`:''} · Code <b class="hi2">${esc(x.code)}</b> · ${x.players} player${x.players===1?'':'s'}${x.locked?` · ${x.played}/${x.games} games played`:' · schedule not made yet'}</span></div><div class="row" style="margin:0"><button class="btn go sm" data-a="lg-open" data-v="${esc(x.code)}">Open</button><button class="btn dk sm" data-a="au-copy" data-v="${esc(x.code)}">Copy invite link</button></div></div>`).join('')
    :'<p class="note">You\'re not in a league yet. Create one, or join with a code from a friend.</p>'}catch(e){const el=$('#acl');if(el)el.innerHTML=`<p class="note bad3">${esc(e.message)}</p>`}}
 async function copyInvite(code,b){const link=`${location.origin}/?join=${encodeURIComponent(code)}`;try{await navigator.clipboard.writeText(link);b.textContent='Copied!'}catch(e){prompt('Copy this invite link:',link)}setTimeout(()=>{if(b.isConnected)b.textContent='Copy invite link'},2000)}
-Object.assign(ACT,{account:accountScreen,'au-prof':()=>{if(AUTH.clerk)AUTH.clerk.openUserProfile({})},'au-copy':(v,b)=>copyInvite(v,b)});
+if(typeof ACT!=="undefined")Object.assign(ACT,{account:accountScreen,'au-prof':()=>{if(AUTH.clerk)AUTH.clerk.openUserProfile({})},'au-copy':(v,b)=>copyInvite(v,b)});
 
 /* ---------- everyone signs in: the gate shown to signed-out visitors ---------- */
 const gated=()=>AUTH.mode==='clerk'&&!signedIn();
