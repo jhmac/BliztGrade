@@ -65,6 +65,7 @@ function resume(){G=savedG;savedG=null;atk++;attracting=false;scrollTo(0,0);sfx.
  if(pd){G.pending=null;return pd.t==='end'?endGame():newDrive(pd.y,'GAME RESUMED.')}
  if(G.phase==='pat')return pat();if(G.phase==='def')return G.dq>=3?tally():show('Defense',`Game resumed. ${G.stops} of ${G.dq} stops so far.`,'Next snap',defSnap);callPlay()}
 function startGame(opp,kind){savedG=null;pbpClear();const clk=clockFor(opp);scrollTo(0,0);atk++;attracting=false;G={opp,kind,clk,q:1,len:SEA.len,len0:SEA.len,me:0,them:0,streak:0,best:0,right:0,total:0,stats:{},phase:'toss'};
+ if(kind==='practice'){G.until=Date.now()+PRAC.minutes*60000;G.len=G.len0=Infinity;PRAC.xp=0}
  // Home and away, day or night. The title game is at a neutral site.
  const rk=rank(opp),mr=rank(SEA.team);G.home=kind==='season'?SEA.week%2===0:kind==='practice'?true:SEA.po&&SEA.po.r===2?null:(mr||99)<=(rk||99);
  G.night=kind!=='practice'&&(kind!=='season'||(!!rk&&rk<=10)||SEA.week===SEA.games-1);GD.night=G.night;sfx.whistle();toss()}
@@ -105,28 +106,60 @@ function callPlay(){hud();persist();scene=usScene('pass');const four=G.down===4,
  ${fg?`<button class="play alt" data-a="call" data-v="fg"><b>Field goal</b><span class="y">3 pts</span><small>${100-G.ball+17}-yard try. Medium question.</small></button>`:''}${four?`<button class="play alt" data-a="call" data-v="punt"><b>Punt</b><small>No question. Give it away and play defense.</small></button>`:''}</div>`}
 const LBL={kr:'Kickoff return',run:'Run play',pass:'Pass play',bomb:'Deep bomb',fg:'Field goal',kick:'Extra point',two:'2-point try',def:'Defense'};
 let last='';
-function ask(mode){if(innerWidth<1000)scrollTo(0,0);const tier={kr:'easy',run:'easy',pass:'med',bomb:'hard',fg:'med',kick:'easy',two:'hard',def:'any'}[mode];
- const q=QB.make(pick(subs()),PROG.tierFor(tier,MYDIFF),last);last=q.cat;
+async function ask(mode){if(innerWidth<1000)scrollTo(0,0);const tier={kr:'easy',run:'easy',pass:'med',bomb:'hard',fg:'med',kick:'easy',two:'hard',def:'any'}[mode];
+ let q,key;
+ if(G.kind==='practice'){
+   if(Date.now()>=G.until)return endPractice();
+   const game=G;game.loading=true;
+   P.innerHTML='<p class="lab">Calling the play…</p>';
+   try{
+     const result=await api('/api/league/'+LG.code+'/drill',{subject:SEA.subjects[0],mode:'scrimmage',play:mode});
+     if(game!==G)return;
+     q=result.q;key=result.key;
+   }catch(e){
+     if(game!==G)return;
+     toast('Practice offline. This play won’t earn XP.');
+   }
+   game.loading=false;
+   if(Date.now()>=game.until)return endPractice();
+ }
+ q=q||QB.make(pick(subs()),PROG.tierFor(tier,MYDIFF),last);last=q.cat;
  const ck=Math.max(6000,PROG.clockFor(G.clk||20,MYDIFF)*1000-(mode==='bomb'?3000*Math.max(0,(G.bombRun||1)-1):0)),lim=ck+(q.kind==='ord'?ck:0),t0=performance.now()+700;
- G.cur={mode,q,t0,lim,done:0};G.sel=[];scene.lt0=t0;scene.ld=lim;setTimeout(()=>{if(G&&G.cur&&G.cur.q===q&&!G.cur.done){scene.mode='live';sfx.hut();crowdOn()}},650);
+ G.cur={mode,q,key,t0,lim,done:0};G.sel=[];scene.lt0=t0;scene.ld=lim;setTimeout(()=>{if(G&&G.cur&&G.cur.q===q&&!G.cur.done){scene.mode='live';sfx.hut();crowdOn()}},650);
  let ui='';
  if(q.kind==='mc')ui=`<div class="choices${q.txt?' one':''}">${q.choices.map((h,i)=>`<button class="ch${q.txt?' txt':''}" data-a="ch" data-i="${i}"><span class="k">${i+1}</span><span>${h}</span></button>`).join('')}</div>`;
  if(q.kind==='cmp')ui=`<div class="choices" style="grid-template-columns:repeat(3,minmax(0,1fr))">${['<','=','>'].map(s=>`<button class="ch sym" data-a="cmp" data-v="${s}"><span>${esc(s)}</span></button>`).join('')}</div>`;
  if(q.kind==='ord')ui=`<div class="lab">Your order</div><div class="slots" id="slots"></div><div class="chips" id="chips"></div><button class="btn go" data-a="check" id="chk" disabled>Snap it</button>`;
  const show=q.kind==='cmp'?`<div class="cmp">${q.a.h}<span class="blank">?</span>${q.b.h}</div>`:q.kind==='ord'||!q.show?'':`<div>${q.show}</div>`;
- P.innerHTML=`<span class="tag">${LBL[mode]} · ${CAT[q.cat]}</span><div class="clock"><i id="ck"></i>${mode==='bomb'?`<b class="cut" style="left:${(1-(G.pa>=2?RULES.DEEP_PA:RULES.DEEP))*100}%" title="Deep ball: answer before the bar reaches this line"></b>`:''}</div>${mode==='bomb'?`<p class="note">Deep ball: answer before the bar reaches the white line, or it's broken up.</p>`:''}<p class="qp">${q.prompt}</p>${show?`<div class="show">${show}</div>`:''}${ui}<div id="fbx"></div>`;
+ P.innerHTML=`<span class="tag">${LBL[mode]} · ${esc(CAT[q.cat]||'Study')}</span><div class="clock"><i id="ck"></i>${mode==='bomb'?`<b class="cut" style="left:${(1-(G.pa>=2?RULES.DEEP_PA:RULES.DEEP))*100}%" title="Deep ball: answer before the bar reaches this line"></b>`:''}</div>${mode==='bomb'?`<p class="note">Deep ball: answer before the bar reaches the white line, or it's broken up.</p>`:''}<p class="qp">${q.prompt}</p>${show?`<div class="show">${show}</div>`:''}${ui}<div id="fbx"></div>`;
  if(q.kind==='ord')drawOrd()}
 function drawOrd(){const q=G.cur.q,n=q.items.length;
  $('#slots').innerHTML=G.sel.length?G.sel.map((i,k)=>`${k?'<span class="lt">&lt;</span>':''}<button class="chip" data-a="slot" data-i="${k}">${q.items[i].h}</button>`).join(''):'<span class="note">Tap the smallest first…</span>';
  $('#chips').innerHTML=q.items.map((it,i)=>`<button class="chip" data-a="chip" data-i="${i}" ${G.sel.includes(i)||G.cur.done?'disabled':''}>${it.h}</button>`).join('');$('#chk').disabled=G.sel.length!==n||!!G.cur.done}
 async function finish(ok,el,timeout){const c=G&&G.cur;if(!c||c.done)return;c.done=1;const g0=G,q=c.q,ms=performance.now()-c.t0;scene.mode='out';
+ if(c.key){
+   const value=timeout?null:q.kind==='ord'?[...G.sel]:q.kind==='mc'?+el.dataset.i:el.dataset.v;
+   G.grading=true;
+   P.querySelectorAll('button').forEach(b=>b.disabled=true);
+   try{
+     const result=await api('/api/league/'+LG.code+'/drill',{key:c.key,value});
+     if(G!==g0)return;
+     Object.assign(q,result.solution);ok=result.ok;PRAC.xp+=result.earned;
+     LG.training=result.report; c.earned=result.earned;
+   }catch(e){
+     if(G!==g0)return;
+     G.grading=false; crowdOff();
+     return show('Play interrupted','Could not confirm this answer. Try a fresh question.','Try again',()=>ask(c.mode));
+   }
+   G.grading=false;
+ }
  P.querySelectorAll('[data-a=ch],[data-a=cmp]').forEach(b=>{b.disabled=true;if((q.kind==='mc'&&+b.dataset.i===q.ans)||(q.kind==='cmp'&&b.dataset.v===q.ans))b.classList.add('ok')});if(el&&!ok)el.classList.add('no');if(q.kind==='ord')drawOrd();
  for(const s of [G.stats,SEA.stats]){const st=s[q.cat]||(s[q.cat]=[0,0]);st[1]++;if(ok)st[0]++}
  G.total++;if(ok){G.right++;G.streak++;G.best=Math.max(G.best,G.streak);sfx.good()}else{G.streak=0;sfx.bad()}
  const picked=q.kind==='mc'&&el?q.choices[+el.dataset.i]:q.kind==='cmp'&&el?esc(el.dataset.v):q.kind==='ord'&&!timeout?G.sel.map(i=>q.items[i].h).join(' &lt; '):null;
  const f=clamp(ms/c.lim,0,1),r=resolve(ok,ok&&ms<(q.kind==='ord'?15000:6000),f,!!timeout);$('#fbx').innerHTML='<p class="lab">Play is live…</p>';
  await r.anim();crowdOff();sfx.whistle();if(G!==g0)return;hud();if(!ok)openWork(q,picked,timeout);
- $('#fbx').innerHTML=`<div class="fb${ok&&!r.flag?'':' bad'}"><h3>${timeout&&!r.flag?'Too slow!':r.h}</h3><p class="out">${r.t}</p><div class="clip"><b>Coach's clipboard</b>${q.why}</div><button class="btn go" data-a="next" id="nx">${r.btn||'Next play'}</button></div>`;
+ $('#fbx').innerHTML=`<div class="fb${ok&&!r.flag?'':' bad'}"><h3>${timeout&&!r.flag?'Too slow!':r.h}</h3><p class="out">${r.t}</p><div class="clip"><b>Coach's clipboard ${c.key?'· +'+c.earned+' XP':''}</b>${q.why}</div><button class="btn go" data-a="next" id="nx">${r.btn||'Next play'}</button></div>`;
  G.next=r.next;if(r.flag)G.pens=(G.pens||0)+1;$('#nx').focus({preventScroll:true});if(innerWidth>=1000)$('#nx').scrollIntoView({block:'nearest'})}
 function resolve(ok,fast,f=.5,none=false){const m=G.cur.mode,sc=scene,me=TM[SEA.team],cols=[me.p,me.s,'#ffe14d','#fff'],num=myAv().num;
  const td_=async()=>{ban('TOUCHDOWN!','#ffe14d');sfx.td(SEA.team);boom(cols);refSignal(sc,'td',2600);announce(`Touchdown, ${school(SEA.team)}!`);await wait(1200)};
@@ -254,6 +287,6 @@ Object.assign(ACT,{
  def:()=>defSnap(),toss:v=>doToss(v),kr:()=>openingKick(),
  ch:(v,b)=>finish(+b.dataset.i===G.cur.q.ans,b),cmp:(v,b)=>finish(v===G.cur.q.ans,b),
  chip:(v,b)=>{G.sel.push(+b.dataset.i);drawOrd()},slot:(v,b)=>{if(!G.cur.done){G.sel.splice(+b.dataset.i,1);drawOrd()}},
- check:()=>finish(G.sel.every((x,k)=>x===G.cur.q.ans[k])),
- next:()=>{if(G&&G.next){const n=G.next;G.next=null;n()}},
+ check:()=>finish(!G.cur.key&&G.sel.every((x,k)=>x===G.cur.q.ans[k])),
+ next:()=>{if(G?.until&&Date.now()>=G.until)return endPractice();if(G&&G.next){const n=G.next;G.next=null;n()}},
 });

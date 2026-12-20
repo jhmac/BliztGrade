@@ -1,0 +1,22 @@
+{
+  "school":"Example Academy",
+  "grade":"6",
+  "term":"Pilot 1",
+  "expires":"2027-06-01T00:00:00Z",
+  "scope":"class",
+  "round":"Fraction kickoff",
+  "classes":[
+    {"name":"Green","teacher":"demo_staff","students":[
+      {"seat":"Desk 01","uid":"demo_student_01"},
+      {"seat":"Desk 02","uid":"demo_student_02"},
+      {"seat":"Desk 03","uid":"demo_student_03"},
+      {"seat":"Desk 04","uid":"demo_student_04"},
+      {"seat":"Desk 05","uid":"demo_student_05"}
+    ]}
+  ],
+  "questions":[
+    {"prompt":"Which decimal equals one half?","choices":["0.25","0.5","0.05"],"answer":1},
+    {"prompt":"Which fraction is largest?","choices":["3/4","1/2","1/4"],"answer":0},
+    {"prompt":"What is one quarter of 36?","choices":["6","12","9"],"answer":2}
+  ]
+}
