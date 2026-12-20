@@ -231,3 +231,8 @@ canvas#cv{height:min(38vh,56.25vw)}
 .nb:hover,.nb:focus-visible{border-color:var(--hi);color:var(--hi)}.nb[hidden]{display:none}
 @media (min-width:1000px){.topbar{width:min(100%,calc((100vh - 150px) * 16 / 9));margin:0 auto}canvas#cv{width:min(100%,calc((100vh - 190px) * 16 / 9))}.hud,.callbar,.topbar{width:min(100%,calc((100vh - 190px) * 16 / 9))}}
 .clock{position:relative}.clock .cut{position:absolute;top:-4px;bottom:-4px;width:3px;background:#fff;box-shadow:0 0 0 1px #000}
+/* player level card */
+.lvl .lvlh{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.lvl .lvlh b{font:700 19px/1.3 'Pixelify Sans',sans-serif;color:var(--hi)}
+.xpb{height:14px;background:#000;border:2px solid #444;margin:10px 0 6px}
+.xpb i{display:block;height:100%;background:var(--hi)}

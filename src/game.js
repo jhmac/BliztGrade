@@ -2,6 +2,7 @@
 const QB = require('../public/questions.js');
 const RULES = require('../public/rules.js');
 const PLAYS = require('../public/plays.js');
+const PROG = require('../public/progress.js');
 
 const OPEN_EARLY = 30 * 60 * 1000;  // a game's lobby opens 30 min before kickoff
 const DROP_LIMIT = 5 * 60 * 1000;   // gone 5 min during a live game = forfeit
@@ -47,7 +48,7 @@ module.exports = function game(ctx) {
   function start(r) {
     if (r.st || r.g.status !== 'scheduled') return;
     const base = r.L.settings.clock || 20;
-    r.st = { off: 'a', y: 25, down: 1, fd: 35, score: { a: 0, b: 0 }, drive: { a: 0, b: 0 }, drives: r.L.settings.drives || 2, ot: 0, phase: 'call', blitz: false, play: null, q: null, qid: 0, ans: {}, plays: 0, total: 0, clock: clockFor(r.g, base), stats: { a: blankStats(), b: blankStats() }, big: null, last: null };
+    r.st = { off: 'a', y: 25, down: 1, fd: 35, score: { a: 0, b: 0 }, drive: { a: 0, b: 0 }, drives: r.L.settings.drives || 2, ot: 0, phase: 'call', blitz: false, play: null, q: null, qid: 0, ans: {}, plays: 0, total: 0, clock: PROG.clockFor(clockFor(r.g, base), r.L.settings.diff), stats: { a: blankStats(), b: blankStats() }, big: null, last: null };
     const subs = subsOf(r.L), fallback = () => QB.pick(subs.length ? subs : ['math']);
     r.st.halfSubj = [subs.includes(r.pick.a) ? r.pick.a : fallback(), subs.includes(r.pick.b) ? r.pick.b : fallback()];
     ctx.emitLeague(r.L);
@@ -90,7 +91,7 @@ module.exports = function game(ctx) {
   function ask(r, tier) {
     const s = r.st, subs = subsOf(r.L), h = halfInfo(r);
     const subj = h ? (h.subj || QB.pick(s.halfSubj)) : QB.pick(subs.length ? subs : ['math']);
-    const q = QB.make(subj, tier, s.lastCat);
+    const q = QB.make(subj, PROG.tierFor(tier, r.L.settings.diff), s.lastCat); // the league's question level
     s.tier = tier; s.lastCat = q.cat; s.q = q; s.qid++; s.ans = {}; s.phase = 'q';
     s.lim = Math.max(6, s.clock - (s.play === 'bomb' ? 3 * Math.max(0, (s.bombRun || 1) - 1) : 0)) * (q.kind === 'ord' ? 2 : 1); s.qAt = Date.now();
     // Only the two players get the question now; watchers see it with the result, so nobody can feed answers
@@ -232,7 +233,15 @@ module.exports = function game(ctx) {
       for (const side of ['a', 'b']) { const p = L.players.find(x => x.id === g[side]); if (p) ctx.leagues.addCats(p, s.stats[side].cats); }
     }
     if (g.kind === 'exh') g.challenge = 'played';
-    io.to(g.id).emit('final', { status: g.status, sa: g.sa, sb: g.sb, w: g.w, recap: g.recap || null });
+    // XP for a played game (not a forfeit), for each player's account
+    const xp = {};
+    if (s && !forfeitTo) for (const side of ['a', 'b']) {
+      const st = s.stats[side], won = g.w === g[side], diff = L.settings.diff;
+      xp[side] = PROG.xpFor({ right: st.r, won, diff });
+      const p = L.players.find(x => x.id === g[side]);
+      if (p && p.user && ctx.progress) ctx.progress.award(p.user, { right: st.r, total: st.t, won, diff }).catch(e => console.error('progress', e.message));
+    }
+    io.to(g.id).emit('final', { status: g.status, sa: g.sa, sb: g.sb, w: g.w, recap: g.recap || null, xp });
     r.st = null; close(r);
     ctx.leagues.save(L); ctx.leagues.maybePlayoffs(L); ctx.emitLeague(L);
   }

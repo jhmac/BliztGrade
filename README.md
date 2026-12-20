@@ -95,6 +95,11 @@ The defense can call a blitz before the snap. If the defense wins the play, the 
 
 The server picks every question and decides every play. Each iPad times its own player from the moment the question appears on its screen, so a slow connection doesn't cost anyone time.
 
+## Question level and player levels
+
+- **Question level**: Rookie, Varsity or All-American. Rookie makes every play one tier easier and adds 5 seconds; All-American makes every play one tier harder and takes 3 seconds off. Players pick their own for solo and practice games (start screen or season setup). In a league, the commissioner picks one for league games, so both players always get the same question.
+- **Player levels**: every finished game earns XP: 10 per right answer (×1.25 on Varsity, ×1.5 on All-American), 25 for finishing and 25 more for a win. Levels go from Walk-On to Hall of Famer, each needing 150 XP more than the last. The start screen shows the level, the XP bar and the study streak (days in a row with a finished game). XP is kept per signed-in account; league games are counted by the server, solo and practice games by the device. Rules are in `public/progress.js`.
+
 ## Built-in subjects
 
 These work with no uploads, in solo seasons and leagues:

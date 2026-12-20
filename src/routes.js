@@ -1,6 +1,7 @@
 // League REST API. Players send their key in the X-Player-Token header, the commissioner in X-Admin-Token.
 const crypto = require('crypto');
 const { tok, clean, niceName, wrap, cleanAvatar } = require('./util');
+const PROG = require('../public/progress.js');
 
 const TEAM_IDS = ['ALA', 'ARK', 'AUB', 'FLA', 'UGA', 'UK', 'LSU', 'MSST', 'MIZ', 'OU', 'MISS', 'SCAR', 'TENN', 'TEX', 'TAMU', 'VAN', 'ILL', 'IU', 'IOWA', 'MD', 'MICH', 'MSU', 'MINN', 'NEB', 'NU', 'OSU', 'ORE', 'PSU', 'PUR', 'RUT', 'UCLA', 'USC', 'UW', 'WIS'];
 const MAX_PLAYERS = 16;
@@ -71,8 +72,23 @@ module.exports = function routes(ctx) {
       if (L.owner === uid) { L.owner = null; L.admin = tok(); }
       changed(L);
     }
-    await store.del('owner:' + uid); await store.del('user:' + uid);
+    await store.del('owner:' + uid); await store.del('user:' + uid); await store.del('prog:' + uid);
     res.json({ ok: true, leagues: codes.length, removed, anonymized });
+  }));
+  // XP, level and study streak for the signed-in account. Local testing uses one shared "dev" account.
+  const progUser = req => ctx.userOf(req) || (ctx.authMode === 'dev' ? 'dev' : null);
+  app.get('/api/me/progress', wrap(async (req, res) => {
+    const uid = progUser(req); if (!uid) return bad(res, 'Sign in first', 401);
+    res.set('Cache-Control', 'no-store').json(ctx.progress.view(await ctx.progress.get(uid)));
+  }));
+  // A finished solo or practice game, reported by the device (league games are counted by the server)
+  app.post('/api/me/progress', wrap(async (req, res) => {
+    const uid = progUser(req); if (!uid) return bad(res, 'Sign in first', 401);
+    if (!limits.progress(uid)) return bad(res, 'Slow down! Try again later.', 429);
+    const b = req.body || {}, total = Math.max(0, Math.min(150, Math.floor(+b.total || 0))), right = Math.max(0, Math.min(total, Math.floor(+b.right || 0)));
+    if (!total) return bad(res, 'No questions answered');
+    const r = await ctx.progress.award(uid, { right, total, won: b.won === true, diff: b.diff, day: b.day });
+    res.json({ gained: r.gained, levelUp: r.levelUp, ...ctx.progress.view(r.p) });
   }));
   app.post('/api/league/:code/join', load(), wrap(async (req, res) => {
     if (!limits.join(req.ip)) return bad(res, 'Too many tries. Wait a bit.', 429);
@@ -133,6 +149,7 @@ module.exports = function routes(ctx) {
     if (s.drives === 2 || s.drives === 4) L.settings.drives = s.drives;
     if (s.subjMode === 'random' || s.subjMode === 'pick') L.settings.subjMode = s.subjMode;
     if ([15, 20, 25, 30].includes(s.clock)) L.settings.clock = s.clock;
+    if (PROG.DIFF[s.diff]) L.settings.diff = s.diff;
     if ([2, 4, 8].includes(s.playoff) && !L.games.some(g => g.stage != null)) { L.settings.playoff = s.playoff; if (L.locked) L.bracket = lg.bracketSize(L); }
     if (Array.isArray(s.subjects)) {
       const ok = s.subjects.filter(x => typeof x === 'string' && QB.SUBJECTS[x] && (ctx.STARTER.isBuiltIn(x) || L.packs.includes(x.slice(5))));
