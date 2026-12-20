@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { io } = require('socket.io-client');
 const { startServer } = require('./helpers');
+const PLAYS = require('../public/plays.js');
 
 const once = (s, ev, ms = 15000) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error('timed out waiting for ' + ev)), ms); s.once(ev, m => { clearTimeout(t); ok(m); }); });
 const emitAck = (s, ev, m) => new Promise(ok => s.emit(ev, m, ok));
@@ -52,8 +53,10 @@ test('league: create, join, schedule, and a live head-to-head game plays out', a
     const pickAns = q.q.kind === 'mc' ? 0 : q.q.kind === 'cmp' ? '<' : q.q.items.map((_, i) => i);
     setTimeout(() => s.emit('answer', { qid: q.qid, ans: pickAns, ms: 1200 }), 50);
   });
+  let named = 0;
+  A.on('question', q => { if (q.call) named++; });
   answer(A); answer(B);
-  A.on('state', st => { if (st.phase === 'call') { const off = st.off === 'a' ? sockFor[g.a] : sockFor[g.b]; off.emit('call', 'run'); } });
+  A.on('state', st => { if (st.phase === 'call') { const off = st.off === 'a' ? sockFor[g.a] : sockFor[g.b]; off.emit('call', PLAYS.suggest(st.down, st.fd - st.y, st.y)[0]); } });
   await new Promise((ok, no) => {
     const timer = setTimeout(() => no(new Error('no plays resolved')), 25000);
     A.on('result', res => {
@@ -63,6 +66,7 @@ test('league: create, join, schedule, and a live head-to-head game plays out', a
     });
   });
   assert.ok(results >= 3);
+  assert.ok(named >= 1, 'players see the name of the play that was called');
 });
 
 test('study material: pasted vocabulary becomes a saved pack', async t => {
