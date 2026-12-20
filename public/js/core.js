@@ -245,6 +245,7 @@ function update(){
  fx=fx.filter(p=>p.l-->0);for(const p of fx){p.vy+=.08;p.x+=p.vx;p.y+=p.vy}
 }
 function draw(){const sc=scene,ox=-Math.round(cam);cx.fillStyle='#111';cx.fillRect(0,0,W,H);
+ if(typeof broadcast!=="undefined"&&broadcast.draw(sc))return;
  drawStadium(sc,ox);cx.font='8px "Press Start 2P",monospace';cx.textAlign='center';cx.textBaseline='middle';
  if(sc){if(sc.los!=null){cx.fillStyle='rgba(60,140,255,.3)';cx.fillRect(ox+sc.los-1,FY0,3,FY1-FY0);cx.fillStyle='rgba(90,170,255,.95)';cx.fillRect(ox+sc.los,FY0,1,FY1-FY0)}if(sc.fd!=null&&sc.fd<=wx(100)){cx.fillStyle='rgba(255,220,40,.3)';cx.fillRect(ox+sc.fd-1,FY0,3,FY1-FY0);cx.fillStyle='rgba(255,228,60,.98)';cx.fillRect(ox+sc.fd,FY0,1,FY1-FY0)}
   if(typeof gdField==='function')gdField(sc,ox);

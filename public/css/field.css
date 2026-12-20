@@ -142,3 +142,53 @@
  .match.menu-open .callbar {display:grid;grid-template-columns:repeat(3,1fr)}
  .match.menu-open .call {display:none}
 }
+
+/* Broadcast layout. Wide windows keep four choices even when taller than 16:9. */
+.match .stage::before {
+  background:#0f211b; padding:.18em .6em; transform:skewX(-10deg);
+  font-size:clamp(18px,2.55vw,46px); right:calc(3.5em + 3vw);
+}
+.match .portrait {aspect-ratio:1.16}
+.match .play-time {color:#dc5000}
+.play-time span::before {
+  content:''; display:inline-block; width:.61em; height:.61em; margin-right:.24em;
+  border:.095em solid currentColor; border-radius:50%; vertical-align:-.02em;
+  background:linear-gradient(currentColor,currentColor) center 28% / .08em .26em no-repeat;
+  box-shadow:0 -.32em 0 -.25em currentColor;
+}
+.match .panel:has(#fbx .fb):has(>.portrait) {display:grid}
+.match .panel:has(#fbx .fb)>.portrait {display:flex}
+.match .panel:has(>.portrait) #fbx:has(.fb) {grid-column:2}
+.match #fbx .fb {margin:0;padding:10px 16px}
+.match #fbx .fb h3 {margin:0;font:900 clamp(18px,1.8vw,30px) system-ui}
+.match #fbx .fb .out {margin:3px 0 6px}
+.match #fbx .fb .clip {margin:4px 0 7px; padding:6px 10px; border:none; border-radius:5px}
+.match #fbx .fb .clip b {display:inline; margin-right:8px}
+.match #fbx .fb .btn {padding:8px 16px}
+.match .play-body .tag {font-size:12px}
+@media(min-width:860px){
+ .match .choices {grid-template-columns:repeat(var(--count),minmax(0,1fr))}
+ .match .panel:has(>.portrait) {grid-template-columns:17vw minmax(0,1fr);column-gap:1.3vw; padding:1.1vh 1.35vw}
+ .match .portrait {max-width:29vh; justify-self:center}
+ .match .play-body:not(:has(.wordy)) .ch:not(.sym) {font-size:clamp(24px,min(4.4vw,8.6vh),90px)}
+ .match .play-body .ch {min-height:clamp(68px,min(12.5vh,10vw),180px)}
+ .match .ch .k {font-size:.58em}
+ .match .qp {font-size:clamp(23px,min(3.75vw,6.7vh),76px)}
+ .match .play-time {font-size:clamp(21px,3vw,54px)}
+ .match .play-summary {margin-bottom:1vh}
+ .match .play-body .note {margin:0 0 5px}
+ .match .panel:has(>.portrait):has(.fb) .portrait {max-width:25vh}
+}
+@media(max-width:650px),(max-height:490px){
+ .match .panel:has(#fbx .fb):has(>.portrait) {display:block}
+ .match .panel:has(#fbx .fb)>.portrait {margin:8px 10px 4px 8px}
+ .match .play-time span::before {display:none}
+}
+@media(min-width:651px) and (max-aspect-ratio:6/5){
+ .match .stage::before {display:block;font-size:2.6vw}
+ .match .panel:has(>.portrait) {padding-block:2vh;min-height:25dvh}
+ .match .play-body .ch {min-height:10vh}
+ .match .stage {height:100%;width:100%}
+ .app.match {grid-template-rows:minmax(0,1fr) auto}
+ .match .panel {align-self:stretch}
+}
