@@ -19,19 +19,20 @@ const editing=()=>{const a=document.activeElement;return!!(a&&P.contains(a)&&/^(
 function sk(){if(sock)return sock;if(typeof io!=='function')return null;sock=io();
  sock.on('connect',()=>{if(LG&&LME)sock.emit('watch-league',{code:LG.code,token:LME.token});if(HG&&HG.gid&&['lobby','h2h','watch'].includes(SCR))joinGame(HG.gid,true)});
  sock.on('league-changed',()=>{if(SCR==='hub'&&!editing())refreshHub()});
- sock.on('online',ids=>{if(!LG)return;for(const p of LG.players)p.online=ids.includes(p.id);if(SCR==='hub'&&!editing())renderHub()});
+ sock.on('online',ids=>{if(!LG)return;for(const p of LG.players)p.online=ids.includes(p.id);if(SCR==='hub'&&!editing())refreshHub()});
  sock.on('live',m=>{if(!LG)return;const g=LG.games.find(x=>x.id===m.gid);if(g){g.live=Object.assign(g.live||{},m);const el=$('#live-'+m.gid);if(el)el.textContent=`${m.score.a}–${m.score.b}`}});
  sock.on('challenge',m=>{if(!LG)return;if(m.to===LG.me){sfx.whistle('double');toast(`<b>${pname(m.from)}</b> challenged you! Check the league page.`,5000)}if(SCR==='hub')refreshHub()});
- sock.on('challenge-accepted',async m=>{if(!LG||(m.a!==LG.me&&m.b!==LG.me))return;await refreshLG();if(['hub','prac',''].includes(SCR)||SCR==='done')lgGame(m.gid)});
+ sock.on('challenge-accepted',async m=>{if(!LG||(m.a!==LG.me&&m.b!==LG.me))return;await refreshLG();if(SCR==='hub'||SCR==='done')lgGame(m.gid);else toast('Challenge accepted. Return to your league to play.')});
  sock.on('kicked',()=>{if(!HG)return;HG=null;SCR='done';P.innerHTML='<h2>Opened somewhere else</h2><p class="sub">This game is now open on another screen.</p><button class="btn dk" data-a="lg-back">Back to league</button>'});
  sock.on('presence',p=>{if(!HG)return;HG.pres=p;if(SCR==='lobby')drawLobby();if(SCR==='h2h'&&HG.side){const o=other(HG.side);if(!p[o]&&!p.paused)say(`${pname(HG.g[o]).toUpperCase()} LOST CONNECTION…`)}const w=$('#wcount');if(w)w.textContent=p.watchers?`${p.watchers} watching`:''});
- sock.on('state',st=>{if(!HG)return;const was=HG.st&&HG.st.phase;HG.st=st;if(was==='half'&&st.phase==='call')HG.kickNext=true;if(st.phase==='toss'){SCR=HG.spec?'watch':'h2h';if(was!=='toss')h2Toss();return}if(st.phase==='half'){SCR=HG.spec?'watch':'h2h';if(was!=='half')h2HalfScene();return}if(HG.spec){SCR='watch';watchPhase()}else{SCR='h2h';h2Phase()}});
+ sock.on('state',st=>{if(!HG)return;const was=HG.st&&HG.st.phase;HG.st=st;if(st.remaining!=null)HG.until=Date.now()+st.remaining;if(was==='half'&&st.phase==='call')HG.kickNext=true;if(st.phase==='toss'){SCR=HG.spec?'watch':'h2h';if(was!=='toss')h2Toss();return}if(st.phase==='half'){SCR=HG.spec?'watch':'h2h';if(was!=='half')h2HalfScene();return}if(HG.spec){SCR='watch';watchPhase()}else{SCR='h2h';h2Phase()}});
  sock.on('half',m=>{if(HG)h2Half(m)});
  sock.on('question',m=>{if(HG&&!HG.spec)h2Q(m)});
  sock.on('spec-q',m=>{if(HG&&HG.spec)watchQ(m)});
  sock.on('answered',m=>{if(!HG||m.side===HG.side)return;const h=$('#h2s');if(h)h.insertAdjacentHTML('beforeend',` <b>${pname(HG.g[m.side])} locked in!</b>`)});
  sock.on('blitz',on=>{if(HG&&HG.st){HG.st.blitz=on;if(HG.st.phase==='call')HG.spec?watchPhase():h2Phase()}});
  sock.on('result',r=>{if(HG)h2Result(r)});
+ sock.on('study-xp',xp=>{if(HG)HG.xp=xp});
  sock.on('final',f=>{if(HG)h2Final(f)});
  sock.on('forfeit',f=>{if(HG&&['lobby','h2h'].includes(SCR))lobbyDone(f.status,f.w,f.why)});
  sock.on('paused',()=>{if(!HG)return;HG.paused=true;if(HG.cur)HG.cur.done=1;crowdOff();showPause()});
@@ -125,8 +126,8 @@ function renderHub(){const me=pl(LG.me),now=Date.now(),n=LG.players.length,full=
  let top='';
  // challenges
  for(const g of exh.filter(mineG)){const op=g.a===LG.me?g.b:g.a;
-  if(g.challenge==='pending'&&g.b===LG.me)top+=`<div class="card chal">${pav(op)}<div><b>${pname(op)} challenged you to an exhibition!</b><p class="note">It doesn't count in the standings.</p><div class="row"><button class="btn go" data-a="lg-chyes" data-v="${g.id}">Accept</button><button class="btn dk" data-a="lg-chno" data-v="${g.id}">No thanks</button></div></div></div>`;
-  else if(g.challenge==='pending')top+=`<div class="card chal"><div>Waiting for <b>${pname(op)}</b> to accept your challenge…<div class="row"><button class="btn dk sm" data-a="lg-chcancel" data-v="${g.id}">Cancel</button></div></div></div>`;
+  if(g.challenge==='pending'&&g.b===LG.me)top+=`<div class="card chal">${pav(op)}<div><b>${pname(op)} invited you · ${studyLabel(g)}</b><p class="note">Your answers earn XP. Standings stay the same.</p><div class="row"><button class="btn go" data-a="lg-chyes" data-v="${g.id}">Accept</button><button class="btn dk" data-a="lg-chno" data-v="${g.id}">No thanks</button></div></div></div>`;
+  else if(g.challenge==='pending')top+=`<div class="card chal"><div>Waiting for <b>${pname(op)}</b> to accept · ${studyLabel(g)}…<div class="row"><button class="btn dk sm" data-a="lg-chcancel" data-v="${g.id}">Cancel</button></div></div></div>`;
   else top+=`<div class="card chal"><div><b>Exhibition vs ${pname(op)}</b>${g.status==='live'?' is LIVE':''}<div class="row"><button class="btn go" data-a="lg-game" data-v="${g.id}">Go to the game</button></div></div></div>`}
  if(LG.champion)top+=`<div class="card champ">${pav(LG.champion,'av lg')}<b>${pname(LG.champion)} (${esc(TM[pl(LG.champion).team].n)}) are league champions!</b></div>`;
  if(!LG.locked){const t=new Date(now+864e5),ds=`${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`;
@@ -148,7 +149,7 @@ function renderHub(){const me=pl(LG.me),now=Date.now(),n=LG.players.length,full=
  const busy=id=>exh.some(g=>g.a===id||g.b===id)||LG.games.some(g=>g.status==='live'&&(g.a===id||g.b===id));
  const on=LG.players.filter(p=>p.online&&p.id!==LG.me);
  const meCard=`<div class="card mep">${avImg(me.team,me.av,'av lg')}<div><b>${esc(me.name)}</b> <span class="note">#${(me.av||{}).num??7} · ${esc(TM[me.team].n)}</span><div class="row" style="margin:6px 0 0"><button class="btn dk sm" data-a="av-league">Edit my player</button></div></div></div>`;
- const onH=`<div class="lab">Online now</div><div class="card">${on.length?on.map(p=>`<div class="onl"><span class="ondot"></span>${avImg(p.team,p.av,'av xs')}<b>${esc(p.name)}</b>${busy(p.id)||busy(LG.me)?'<span class="note">busy</span>':`<button class="btn dk sm" data-a="lg-chal" data-v="${p.id}">Challenge</button>`}</div>`).join(''):'<p class="note" style="margin:0">Nobody else is on right now. When friends open the league, you can challenge them to a game that doesn\'t count.</p>'}</div>`;
+ const onH=studyBoard(on,busy);
  // standings
  const cut=LG.bracket||2;
  const stand=LG.locked?`<div class="lab">Standings</div><div class="st"><div class="sr hd"><span>#</span><span></span><span>Player</span><span>W–L</span><span>Pct</span><span>Strk</span></div>${LG.standings.map((r,i)=>{const p=pl(r.id);return`${i===cut&&i<LG.standings.length?'<div class="cut">Playoff line</div>':''}<div class="sr6${r.id===LG.me?' me':''}"><span>${i+1}</span>${avImg(p.team,p.av,'av xs')}<span>${esc(p.name)} <small class="note">${esc(p.team)}</small></span><span>${r.w}–${r.l}</span><span>${r.gp?r.pct.toFixed(3).replace(/^0/,''):'–'}</span><span>${r.streak||'–'}</span></div>`}).join('')}</div>`:'';
@@ -172,7 +173,7 @@ function renderHub(){const me=pl(LG.me),now=Date.now(),n=LG.players.length,full=
   ${(LG.packs||[]).length?`<div class="lab">Remove study material</div><div class="row">${LG.packs.map(p=>`<button class="tog" data-a="lg-packdel" data-v="${p.id}">✕ ${esc(p.subject)} · ${esc(p.title)}</button>`).join('')}</div>`:''}
   <p class="note" id="terr" aria-live="polite"></p></details>`:'';
  P.innerHTML=`<h2>${esc(LG.name)}</h2><div class="invite">Invite code <b class="ps">${LG.code}</b><button class="btn dk sm" data-a="lg-copy">Copy invite link</button><span class="note" id="cpn" aria-live="polite"></span></div>
- ${trainingCard()}${top}${liveH}${meCard}${onH}${potw()}${stand}${bracketHTML()}${lead}${sched}${study}${scout}${tools}
+ ${trainingCard()}${top}${onH}${liveH}${meCard}${potw()}${stand}${bracketHTML()}${lead}${sched}${study}${scout}${tools}
  <div class="row" style="margin-top:16px"><button class="btn dk" data-a="lg-ics">Add my games to calendar</button><button class="btn dk" data-a="lg-md">Copy results</button><button class="btn dk" data-a="lg-device">Play on another device</button></div>
  <div class="row"><button class="btn dk" data-a="pb">Playbook</button><button class="btn dk" data-a="lg-home">All leagues</button><button class="btn dk" data-a="lg-forget" data-v="${LG.code}">Remove from this device</button></div><div id="devbox"></div>`}
 async function lgSched(){const[y,mo,d]=$('#sd').value.split('-').map(Number),[h,mi]=$('#stm').value.split(':').map(Number),R0=+$('#srd').value;
@@ -231,17 +232,18 @@ function joinGame(gid,re){const s=sk();if(!s){P.innerHTML='<h2>Offline</h2><p cl
   if(res.error==='done')return lobbyDone(res.status,res.w);
   if(res.error==='notlive'){P.innerHTML='<h2>Not live right now</h2><p class="sub">That game isn\'t being played at the moment.</p><button class="btn dk" data-a="lg-back">Back to league</button>';return}
   if(res.error){P.innerHTML=`<h2>Can't join</h2><p class="sub">${esc(res.error)}</p><button class="btn dk" data-a="lg-back">Back to league</button>`;return}
+  if(res.state?.remaining!=null)HG.until=Date.now()+res.state.remaining;
   if(res.spec){HG.spec=true;HG.st=res.state;SCR='watch';if(res.last)h2Result(res.last);else if(res.q){watchPhase();watchQ(res.q)}else watchPhase();return}
   HG.side=res.side;
   if(res.state){HG.st=res.state;SCR='h2h';if(res.question)h2Q(res.question);else if(res.last)h2Result(res.last);else h2Phase();if(res.state.paused)showPause()}else if(!re||SCR==='lobby'){SCR='lobby';drawLobby()}})}
 function leaveGame(){if(sock&&HG)sock.emit('leave-game');crowdOff();HG=null}
 function drawLobby(){if(!HG||!HG.side)return;const g=HG.g,p=HG.pres,me=HG.side,op=other(me),exh=g.kind==='exh',dot=s=>p[s]?(p.ready[s]?'<b class="ok2">Ready</b>':'<b class="hi2">Here</b>'):'<span class="note">Not here yet</span>';
- P.innerHTML=`<h2>${esc(g.round)}${exh?' (doesn\'t count)':''}</h2><p class="sub">${exh?'Start when you\'re both ready.':`Kickoff ${fmt(g.at)}. Start any time once you're both ready. If someone isn't here 10 minutes after kickoff, they forfeit.`}</p>
+ P.innerHTML=`<h2>${exh?studyLabel(g):esc(g.round)}</h2><p class="sub">${exh?'Start together. Earn XP for correct answers. Football ties go to the most correct answers.':`Kickoff ${fmt(g.at)}. Start any time once you're both ready. If someone isn't here 10 minutes after kickoff, they forfeit.`}</p>
  <div class="card"><div class="lob">${['a','b'].map(s=>`<div>${pav(g[s],'av lg')}<b>${pname(g[s])}${s===me?' (you)':''}</b>${dot(s)}</div>`).join('')}</div></div>
  <div class="row"><button class="btn go" data-a="h2ready" ${p.ready[me]?'disabled':''}>${p.ready[me]?`Waiting for ${pname(g[op])}…`:"I'm ready"}</button><button class="btn dk" data-a="lg-back">Back to league</button></div>
  ${subjPick(g,p,me)}${emoteBar()}<p class="note">How it works: you both get the same question. A right answer wins the play. If you're both right, whoever is faster wins, and the bigger the time gap, the bigger the play.</p>`}
 const subjList=()=>(LG.settings.subjects||['math']).filter(x=>QB.SUBJECTS[x]).map(id=>[id,subjName(id)]);
-function subjPick(g,p,me){if(LG.settings.subjMode!=='pick')return'';const pk=p.pick||{},half=me==='a'?'1st':'2nd',op=other(me);
+function subjPick(g,p,me){if(g.subject||LG.settings.subjMode!=='pick')return'';const pk=p.pick||{},half=me==='a'?'1st':'2nd',op=other(me);
  return`<div class="card"><h3 class="h3">Pick your subject for the ${half} half</h3><p class="note">${pname(g.a)} picks the 1st half, ${pname(g.b)} picks the 2nd. ${pk[op]?`${pname(g[op])} picked <b>${esc(subjName(pk[op]))}</b>.`:`${pname(g[op])} hasn't picked yet.`} If nobody picks, it's random.</p>
  <div class="row">${subjList().map(([id,n])=>`<button class="tog" data-a="h2pick" data-v="${id}" aria-pressed="${pk[me]===id}">${esc(n)}</button>`).join('')}</div></div>`}
 function lobbyDone(status,w,why){SCR='done';const me=pl(LG.me),won=w===LG.me,g=HG&&HG.g,op=g?pl(g.a===LG.me?g.b:g.a):null;HG=null;crowdOff();
@@ -249,7 +251,7 @@ function lobbyDone(status,w,why){SCR='done';const me=pl(LG.me),won=w===LG.me,g=H
  P.innerHTML=`<h2>${t[0]}</h2><p class="sub">${t[1]}</p><div class="row"><button class="btn go" data-a="lg-prac" data-v="${op?op.team:''}">Practice vs the computer</button><button class="btn dk" data-a="lg-back">Back to league</button></div>`;refreshLG()}
 function h2Hud(){if(!HG)return;const g=HG.g,A=TM[pl(g.a).team],B=TM[pl(g.b).team],s=HG.st;
  $('#hA').textContent=A.id;$('#hB').textContent=B.id;$('#hA').style.background=A.p;$('#hB').style.background=B.p;$('#hS1').textContent=s?s.score.a:0;$('#hS2').textContent=s?s.score.b:0;
- $('#hQ').textContent=s?(s.ot?'OT':`DRIVE ${s.drive[s.off]}/${s.drives}`):'PREGAME';$('#hD').textContent=s?(s.phase==='toss'?'COIN TOSS':s.phase==='half'?'HALFTIME':s.play==='kr'&&s.phase==='q'?'OPENING KICKOFF':s.phase==='pat'?'EXTRA PT':`${pname(g[s.off]).toUpperCase()} · ${ord(s.down)} & ${s.fd>=100?'GOAL':s.fd-s.y} · ${spot(s.y)}`):'LOBBY'}
+ $('#hQ').textContent=HG.until?studyClock(HG.until):s?(s.ot?'OT':`DRIVE ${s.drive[s.off]}/${s.drives}`):'PREGAME';$('#hD').textContent=s?(s.phase==='toss'?'COIN TOSS':s.phase==='half'?'HALFTIME':s.play==='kr'&&s.phase==='q'?'OPENING KICKOFF':s.phase==='pat'?'EXTRA PT':`${pname(g[s.off]).toUpperCase()} · ${ord(s.down)} & ${s.fd>=100?'GOAL':s.fd-s.y} · ${spot(s.y)}`):'LOBBY'}
 function h2Scene(type){const s=HG.st,g=HG.g,A=TM[pl(g.a).team],B=TM[pl(g.b).team],offA=s.off==='a',pat=s.phase==='pat'||['kick','two'].includes(s.play),abs=offA?s.y:100-s.y,fd=offA?s.fd:100-s.fd,x0=wx(pat?(offA?97:3):abs);
  const sc=makeScene({home:'L',off:offA?home(A):away(B),def:offA?away(B):home(A),d:offA?1:-1,x0,type,L:A,R:B,los:x0,fd:!pat&&type!=='kick'?wx(fd):null,avOff:pl(g[s.off]).av,avDef:pl(g[other(s.off)]).av});sc.night=GD.night;
  if(pat||type==='kick')crowdFor(sc,{down:0,kick:true});else{sc.dd={down:s.down,togo:s.fd-s.y,goal:s.fd>=100};crowdFor(sc,{down:s.down,homeOnD:s.off==='b',shakeMe:!HG.spec&&HG.side==='b'&&s.off==='b',say:false})}
@@ -333,10 +335,11 @@ async function h2Result(r){const s=HG.st;if(!s)return;const g0=HG,c=HG.cur&&HG.c
  if($('#fbx'))$('#fbx').innerHTML=html;else P.innerHTML=reveal+html;{const nx=$('#nx');if(nx&&innerWidth>=1000)nx.scrollIntoView({block:'nearest'})}
  const mine=!spec&&r[HG.side];if(q&&mine&&!mine.ok){const pk=c&&c.ans!=null?(q.kind==='mc'?q.choices[c.ans]:q.kind==='cmp'?esc(c.ans):c.ans.map(i=>q.items[i].h).join(' &lt; ')):null;openWork(q,pk,!c||c.none)}}
 async function incAnim(sc){const d=sc.d,w=sc.wr[0],px=sc.x0+d*96,py=MID-34;tw(w,px-d*6,py,550);throwBall(sc,px+d*14,py+6,600,28);await wait(620);w.down=1;await wait(500)}
-function h2Final(f){const g=HG.g,spec=HG.spec,win=f.w===LG.me,R0=f.recap;SCR='done';HG=null;crowdOff();
- if(!spec){if(win){boom(['#ffe14d','#fff',TM[pl(LG.me).team].p]);sfx.td(pl(LG.me).team)}else{sfx.whistle('long');sfx.bad()}}say(spec?`FINAL: ${pname(f.w).toUpperCase()} WINS.`:win?'YOU WIN!':`${pname(f.w).toUpperCase()} WINS.`);
+function h2Final(f){$('#wk').hidden=true;const xp=HG.xp,draw=f.status==='final'&&!f.w,g=HG.g,spec=HG.spec,win=f.w===LG.me,R0=f.recap;SCR='done';HG=null;crowdOff();
+ if(!spec&&!draw){if(win){boom(['#ffe14d','#fff',TM[pl(LG.me).team].p]);sfx.td(pl(LG.me).team)}else{sfx.whistle('long');sfx.bad()}}say(draw?'TIE GAME':spec?`FINAL: ${pname(f.w).toUpperCase()} WINS.`:win?'YOU WIN!':`${pname(f.w).toUpperCase()} WINS.`);
  const mySide=g.a===LG.me?'a':'b',sa=f.sa,sb=f.sb;
- P.innerHTML=`<h2>${spec?'Final':f.status==='forfeit'?(win?'You win by forfeit':'Forfeit'):win?'Victory!':'Tough loss'}</h2>${f.status==='final'?`<div class="big">${spec||mySide==='a'?sa:sb}–${spec||mySide==='a'?sb:sa}</div>`:''}
+ P.innerHTML=`<h2>${draw?'Tie game':spec?'Final':f.status==='forfeit'?(win?'You win by forfeit':'Forfeit'):win?'Victory!':'Tough loss'}</h2>${f.status==='final'?`<div class="big">${spec||mySide==='a'?sa:sb}–${spec||mySide==='a'?sb:sa}</div>`:''}
+ ${xp!=null?`<p class="lab">+${xp} XP · ${studyLabel(g)}</p>`:''}
  ${R0?recapHTML(Object.assign({},g,{recap:R0})):''}
  <div class="row"><button class="btn go" data-a="lg-back">Back to league</button>${spec?'':'<button class="btn dk" data-a="train">Coach report & drills</button><button class="btn dk" data-a="lg-prac"  data-v="">Practice vs computer</button>'}</div>`;refreshLG()}
 
@@ -351,16 +354,16 @@ function watchQ(m){const s=HG.st;if(s){s.play=m.play;s.phase='q'}const sc=scene=
 
 /* ---------- practice vs the computer (uses the solo game engine, nothing counts) ---------- */
 const myAv=()=>PRAC&&PRAC.av?PRAC.av:SOLO_AV;
-function startPractice(team){const me=pl(LG.me);if(!team||team===me.team)team=pick(TEAMS.filter(x=>x.id!==me.team)).id;
- PRAC={saved:SEA,savedG,opp:team,clock:LG.settings.clock||20,av:me.av};stopLeague();leaveGame();SCR='prac';
- SEA={subjects:[...(LG.settings.subjects||['math'])],team:me.team,games:1,len:2,clock:'normal',week:0,sched:[team],res:[],rec:Object.fromEntries(TEAMS.map(x=>[x.id,{w:0,l:0,pf:0,pa:0}])),phase:'practice',po:null,stats:{},pw:Object.fromEntries(TEAMS.map(x=>[x.id,0]))};
+function startPractice(team,minutes=studyMinutes,subject=studyChoice()?.subject){const me=pl(LG.me);if(!team||team===me.team)team=pick(TEAMS.filter(x=>x.id!==me.team)).id;
+ PRAC={minutes,xp:0,saved:SEA,savedG,opp:team,clock:LG.settings.clock||20,av:me.av};stopLeague();leaveGame();SCR='prac';
+ SEA={subjects:subject?[subject]:[...(LG.settings.subjects||['math'])],team:me.team,games:1,len:2,clock:'normal',week:0,sched:[team],res:[],rec:Object.fromEntries(TEAMS.map(x=>[x.id,{w:0,l:0,pf:0,pa:0}])),phase:'practice',po:null,stats:{},pw:Object.fromEntries(TEAMS.map(x=>[x.id,0]))};
  savedG=null;startGame(team,'practice')}
 function endPractice(){const g=G,me=TM[SEA.team],op=TM[g.opp],win=g.me>g.them,P0=PRAC;G.phase='over';
- SEA=P0.saved;savedG=P0.savedG;PRAC=null;
+ crowdOff();$('#wk').hidden=true;$('#hQ').textContent='FINAL';SEA=P0.saved;savedG=P0.savedG;PRAC=null;
  api(`/api/league/${LME.code}/practice`,{cats:g.stats}).catch(()=>{});
  if(win){boom([me.p,me.s,'#ffe14d','#fff']);sfx.td(me.id)}else{sfx.whistle('long');sfx.bad()}say(`PRACTICE: ${me.id} ${g.me}, ${op.id} ${g.them}`);
  const rows=Object.entries(g.stats).map(([k,[r,t]])=>({k,r,t,p:r/t})).sort((a,b)=>a.p-b.p),acc=g.total?Math.round(g.right/g.total*100):0;
- P.innerHTML=`<h2>Practice ${win?'win':'done'}</h2><div class="big">${g.me}–${g.them}</div><p class="sub">Practice doesn't count in the standings. It's all about getting ready for the real game.</p>
+ P.innerHTML=`<h2>Practice ${win?'win':'done'}</h2><div class="big">${g.me}–${g.them}</div><p class="sub">+${P0.xp} XP · ${P0.minutes} min practice · Standings unchanged.</p>
  <div class="stats"><div><b>${acc}%</b>Accuracy (${g.right}/${g.total})</div><div><b>${g.best}</b>Best streak</div></div>
  <div class="bars">${rows.map(x=>`<div class="bar"><span>${esc(CAT[x.k]||'Study pack')}</span><span class="tr"><i style="width:${Math.max(4,x.p*100)}%;background:${x.p>=.7?'var(--good)':x.p>=.4?'var(--hi)':'var(--bad)'}"></i></span><span>${x.r}/${x.t}</span></div>`).join('')}</div>
  <div class="row"><button class="btn go" data-a="lg-prac" data-v="${op.id}">Practice again</button><button class="btn dk" data-a="lg-back">Back to league</button></div>`;G=null}
@@ -378,7 +381,7 @@ Object.assign(ACT,{
  'lg-forget':(v,b)=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to remove';return}MY=MY.filter(m=>m.code!==v);saveMy();lgHome()},
  'lg-game':v=>lgGame(v),'lg-watch':v=>lgGame(v,true),'lg-prac':v=>startPractice(v),
  'lg-recap':v=>{OPEN_RECAP=OPEN_RECAP===v?null:v;renderHub()},
- 'lg-chal':async v=>{try{await api(`/api/league/${LG.code}/challenge`,{to:v});toast(`Challenge sent to ${pname(v)}!`);refreshHub()}catch(e){toast(esc(e.message))}},
+ 'lg-chal':async v=>{if(!validMinutes())return;try{await api(`/api/league/${LG.code}/challenge`,{to:v,minutes:studyMinutes,subject:studyChoice().subject});toast(`Challenge sent to ${pname(v)}!`);refreshHub()}catch(e){toast(esc(e.message))}},
  'lg-chyes':async v=>{try{await api(`/api/league/${LG.code}/challenge/${v}/accept`,{})}catch(e){toast(esc(e.message));refreshHub()}},
  'lg-chno':async v=>{try{await api(`/api/league/${LG.code}/challenge/${v}/decline`,{})}catch(e){}refreshHub()},
  'lg-chcancel':async v=>{try{await api(`/api/league/${LG.code}/challenge/${v}/cancel`,{})}catch(e){}refreshHub()},

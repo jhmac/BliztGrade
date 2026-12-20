@@ -285,7 +285,7 @@ const pbpClear=()=>{PBP.length=0;const l=$('#pbpL');if(l)l.innerHTML=''};
 function hud(){const me=SEA&&TM[SEA.team];
  if(!G){$('#hA').textContent=me?me.id:'BLITZ';$('#hB').textContent='GRADE';$('#hS1').textContent=me?SEA.rec[me.id].w:'0';$('#hS2').textContent=me?SEA.rec[me.id].l:'0';$('#hQ').textContent=me?'RECORD':'16-BIT';$('#hD').textContent=me?(SEA.phase==='season'?`WEEK ${Math.min(SEA.week+1,SEA.games)}/${SEA.games}`:'PLAYOFFS'):'EDITION';return}
  const op=TM[G.opp];$('#hA').textContent=rk(me.id)+me.id;$('#hB').textContent=rk(op.id)+op.id;$('#hA').style.background=me.p;$('#hB').style.background=op.p;
- $('#hS1').textContent=G.me;$('#hS2').textContent=G.them;$('#hQ').textContent=G.q>G.len0?'OT':`Q${G.q}`;
+ $('#hS1').textContent=G.me;$('#hS2').textContent=G.them;$('#hQ').textContent=G.until?studyClock(G.until):G.q>G.len0?'OT':`Q${G.q}`;
  $('#hD').textContent=G.phase==='off'?`${ord(G.down)} & ${G.fd>=100?'GOAL':G.fd-G.ball} · ${spot(G.ball)}`:G.phase==='def'?`DEFENSE ${G.dq}/3`:G.phase==='pat'?'EXTRA PT':G.phase==='toss'?'COIN TOSS':G.phase==='kr'?'OPENING KICKOFF':'FINAL'}
 const ord=n=>['','1ST','2ND','3RD','4TH'][n]||'4TH',spot=y=>y<50?`OWN ${y}`:y===50?'50':`OPP ${100-y}`;
 const hm=t=>`<span class="hm" style="background:${t.p}"></span>`;

@@ -177,11 +177,14 @@ module.exports = function leagues(ctx) {
   }
 
   /* ---- exhibition challenges (don't count) ---- */
-  function challenge(L, from, to) {
+  function challenge(L, from, to, minutes=15, subject=L.settings.subjects[0]) {
     if (from === to || !L.players.some(p => p.id === to)) return [null, 'Pick another player'];
-    const busy = L.games.find(g => g.kind === 'exh' && g.status === 'scheduled' && [g.a, g.b].some(x => x === from || x === to));
+    if (!Number.isInteger(minutes) || minutes<1 || minutes>60) return [null,'Choose 1 to 60 minutes'];
+    if (!L.settings.subjects.includes(subject) || !QB.SUBJECTS[subject]) return [null,'Choose an active subject'];
+    if (!ctx.online(L.code).has(to)) return [null,'That player is offline'];
+    const busy = L.games.find(g => (g.kind === 'exh' || ctx.game.isLive(g.id)) && g.status === 'scheduled' && [g.a, g.b].some(x => x === from || x === to));
     if (busy) return [null, 'One of you already has a challenge waiting'];
-    const g = { id: tok(6), round: 'Exhibition', kind: 'exh', a: from, b: to, at: Date.now(), status: 'scheduled', challenge: 'pending' };
+    const g = { id: tok(6), round: 'Study challenge', minutes, subject, kind: 'exh', a: from, b: to, at: Date.now(), status: 'scheduled', challenge: 'pending' };
     L.games.push(g); save(L); return [g, null];
   }
 
@@ -201,10 +204,12 @@ module.exports = function leagues(ctx) {
       code: L.code, name: L.name, created: L.created, settings: L.settings, locked: !!L.locked, champion: L.champion || null,
       training: me ? training.report(L,me) : [], balanced: !!(L.locked && L.balanced),
       bracket: L.bracket || bracketSize(L),
-      players: L.players.map(p => ({ id: p.id, name: p.name, team: p.team, av: p.av, cats: p===me ? p.cats || {} : {}, practice: p===me ? p.practice || { games: 0 } : {}, online: online.has(p.id) })),
+      players: L.players.map(p => ({ id: p.id, name: p.name, team: p.team, av: p.av,
+        levels: me && online.has(p.id) ? Object.fromEntries(L.settings.subjects.map(s=>[s,training.level(p,s)])) : undefined,
+        cats: p===me ? p.cats || {} : {}, practice: p===me ? p.practice || { games: 0 } : {}, online: online.has(p.id) })),
       games: L.games.map(g => {
         const live = ctx.game.liveInfo(g.id);
-        return { id: g.id, round: g.round, kind: g.kind, stage: g.stage, slot: g.slot, a: g.a, b: g.b, at: g.at, seedA: g.seedA, seedB: g.seedB, status: live ? 'live' : g.status, sa: g.sa, sb: g.sb, w: g.w, recap: g.recap || null, challenge: g.challenge || null, live };
+        return { id: g.id, round: g.round, minutes:g.minutes, subject:g.subject, kind: g.kind, stage: g.stage, slot: g.slot, a: g.a, b: g.b, at: g.at, seedA: g.seedA, seedB: g.seedB, status: live ? 'live' : g.status, sa: g.sa, sb: g.sb, w: g.w, recap: g.recap || null, challenge: g.challenge || null, live };
       }),
       packs: L.packMeta, standings: standings(L), me: me ? me.id : null, isAdmin: !!isAdmin, now: Date.now(),
     };

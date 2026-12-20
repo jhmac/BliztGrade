@@ -138,7 +138,7 @@ module.exports = function routes(ctx) {
   app.post('/api/league/:code/drill', load('player'), (req,res) => {
     const {subject,mode,key,value} = req.body || {};
     const result = key ? training.answer(req.L,req.me,key,value)
-      : training.issue(req.L,req.me,subject,mode);
+      : training.issue(req.L,req.me,subject,mode,req.body.play);
     if (!result) return bad(res,'Round unavailable. Open the training center again.');
     if (key) lg.save(req.L);
     res.set('Cache-Control','no-store').json(result);
@@ -149,7 +149,7 @@ module.exports = function routes(ctx) {
   });
   app.post('/api/league/:code/challenge', load('player'), (req, res) => {
     if (!limits.challenge(req.me.id)) return bad(res, 'Slow down! Try again in a minute.', 429);
-    const [g, e] = lg.challenge(req.L, req.me.id, String(req.body.to || '')); if (e) return bad(res, e);
+    const [g, e] = lg.challenge(req.L, req.me.id, String(req.body.to || ''), req.body.minutes, req.body.subject); if (e) return bad(res, e);
     ctx.io.to('L:' + req.L.code).emit('challenge', { gid: g.id, from: g.a, to: g.b });
     changed(req.L); res.json({ gid: g.id });
   });
