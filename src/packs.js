@@ -71,9 +71,20 @@ module.exports = function packs(ctx) {
     } finally { clearTimeout(timer); }
   }
 
+  // Only signed-in users can make or save study material, so strangers can't spend the AI key or fill the database.
+  // Local testing (no Clerk keys, not on Render) stays open.
+  const who = (req, res) => {
+    if (ctx.authMode === 'dev') return 'dev';
+    const uid = ctx.userOf(req);
+    if (!uid) { ctx.bad(res, 'Sign in first to add study material.', 401); return null; }
+    return uid;
+  };
+
   // Make a draft from files and/or text. Nothing is saved yet.
   app.post('/api/packs/build', wrap(async (req, res) => {
+    const uid = who(req, res); if (!uid) return;
     if (!limits.build(req.ip)) return ctx.bad(res, 'Too many uploads this hour. Try again later.', 429);
+    if (uid !== 'dev' && !limits.buildUser(uid)) return ctx.bad(res, 'That\'s 20 uploads today on this account. Try again tomorrow.', 429);
     const { text = '', subject = '', title = '' } = req.body || {};
     const files = (Array.isArray(req.body.files) ? req.body.files : []).filter(f => f && typeof f.data === 'string' && typeof f.type === 'string').slice(0, 20);
     if (!files.length && !String(text).trim()) return ctx.bad(res, 'Add a photo, a file, or some text first');
@@ -89,6 +100,7 @@ module.exports = function packs(ctx) {
 
   // Save a pack. If a league member saves it, it joins that league's subjects.
   app.post('/api/packs', wrap(async (req, res) => {
+    if (!who(req, res)) return;
     if (!limits.save(req.ip)) return ctx.bad(res, 'Too many saves this hour. Try again later.', 429);
     const { pack = {}, code } = req.body || {};
     const items = cleanItems(pack.items);

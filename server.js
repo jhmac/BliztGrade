@@ -38,7 +38,7 @@ const ctx = {
   tokenOf: req => req.get('x-player-token') || (req.body && req.body.token) || '',
   authMode, userOf: req => { try { return getAuth ? getAuth(req).userId || null : null; } catch (e) { return null; } },
   emitLeague: L => io.to('L:' + L.code).emit('league-changed'),
-  limits: { create: limiter(10, 3600e3), join: limiter(40, 3600e3), build: limiter(30, 3600e3), save: limiter(40, 3600e3), challenge: limiter(6, 60e3) },
+  limits: { create: limiter(10, 3600e3), join: limiter(40, 3600e3), build: limiter(30, 3600e3), save: limiter(40, 3600e3), buildUser: limiter(20, 24 * 3600e3), challenge: limiter(6, 60e3) },
 };
 ctx.packs = require('./src/packs')(ctx);
 ctx.leagues = require('./src/league')(ctx);

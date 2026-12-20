@@ -51,6 +51,29 @@ module.exports = function routes(ctx) {
     }
     res.set('Cache-Control', 'no-store').json({ leagues: out });
   }));
+  // A parent or player can delete what Blitz Grade keeps about their account.
+  // Before a league has its schedule, the player is removed. After, they stay in past results as "Former player"
+  // with a plain look, so other kids' standings still add up. Their account is unlinked from every league.
+  app.post('/api/me/delete', wrap(async (req, res) => {
+    const uid = ctx.userOf(req); if (!uid) return bad(res, 'Sign in first', 401);
+    const codes = [...new Set([...(((await store.get('owner:' + uid)) || {}).codes || []), ...(((await store.get('user:' + uid)) || {}).codes || [])])];
+    let removed = 0, anonymized = 0;
+    for (const code of codes) {
+      const L = await lg.get(code); if (!L) continue;
+      for (const p of L.players.filter(x => x.user === uid || (L.owner === uid && x.id === L.ownerPlayer))) {
+        const live = L.games.some(g => (g.a === p.id || g.b === p.id) && ctx.game.isLive(g.id));
+        if (!L.locked && !live && p.id !== L.ownerPlayer) {
+          L.players = L.players.filter(x => x !== p); L.games = L.games.filter(g => g.a !== p.id && g.b !== p.id); removed++;
+        } else {
+          p.name = 'Former player'; p.user = null; p.token = tok(); p.av = cleanAvatar({}); delete p.cats; delete p.practice; anonymized++;
+        }
+      }
+      if (L.owner === uid) { L.owner = null; L.admin = tok(); }
+      changed(L);
+    }
+    await store.del('owner:' + uid); await store.del('user:' + uid);
+    res.json({ ok: true, leagues: codes.length, removed, anonymized });
+  }));
   app.post('/api/league/:code/join', load(), wrap(async (req, res) => {
     if (!limits.join(req.ip)) return bad(res, 'Too many tries. Wait a bit.', 429);
     const L = req.L, { player, team, av } = req.body || {};

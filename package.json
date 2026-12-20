@@ -4,7 +4,8 @@
   "description": "Blitz Grade: retro football study game with live friends leagues",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test --test-concurrency=1"
   },
   "dependencies": {
     "@clerk/express": "^2.1.110",
@@ -15,5 +16,8 @@
   "engines": {
     "node": ">=20"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
 }
