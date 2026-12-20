@@ -87,3 +87,12 @@ test('delete my data needs a signed-in account', async t => {
   const S = await startServer(); t.after(S.stop);
   assert.strictEqual((await S.api('/api/me/delete', {})).status, 401);
 });
+
+test('commissioner can turn on built-in subjects, but not made-up ones', async t => {
+  const S = await startServer(); t.after(S.stop);
+  const { code, admin } = (await S.api('/api/league', { player: 'Ace', team: 'MSST' })).body;
+  const r = await S.api(`/api/league/${code}/settings`, { settings: { subjects: ['geo', 'pack:st-science', 'pack:nope', 'evil'] } }, { 'x-admin-token': admin });
+  assert.strictEqual(r.status, 200);
+  const v = (await S.api(`/api/league/${code}`)).body;
+  assert.deepStrictEqual(v.settings.subjects, ['geo', 'pack:st-science']);
+});

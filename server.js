@@ -5,6 +5,7 @@ const http = require('http');
 const path = require('path');
 const { Server } = require('socket.io');
 const QB = require('./public/questions.js');
+const STARTER = require('./public/starter.js'); // built-in subjects beyond Math
 const { limiter } = require('./src/util');
 
 const PORT = process.env.PORT || 3000;
@@ -33,7 +34,7 @@ app.get('/api/config', (req, res) => res.set('Cache-Control', 'no-store').json({
 
 // Shared context the modules use to reach each other
 const ctx = {
-  app, io, QB, store: require('./src/store')(),
+  app, io, QB, STARTER, store: require('./src/store')(),
   bad: (res, msg, code = 400) => res.status(code).json({ error: msg }),
   tokenOf: req => req.get('x-player-token') || (req.body && req.body.token) || '',
   authMode, userOf: req => { try { return getAuth ? getAuth(req).userId || null : null; } catch (e) { return null; } },
