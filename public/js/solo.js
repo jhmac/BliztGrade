@@ -132,7 +132,7 @@ async function ask(mode){if(innerWidth<1000)scrollTo(0,0);const tier={kr:'easy',
  if(q.kind==='ord')ui=`<div class="lab">Your order</div><div class="slots" id="slots"></div><div class="chips" id="chips"></div><button class="btn go" data-a="check" id="chk" disabled>Snap it</button>`;
  const show=q.kind==='cmp'?`<div class="cmp">${q.a.h}<span class="blank">?</span>${q.b.h}</div>`:q.kind==='ord'||!q.show?'':`<div>${q.show}</div>`;
  P.innerHTML=`<span class="tag">${LBL[mode]} · ${esc(CAT[q.cat]||'Study')}</span><div class="clock"><i id="ck"></i>${mode==='bomb'?`<b class="cut" style="left:${(1-(G.pa>=2?RULES.DEEP_PA:RULES.DEEP))*100}%" title="Deep ball: answer before the bar reaches this line"></b>`:''}</div>${mode==='bomb'?`<p class="note">Deep ball: answer before the bar reaches the white line, or it's broken up.</p>`:''}<p class="qp">${q.prompt}</p>${show?`<div class="show">${show}</div>`:''}${ui}<div id="fbx"></div>`;
- if(q.kind==='ord')drawOrd()}
+ if(q.kind==='ord')drawOrd(); mountPlayCard(mode,G.cur)}
 function drawOrd(){const q=G.cur.q,n=q.items.length;
  $('#slots').innerHTML=G.sel.length?G.sel.map((i,k)=>`${k?'<span class="lt">&lt;</span>':''}<button class="chip" data-a="slot" data-i="${k}">${q.items[i].h}</button>`).join(''):'<span class="note">Tap the smallest first…</span>';
  $('#chips').innerHTML=q.items.map((it,i)=>`<button class="chip" data-a="chip" data-i="${i}" ${G.sel.includes(i)||G.cur.done?'disabled':''}>${it.h}</button>`).join('');$('#chk').disabled=G.sel.length!==n||!!G.cur.done}

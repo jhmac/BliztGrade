@@ -6,8 +6,19 @@ const pb=$('#pb'),openPb=()=>{pb.hidden=false;drawFc();$('#pbX').focus()};
 $('#pbX').onclick=()=>{pb.hidden=true};pb.addEventListener('click',e=>{if(e.target===pb)pb.hidden=true});
 $('#wkX').onclick=()=>{$('#wk').hidden=true;const n=$('#nx');n&&n.focus({preventScroll:true})};$('#wkR').onclick=()=>wkQ&&openWork(...wkQ);
 // Sound and announcer switches: the ones in the bar under the field are always on screen
-function setMuted(m){muted=m;if(muted){crowdOff();if('speechSynthesis' in window)speechSynthesis.cancel()}syncSwitches()}
-function syncSwitches(){const s=$('#sndB'),a=$('#annB');if(s){s.setAttribute('aria-pressed',String(!muted));s.textContent=muted?'SOUND OFF':'SOUND ON'}if(a){a.setAttribute('aria-pressed',String(ANN.on));a.textContent=ANN.on?'MIC ON':'MIC OFF'}
+function setMuted(m){muted=m;
+ try{localStorage.setItem('bg-muted',JSON.stringify(m))}catch{}
+ if(muted){
+   crowdOff();stopCommentary();stopBand();
+   if(AUD.lastClip)try{AUD.lastClip.s.stop()}catch{}
+ }else unlockAudio();
+ themeTick();syncSwitches()}
+function syncSwitches(){
+ document.querySelectorAll('[data-a=music]').forEach(b=>{
+   b.textContent=musicOn?'Music on':'Music off';
+   b.setAttribute('aria-pressed',String(musicOn));
+ });
+ const s=$('#sndB'),a=$('#annB');if(s){s.setAttribute('aria-pressed',String(!muted));s.textContent=muted?'SOUND OFF':'SOUND ON'}if(a){a.setAttribute('aria-pressed',String(ANN.on));a.textContent=ANN.on?'VOICE ON':'VOICE OFF'}
  document.querySelectorAll('[data-a=mute]').forEach(b=>b.textContent=muted?'Sound off':'Sound on');document.querySelectorAll('[data-a=ann]').forEach(b=>b.textContent=ANN.on?'Announcer on':'Announcer off')}
 Object.assign(ACT,{pb:openPb,ann:()=>{annToggle();syncSwitches()},annq:()=>{annToggle();syncSwitches()},snd:()=>setMuted(!muted),mute:()=>setMuted(!muted)});
 syncSwitches();
@@ -37,7 +48,7 @@ addEventListener('keydown',e=>{
  if(!pb.hidden){if(e.key==='Escape')pb.hidden=true;return}
  if(/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement&&document.activeElement.tagName))return;
  const h=HG&&HG.cur&&!HG.cur.done?['h2ch','h2cmp']:G&&G.cur&&!G.cur.done?['ch','cmp']:null;if(!h)return;
- if(/^[1-4]$/.test(e.key)){const b=P.querySelector(`[data-a=${h[0]}][data-i="${+e.key-1}"]`);if(b&&!b.disabled){e.preventDefault();b.click()}}
+ if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.repeat&&/^[1-4a-dA-D]$/.test(e.key)){const b=P.querySelector(`[data-a=${h[0]}][data-i="${Number(e.key) ? Number(e.key)-1 : "abcd".indexOf(e.key.toLowerCase())}"]`);if(b&&!b.disabled){e.preventDefault();b.click()}}
  if(['<','>','='].includes(e.key)){const b=P.querySelector(`[data-a=${h[1]}][data-v="${e.key}"]`);if(b&&!b.disabled)b.click()}});
 document.fonts&&document.fonts.load('8px "Press Start 2P"');
 

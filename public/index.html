@@ -8,11 +8,13 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Pixelify+Sans:wght@400;600;700&family=Lexend:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/field.css">
 </head>
 <body>
 
 <div class="app">
 <div class="stage">
+  <button hidden id="gameMenu" aria-expanded="false">Menu</button>
   <nav class="topbar" aria-label="Main"><button class="nb" data-a="home" id="homeB">&#8962; HOME</button><span class="brand">BLITZ GRADE</span><button class="nb" data-a="restart" id="restartB" hidden>&#8635; RESTART</button><button class="nb" data-a="account" id="acctB" hidden>LOG IN</button></nav>
   <div class="hud" id="hud">
     <div class="side"><span class="ab" id="hA">BLITZ</span><span class="sc" id="hS1">0</span></div>
@@ -21,7 +23,7 @@
   </div>
   <canvas id="cv" width="960" height="540" aria-label="Pixel football field with players"></canvas>
   <div class="toast" id="toast" hidden aria-live="polite"></div>
-  <div class="callbar"><div class="call" id="call" aria-live="polite">PICK A TEAM. WIN THE TITLE.</div><button class="ico" id="sndB" data-a="snd" aria-pressed="true" title="Sound on or off">SOUND</button><button class="ico" id="annB" data-a="annq" aria-pressed="true" title="Announcer on or off">MIC</button></div>
+  <div class="callbar"><div class="call" id="call" aria-live="polite">PICK A TEAM. WIN THE TITLE.</div><button class="ico" data-a="music">Music on</button><button class="ico" id="sndB" data-a="snd" aria-pressed="true" title="Sound on or off">SOUND</button><button class="ico" id="annB" data-a="annq" aria-pressed="true" title="Announcer on or off" aria-label="Announcer">MIC</button></div>
   <section class="pbp" id="pbp" aria-label="Play-by-play"><h3>Play-by-play</h3><ol id="pbpL"></ol></section>
 </div>
 
@@ -89,5 +91,7 @@
 <script src="/js/study.js"></script>
 <script src="/js/training.js"></script>
 <script src="/js/main.js"></script>
+<script src="/js/broadcast.js"></script>
+<script src="/js/field.js"></script>
 </body>
 </html>

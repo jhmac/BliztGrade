@@ -51,7 +51,8 @@ const sfx={hut(){tone(180,.08,'square',.06);tone(180,.08,'square',.06,.14)},whis
   if(team)setTimeout(()=>{if(c){const a=ac();c.g.gain.setTargetAtTime(.45,a.currentTime,.5)}fightSong(team)},c?2600:350);else[523,659,784,1047,1319].forEach((f,i)=>tone(f,.18,'square',.06,i*.11))}};
 
 /* ---------- pixel engine ---------- */
-const cv=$('#cv'),cx=cv.getContext('2d'),W=320,H=180,FY0=28,FY1=176,MID=102,S=3;
+const cv=$('#cv'),cx=cv.getContext('2d'),H=180,FY0=28,FY1=176,MID=102,S=3;
+let W=320;
 // Everything is laid out on a 320×180 field, drawn at 3× (960×540) for 32-bit detail
 cv.width=W*S;cv.height=H*S;cx.setTransform(S,0,0,S,0,0);cx.imageSmoothingEnabled=false;
 const wx=y=>80+y*8,SK=['#f1c7a0','#c68a5d','#8d5a3b','#5c3a24'];
@@ -128,13 +129,13 @@ function buildField(L,Rt){const c=document.createElement('canvas');c.width=960*S
  // the wall in front of the stands, with sponsor-style boards
  g.fillStyle='#14171c';g.fillRect(0,22,960,FY0-22);g.fillStyle='#2b313a';g.fillRect(0,22,960,px*2);
  g.font='5px "Press Start 2P",monospace';g.textBaseline='middle';const ads=['BLITZ GRADE','HIT THE BOOKS','STUDY HALL','GAME DAY',L.n.toUpperCase(),Rt.n.toUpperCase()];
- for(let x=4,i=0;x<960;i++){const t=ads[i%ads.length],w=g.measureText(t).width+10;g.fillStyle=i%2?'#1d2a44':'#3a1820';g.fillRect(x,23,w-2,4);g.fillStyle=i%3?'#e8e8e8':'#ffd21f';g.fillText(t,x+4,25.2);x+=w}
+ for(let x=4,i=0;x<960;i++){const t=ads[i%ads.length],w=g.measureText(t).width+10;g.fillStyle=i%2?'#073525':'#183920';g.fillRect(x,23,w-2,4);g.fillStyle=i%3?'#e8e8e8':'#ffd21f';g.fillText(t,x+4,25.2);x+=w}
  // sideline apron and track
  g.fillStyle='#2b5c28';g.fillRect(0,FY1,960,H-FY1);g.fillStyle='#6b3b2a';g.fillRect(0,H-2,960,2);
  // grass: mowed 5-yard stripes, a cross-cut, and speckle
- for(let y=-10;y<110;y+=5){const x=wx(y),A=((Math.floor(y/5)%2)+2)%2;gr=g.createLinearGradient(0,FY0,0,FY1);gr.addColorStop(0,A?'#3a8a35':'#44993e');gr.addColorStop(.5,A?'#3f9139':'#4aa343');gr.addColorStop(1,A?'#377f32':'#40903a');g.fillStyle=gr;g.fillRect(x,FY0,40,FY1-FY0)}
+ for(let y=-10;y<110;y+=5){const x=wx(y),A=((Math.floor(y/5)%2)+2)%2;gr=g.createLinearGradient(0,FY0,0,FY1);gr.addColorStop(0,A?'#548b30':'#6da534');gr.addColorStop(.5,A?'#669e36':'#7cb238');gr.addColorStop(1,A?'#4f862d':'#649f30');g.fillStyle=gr;g.fillRect(x,FY0,40,FY1-FY0)}
  for(let y=FY0;y<FY1;y+=12){g.fillStyle='rgba(255,255,255,.035)';g.fillRect(80,y,800,6)}
- for(let i=0;i<9000;i++){g.fillStyle=Math.random()<.5?'rgba(0,0,0,.07)':'rgba(255,255,255,.05)';g.fillRect(rnd(0,960),rnd(FY0,FY1),px,px)}
+ for(let i=0;i<28000;i++){g.fillStyle=Math.random()<.5?'rgba(0,0,0,.07)':'rgba(255,255,255,.05)';g.fillRect(rnd(0,960),rnd(FY0,FY1),px*2,px*2)}
  // end zones: team color, diagonal stripes, school name
  const ez=(t,x0,rot)=>{g.save();g.beginPath();g.rect(x0,FY0,80,FY1-FY0);g.clip();g.fillStyle=t.p;g.fillRect(x0,FY0,80,FY1-FY0);g.strokeStyle=dk(t.p,.18);g.lineWidth=3;for(let k=-200;k<200;k+=9){g.beginPath();g.moveTo(x0+k,FY0);g.lineTo(x0+k+160,FY1);g.stroke()}
   const gg=g.createLinearGradient(x0,0,x0+80,0);gg.addColorStop(0,'rgba(0,0,0,.18)');gg.addColorStop(.5,'rgba(0,0,0,0)');gg.addColorStop(1,'rgba(0,0,0,.18)');g.fillStyle=gg;g.fillRect(x0,FY0,80,FY1-FY0);
@@ -146,18 +147,25 @@ function buildField(L,Rt){const c=document.createElement('canvas');c.width=960*S
  for(let y=0;y<=100;y+=5){const x=wx(y);g.fillStyle='rgba(255,255,255,.92)';g.fillRect(x-(y%100?px:px*2),FY0,y%100?px*2:px*5,FY1-FY0)}
  g.fillStyle='rgba(255,255,255,.9)';for(let y=1;y<100;y++){if(y%5===0)continue;const x=wx(y);for(const hy of[FY0+1,MID-22,MID+20,FY1-3])g.fillRect(x-px,hy,px*2,2)}
  // yard numbers with arrows pointing to the nearer goal
- g.font='700 11px "Pixelify Sans",sans-serif';g.textAlign='center';g.textBaseline='middle';
+ g.font='1000 12px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';
  for(let y=10;y<100;y+=10){const n=y>50?100-y:y,x=wx(y);for(const[ty,flip]of[[FY0+13,false],[FY1-12,false]]){g.save();g.translate(x,ty);if(flip)g.rotate(Math.PI);g.fillStyle='rgba(0,0,0,.25)';g.fillText(n,.6,.6);g.fillStyle='rgba(255,255,255,.93)';g.fillText(n,0,0);
    if(n!==50){const d=(y<50)!==flip?-1:1;g.beginPath();g.moveTo(d*12,-1.5);g.lineTo(d*12+d*3,0);g.lineTo(d*12,1.5);g.fill()}g.restore()}}
  // midfield logo
- const mx=wx(50);g.beginPath();g.arc(mx,MID,13,0,7);g.fillStyle=L.p;g.fill();g.lineWidth=1.5;g.strokeStyle=L.s;g.stroke();g.beginPath();g.arc(mx,MID,10.5,0,7);g.lineWidth=px*2;g.strokeStyle=lt(L.p,.4);g.stroke();
- g.font='6px "Press Start 2P",monospace';g.fillStyle=L.s;g.fillText(L.id,mx,MID+.5);
+ g.save();
+ g.translate(wx(50),MID);
+ g.scale(1.2,1);
+ g.strokeStyle=g.fillStyle='rgba(255,244,207,.46)';
+ g.lineWidth=1.8;
+ g.beginPath();g.arc(0,0,22,0,Math.PI*2);g.stroke();
+ g.beginPath();g.moveTo(4,-17);g.lineTo(14,-17);g.lineTo(1,-3);
+ g.lineTo(11,-3);g.lineTo(-14,18);g.lineTo(-4,3);g.lineTo(-13,3);g.fill();
+ g.restore();
  // goal posts
  for(const x of[3,957]){g.fillStyle='#1d1d1d';g.fillRect(x-1.5,MID-2.5,4,5);g.fillStyle='#d9b000';g.fillRect(x,MID-15,2,30);g.fillStyle='#ffe14d';g.fillRect(x,MID-15,1,30);g.fillStyle='#d9b000';g.fillRect(x-2,MID-15,6,1.5);g.fillRect(x-2,MID+13.5,6,1.5)}
  return c}
 // The stands: three tiers of fans in team colors, two frames so the crowd can bounce
 function makeCrowd(cols){const fr=[0,1].map(k=>{const c=document.createElement('canvas');c.width=960*S;c.height=22*S;const g=c.getContext('2d');g.setTransform(S,0,0,S,0,0);return{c,g}}),px=1/S;
- const seat=['#2a2f38','#252a32','#20242b'];
+ const seat=['#164333','#0c3424','#092c20'];
  for(const{g}of fr){for(let t=0;t<3;t++){g.fillStyle=seat[t];g.fillRect(0,1+t*7,960,7)}g.fillStyle='#3a404a';for(let t=1;t<3;t++)g.fillRect(0,1+t*7,960,px)}
  const sk=['#f1c7a0','#c68a5d','#8d5a3b','#5c3a24','#e0ac80'];
  for(let t=0;t<3;t++)for(let row=0;row<2;row++)for(let x=(row?.9:0)+Math.random();x<960;x+=1.75+Math.random()*.4){if(Math.random()<.08)continue;
@@ -177,7 +185,7 @@ function drawBall(sc,ox){const b=sc.ball,bx=b.x+ox,by=b.y-12-b.z;
  cx.beginPath();cx.ellipse(-.4,-.5,2.2,1,0,0,7);cx.fillStyle='#9a5524';cx.fill();
  cx.fillStyle='#f4f4f4';cx.fillRect(-1.2,-.2,2.4,.4);for(let i=-1;i<=1;i++)cx.fillRect(i*.8-.15,-.6,.3,1.2);cx.restore()}
 function drawBanner(sc){const b=sc.banner;if(!b)return;const age=NOW-b.t0;if(age>=1800||(age<600&&Math.floor(age/120)%2))return;
- cx.font='16px "Press Start 2P",monospace';cx.textAlign='center';cx.textBaseline='middle';const y=78,sc2=age<200?1+(200-age)/600:1;
+ cx.font='16px "Press Start 2P",monospace';cx.textAlign='center';cx.textBaseline='middle';const y=78,sc2=Math.min((W-14)/cx.measureText(b.t).width,age<200?1+(200-age)/600:1);
  cx.save();cx.translate(W/2,y);cx.scale(sc2,sc2);cx.fillStyle='rgba(0,0,0,.55)';cx.fillText(b.t,2,2.4);cx.lineWidth=4;cx.lineJoin='round';cx.strokeStyle='#0a0a0a';cx.strokeText(b.t,0,0);
  const gr=cx.createLinearGradient(0,-8,0,8);gr.addColorStop(0,'#ffffff');gr.addColorStop(.45,b.c);gr.addColorStop(1,dk(b.c,.35));cx.fillStyle=gr;cx.fillText(b.t,0,0);cx.restore()}
 let NOW=performance.now(),cam=0,scene=null,fx=[],G=null,SEA=null;
@@ -231,12 +239,13 @@ function update(){
   if(sc.mode==='live'&&sc.lt0!=null){const t=clamp((NOW-sc.lt0)/sc.ld,0,1);live(sc,t)}
   for(const a of sc.actors){if(a.tw){const w=a.tw,p=(NOW-w.t0)/w.dur;if(p>=0){if(w.fx==null){w.fx=a.x;w.fy=a.y}const q=Math.min(1,p);a.x=lerp(w.fx,w.tx,q);a.y=lerp(w.fy,w.ty,q);if(q>=1)a.tw=null}}a.mv=Math.hypot(a.x-a.lx,a.y-a.ly)>.04;a.lx=a.x;a.ly=a.y}
   const b=sc.ball;if(b.fly){const f=b.fly,p=Math.min(1,(NOW-f.t0)/f.dur);b.x=lerp(f.fx,f.tx,p);b.y=lerp(f.fy,f.ty,p);b.z=f.h*4*p*(1-p);if(p>=1){b.fly=null;b.z=0}}else if(b.carrier){b.x=b.carrier.x+b.carrier.face*6;b.y=b.carrier.y;b.z=0}
-  cam+=(clamp(b.x-W/2,0,960-W)-cam)*.12}
+  cam+=(clamp(b.x+(sc.mode==='live'?(sc.d||0)*W*.13:0)-W/2,0,960-W)-cam)*.12}
  if(G&&G.cur&&!G.cur.done){const c=G.cur,t=(NOW-c.t0)/c.lim,k=$('#ck');if(k){k.style.width=clamp((1-t)*100,0,100)+'%';k.classList.toggle('low',t>.75)}if(t>=1)finish(false,null,true)}
  if(typeof HG!=='undefined'&&HG&&HG.cur&&!HG.cur.done){const c=HG.cur,t=(NOW-c.t0)/c.lim,k=$('#ck');if(k){k.style.width=clamp((1-t)*100,0,100)+'%';k.classList.toggle('low',t>.75)}if(t>=1)h2Answer(null,null)}
  fx=fx.filter(p=>p.l-->0);for(const p of fx){p.vy+=.08;p.x+=p.vx;p.y+=p.vy}
 }
 function draw(){const sc=scene,ox=-Math.round(cam);cx.fillStyle='#111';cx.fillRect(0,0,W,H);
+ if(typeof broadcast!=="undefined"&&broadcast.draw(sc))return;
  drawStadium(sc,ox);cx.font='8px "Press Start 2P",monospace';cx.textAlign='center';cx.textBaseline='middle';
  if(sc){if(sc.los!=null){cx.fillStyle='rgba(60,140,255,.3)';cx.fillRect(ox+sc.los-1,FY0,3,FY1-FY0);cx.fillStyle='rgba(90,170,255,.95)';cx.fillRect(ox+sc.los,FY0,1,FY1-FY0)}if(sc.fd!=null&&sc.fd<=wx(100)){cx.fillStyle='rgba(255,220,40,.3)';cx.fillRect(ox+sc.fd-1,FY0,3,FY1-FY0);cx.fillStyle='rgba(255,228,60,.98)';cx.fillRect(ox+sc.fd,FY0,1,FY1-FY0)}
   if(typeof gdField==='function')gdField(sc,ox);
@@ -244,9 +253,18 @@ function draw(){const sc=scene,ox=-Math.round(cam);cx.fillStyle='#111';cx.fillRe
   for(const a of [...sc.actors].sort((p,q)=>p.y-q.y)){let yo=0,xo=0,face=a.face;
    if(a.celeb){const t=(NOW-a.celeb.t0)/1000;if(t>1.8)a.celeb=null;else if(a.celeb.k==='jump')yo=-Math.round(Math.abs(Math.sin(t*9))*10);else if(a.celeb.k==='spin')face=Math.sin(t*25)>0?1:-1;else{xo=Math.round(Math.sin(t*30)*1.5);yo=-2}}
    const s=sprite(a.k,a.skin,a.mv||(a.celeb&&a.celeb.k==='flex')?fr_:0,a.av,a.av?a.av.num:a.num,face<0&&!a.down),x=Math.round(a.x)+ox+xo,y=Math.round(a.y)+yo;
-   cx.fillStyle='rgba(0,0,0,.28)';cx.beginPath();cx.ellipse(x+1.5,y,7.5,2.3,0,0,7);cx.fill();
+   cx.fillStyle='rgba(8,39,18,.53)';
+   cx.beginPath();cx.ellipse(x-4,y+1,11,2.8,-.18,0,7);cx.fill();
+   if(sc.ball.carrier===a && !sc.silent && !a.down && sc.mode!=='out'){
+     cx.beginPath();cx.moveTo(x-4,y-36);cx.lineTo(x+4,y-36);cx.lineTo(x,y-30);cx.closePath();
+     cx.fillStyle='#ff640d';cx.strokeStyle='#172218';cx.lineWidth=.7;cx.fill();cx.stroke();
+   }
    if(a.down){cx.save();cx.translate(x,y-8);cx.rotate(a.face*Math.PI/2);cx.drawImage(s,-9,-14,18,28);cx.restore()}
-   else if(face<0){cx.save();cx.translate(x,0);cx.scale(-1,1);cx.drawImage(s,-9,y-27,18,28);cx.restore()}else cx.drawImage(s,x-9,y-27,18,28)}
+   else {
+     cx.save();cx.translate(x,y);cx.scale(face<0?-1:1,1);
+     if(a.mv)cx.transform(1,0,-.15,1,0,0);
+     cx.drawImage(s,-9,-27,18,28);cx.restore();
+   }}
   drawBall(sc,ox);
   if(typeof gdTop==='function')gdTop(sc,ox);
   drawBanner(sc)}
@@ -273,6 +291,7 @@ const KEY='math-bowl-season';
 const opt={team:null,conf:'SEC',games:6,len:2,clock:'normal',subjects:['math']};
 const KG='math-bowl-game',KH='math-bowl-history',KAT='math-bowl-at';
 const ls=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}};
+muted=ls("bg-muted",false);
 SEA=ls(KEY,null);SOLO_AV=Object.assign({},AVDEF,ls('mb-av',{}));let HIST=ls(KH,[]),savedG=SEA?ls(KG,null):null;
 const gJSON=()=>G&&G.phase!=='over'?JSON.stringify(G,(k,v)=>k==='next'||k==='cur'||k==='sel'?undefined:v):null;
 const today=()=>{const d=new Date();return`${d.getMonth()+1}/${d.getDate()}/${d.getFullYear()}`};
