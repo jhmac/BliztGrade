@@ -74,7 +74,7 @@ Buttons use `data-a="action"`, and each file adds its handlers to the `ACT` tabl
 ## How a league works
 
 1. One person taps **Friends league → Create a league**. They become the commissioner.
-2. They share the invite link (or the 5-letter code). Friends join with a nickname and a team. No emails or real names are collected.
+2. They share the invite link (or the 5-letter code). Friends sign in, then join with a nickname and a team. Other players never see anyone's email or real name.
 3. Once everyone is in, the commissioner picks the first game day, the kickoff time, the game days and the number of rounds. The app makes a round-robin schedule. With an odd number of players, one player sits out each round.
 4. The field opens 30 minutes before kickoff, and the game starts when both players tap **I'm ready**.
 5. Anyone not there 10 minutes after kickoff forfeits. If neither shows, it's a loss for both. The player who did show can still play the computer for practice.
@@ -110,14 +110,30 @@ npm install
 npm start
 ```
 
+## Tests
+
+```
+npm test
+```
+
+The tests start a real server on a spare port with a throwaway data file, then check the question bank, study uploads, sign-in rules, delete-my-data, and a live head-to-head game between two simulated iPads.
+
 Then open http://localhost:3000 in two browser windows to play yourself.
 
-## Commissioner sign-in (Clerk)
+## Sign-in (Clerk)
 
 Everyone signs in (Google, Apple or email) through Clerk before playing. Other players only ever see a nickname, team and player look. A signed-in user gets their leagues back on any device. Parents should create accounts for players under 13.
 
 1. In the Clerk dashboard, create an application with email sign-in.
 2. In Render, add `CLERK_PUBLISHABLE_KEY` (starts with `pk_`) and `CLERK_SECRET_KEY` (starts with `sk_`) to the blitz-grade service.
 
-Until both are set, the live site refuses to create new leagues (joining still works). Running locally without them, anyone can create a league, for testing.
-A signed-in commissioner gets their leagues and commissioner controls back on any device.
+Until both are set, the live site refuses to create or join leagues and to add study material. Running locally without them, everything is open, for testing.
+A signed-in user gets their leagues (and commissioner controls) back on any device.
+
+The keys starting `pk_test_` are a Clerk **development** instance: it shows a "Development mode" badge and is meant for testing. For real players, create a Clerk production instance, which needs a domain you own (for example `blitzgrade.com`), and use its `pk_live_` and `sk_live_` keys.
+
+## Privacy and deleting data
+
+- `/privacy` is the privacy policy. Fill in the date, the operator name and the contact email before launch.
+- **Account → Delete my Blitz Grade data** removes the account from every league. Before a schedule exists the player is removed; after, they stay in past scores as "Former player" so the standings still add up.
+- Uploading and saving study material needs a signed-in account, with at most 20 uploads a day per account, so nobody else can spend the Anthropic key.

@@ -50,12 +50,12 @@ function homeScreen(){if(typeof gated==='function'&&gated())return gateScreen();
  <div class="row"><button class="btn go" data-a="pk-new">+ Add study material</button><button class="btn dk" data-a="lib">My study material</button><button class="btn dk" data-a="account">Account</button><button class="btn dk" data-a="pb">Playbook</button><button class="btn dk" data-a="mute">${muted?'Sound off':'Sound on'}</button>${annBtn()}</div>`}
 
 async function lgHome(){scrollTo(0,0);stopLeague();SCR='';HG=null;
- P.innerHTML=`<h2>Friends league</h2><p class="sub">One person creates the league and shares the code. Everyone picks a nickname and a team. No emails or real names.</p>
+ P.innerHTML=`<h2>Friends league</h2><p class="sub">One person creates the league and shares the code. Everyone picks a nickname and a team. Other players never see your email or real name.</p>
  <div id="mine"></div>
  <div class="card"><h3 class="h3">Join a league</h3><div class="row"><input id="jcode" class="inp" maxlength="6" placeholder="Code" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;width:8em"><button class="btn go" data-a="lg-join">Join</button></div><p class="note" id="jerr" aria-live="polite"></p></div>
  <div class="card"><h3 class="h3">Start a new league</h3><p class="note">You become the commissioner. Once everyone has joined, you pick the game days and the app makes the schedule.</p><button class="btn go" data-a="lg-new">Create a league</button></div>
  <div id="authbar"></div><div class="row"><button class="btn dk" data-a="title">Back</button></div>`;
- AUTH.ready.then(async()=>{const b=$('#authbar');if(!b||AUTH.mode!=='clerk')return;if(signedIn()){b.innerHTML=`<p class="note">Signed in as <b>${esc(userEmail())}</b> · <button class="lnk" data-a="account">Account</button> · <button class="lnk" data-a="au-out">Sign out</button></p>`;if(await restoreMine()&&SCR==='')lgHome()}else b.innerHTML=`<p class="note">Commissioner? <button class="lnk" data-a="au-in">Sign in</button> to see your leagues on this device.</p>`});
+ AUTH.ready.then(async()=>{const b=$('#authbar');if(!b||AUTH.mode!=='clerk')return;if(signedIn()){b.innerHTML=`<p class="note">Signed in as <b>${esc(userEmail())}</b> · <button class="lnk" data-a="account">Account</button> · <button class="lnk" data-a="au-out">Sign out</button></p>`;if(await restoreMine()&&SCR==='')lgHome()}else b.innerHTML=`<p class="note"><button class="lnk" data-a="au-in">Sign in</button> to see your leagues on this device.</p>`});
  if(!MY.length)return;
  const v=await Promise.all(MY.map(m=>fetch(`/api/league/${m.code}`,{headers:{'X-Player-Token':m.token}}).then(r=>r.ok?r.json():null).catch(()=>null)));const el=$('#mine');if(!el)return;
  el.innerHTML=`<div class="lab">Your leagues</div><div class="teams" style="margin-bottom:14px">${MY.map((m,i)=>{const x=v[i];if(!x)return'';const me=x.players.find(p=>p.id===m.playerId);const live=x.games.some(g=>g.status==='live');return`<button class="tb" data-a="lg-open" data-v="${m.code}">${me?avImg(me.team,me.av):''}<span>${esc(x.name)}<small>Code ${m.code} · ${x.players.length} players${live?' · LIVE':''}</small></span></button>`}).join('')}</div>`}
@@ -67,8 +67,8 @@ function teamForm(title,taken,submit,extra){PICK=null;
 // Creating a league needs a signed-in commissioner (an adult with an email)
 async function lgNew(){SCR='lgnew';P.innerHTML='<p class="lab">One moment…</p>';await AUTH.ready;if(SCR!=='lgnew')return;
  if(AUTH.mode==='off')return P.innerHTML=`<h2>Almost ready</h2><p class="sub">Commissioner sign-in isn't switched on for this site yet, so new leagues can't be created. You can still join a league with a code.</p><button class="btn dk" data-a="lg-home">Back</button>`;
- if(AUTH.mode==='clerk'&&!signedIn())return P.innerHTML=`<h2>Commissioner sign-in</h2><p class="sub">The person who sets up the league signs in with an email, so only a parent, teacher or coach can create a league. Your players don't need an account: you send them the league code or link, and they join with just a nickname.</p>
- ${AUTH.clerk?`<div class="row"><button class="btn go" data-a="au-up">Sign up with email</button><button class="btn dk" data-a="au-in">I already have an account</button></div>`:`<p class="note bad3">Sign-in couldn't load. Check your connection and try again.</p>`}<div class="row"><button class="btn dk" data-a="lg-home">Back</button></div>`;
+ if(AUTH.mode==='clerk'&&!signedIn())return P.innerHTML=`<h2>Commissioner sign-in</h2><p class="sub">Sign in to set up a league. You send your players the league code or link, they sign in, and they join with a nickname.</p>
+ ${AUTH.clerk?`<div class="row"><button class="btn go" data-a="au-up">Create an account</button><button class="btn dk" data-a="au-in">I already have an account</button></div>`:`<p class="note bad3">Sign-in couldn't load. Check your connection and try again.</p>`}<div class="row"><button class="btn dk" data-a="lg-home">Back</button></div>`;
  lgForm()}
 function onAuthChange(){syncAcct();const now=signedIn();if(now===AUTH.was)return;AUTH.was=now;
  if(!now&&AUTH.mode==='clerk'){goneHome();return gateScreen()}

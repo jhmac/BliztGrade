@@ -12,6 +12,7 @@ function fileStore() {
     kind: 'file',
     async get(k) { return data[k] ? JSON.parse(JSON.stringify(data[k])) : null; },
     async set(k, v) { data[k] = JSON.parse(JSON.stringify(v)); clearTimeout(t); t = setTimeout(write, 300); },
+    async del(k) { delete data[k]; clearTimeout(t); t = setTimeout(write, 300); },
     async flush() { clearTimeout(t); fs.writeFileSync(file, JSON.stringify(data)); },
   };
 }
@@ -32,6 +33,7 @@ function pgStore() {
     kind: 'postgres',
     async get(k) { await ready; const r = await pool.query('SELECT v FROM blitz_kv WHERE k=$1', [k]); return r.rows[0] ? r.rows[0].v : null; },
     async set(k, v) { await ready; await pool.query('INSERT INTO blitz_kv (k,v,updated) VALUES ($1,$2,now()) ON CONFLICT (k) DO UPDATE SET v=$2, updated=now()', [k, v]); },
+    async del(k) { await ready; await pool.query('DELETE FROM blitz_kv WHERE k=$1', [k]); },
     async flush() { await pool.end().catch(() => {}); },
   };
 }
