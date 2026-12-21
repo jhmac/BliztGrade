@@ -57,14 +57,14 @@
     // bonus: extra damage against a role. resist: damage taken from a role is multiplied by this.
     UNITS: {
       beetle: {
-        name: 'Bramble Beetles', short: 'Beetles', role: 'swarm', cost: 2, count: 3,
-        hp: 95, dmg: 24, rate: 0.8, range: 2.5, speed: 7.5, hits: 'any', bonus: { tank: 2.2 },
-        tip: 'Three fast beetles. Great at chewing down big Elderwoods.',
+        name: 'Bramble Beetles', short: 'Beetles ×6', role: 'swarm', cost: 2, count: 6,
+        hp: 48, dmg: 12, rate: 0.8, range: 2.5, speed: 7.5, hits: 'any', bonus: { tank: 2.2 },
+        tip: 'Six beetles in two ranks. Great at chewing down big Elderwoods.',
       },
       archer: {
-        name: 'Glassleaf Archer', short: 'Archer', role: 'ranged', cost: 3, count: 1,
-        hp: 120, dmg: 34, rate: 1.0, range: 14, speed: 6, hits: 'any', bonus: { siege: 2.2, flyer: 2 },
-        tip: 'Shoots from far away, even at flyers. Stops Tick-Tock Rex and Koi Dragons.',
+        name: 'Glassleaf Archer', short: 'Archers ×3', role: 'ranged', cost: 3, count: 3,
+        hp: 40, dmg: 12, rate: 1.0, range: 14, speed: 6, hits: 'any', bonus: { siege: 2.2, flyer: 2 },
+        tip: 'Three archers shoot from far away, even at flyers. Stops Tick-Tock Rex and Koi Dragons.',
       },
       rex: {
         name: 'Tick-Tock Rex', short: 'Rex', role: 'siege', cost: 4, count: 1,

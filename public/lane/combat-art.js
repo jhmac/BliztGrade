@@ -63,13 +63,35 @@ export function impact(c,kind,x,y,t,calm=false){
   const out=1-(1-t)**3;
   c.save();c.translate(x,y);c.globalAlpha*=1-t;
   c.beginPath();c.ellipse(0,0,size*out,size*out*(fire?.65:.4),0,0,tau);c.strokeStyle=col;c.lineWidth=1+6*(1-t);c.stroke();
+  if(!calm && !fire && !heal && t<.43){
+    // A short contact glint leaves the defender visible through recovery.
+    c.save();c.rotate(-.48+t*.75);c.globalAlpha*=1-t/.43;
+    const l=size*(.75+t);
+    c.fillStyle='#fffbea';c.beginPath();
+    for(let j=0;j<8;j++){
+      const r=j%2?l*.13:j%4?l:l*.5;
+      c.lineTo(Math.cos(j*tau/8)*r,Math.sin(j*tau/8)*r);
+    }
+    c.closePath();c.fill();c.restore();
+  }
   if(fire&&!calm){
+    c.save();
+    c.globalCompositeOperation='lighter';
+    if(t<.4)glow(c,0,-size*t,size*(1-t*2.4),'#ff8b20');
+    c.restore();
     for(let j=0;j<10;j++){
-      const a=j*2.4,r=size*(.18+.14*Math.sin(j*7)**2)*Math.sin(Math.PI*Math.sqrt(t));
+      const a=j*2.4,r=size*(.19+.19*Math.sin(j*7)**2)*Math.sin(Math.PI*Math.sqrt(t));
       const X=Math.cos(a)*size*.49*out,Y=Math.sin(a)*size*.38*out-t*size*.6;
       const g=c.createRadialGradient(X,Y-r*.42,0,X,Y,r+.1);
-      g.addColorStop(0,t<.43?'#fff6a0':'#ceb4a3');g.addColorStop(.68,t<.43?'#ff991d':'#886478');g.addColorStop(1,t<.43?'#cb3a27':'#49364b');
+      g.addColorStop(0,t<.28+.027*j?'#fff6a0':'#ceb4a3');g.addColorStop(.68,t<.28+.027*j?'#ff991d':'#886478');g.addColorStop(1,t<.28+.027*j?'#cb3a27':'#49364b');
       c.fillStyle=g;c.beginPath();c.arc(X,Y,r,0,tau);c.fill()
+    }
+  }
+  if(fire&&!calm){
+    for(let j=0;j<16;j++){
+      const q=clamp((t-.012*j)*1.38), speed=(.35+(j%5)*.16)*size;
+      const X=Math.sin(j*17)*speed*q,Y=-speed*2*q+size*q*q*1.52;
+      if(q>0 && q<1) glow(c,X,Y,1+size*.085*(1-q),'#ff982c');
     }
   }
   if(t<.56)glow(c,0,0,size*(1-t*1.7),col);

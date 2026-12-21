@@ -3,7 +3,7 @@ import { W, H, CASTLE_Y, X, TEAM, drawWeather, drawSpire, drawCastle, drawUnit, 
 import { sfxx, wake, musicStart, musicStop, duck, setSound, setMusic, SND } from './sound.js';
 import { SPRITES, loadArt } from './sprites.js';
 
-import { point, markings, trace } from './terrain.js';
+import { point, field, markings, trace } from './terrain.js';
 import { gesture, weapon, projectile, impact } from './combat-art.js';
 const R = window.LANE_RULES;
 function unitPos(x,lane){
@@ -224,25 +224,25 @@ function bigBanner(msg) { const b = $('#banner'); b.style.fontSize = ''; b.textC
 
 /* ---------- applying server snapshots ---------- */
 function posOfId(id) {
-  const u = S.units.get(id); if (u) return { x: u.sx, y: u.sy - (u.type === 'koi' ? 58 : 24) };
+  const u = S.units.get(id); if (u) return { x: u.sx, y: u.sy - ({koi:48,beetle:13,elder:36}[u.type]||22) };
   const s = S.structs.get(id); if (s) return { x: s.x, y: s.y - (s.kind === 'castle' ? 120 : 74) };
   return null;
 }
 function applySnap(sn, now) {
   S.snap = sn;
   const seen = new Set();
-  for (const [id, type, side, li, x, hp, moving, slot] of sn.u) {
+  for (const [id, type, side, li, x, hp, moving, slot, row=0] of sn.u) {
     seen.add(id);
     let u = S.units.get(id);
     if (!u) {
-      u = { id, type, side, lane: R.LANES[li], x, px: x, tx: x, t0: now, born: now, hp, max: R.UNITS[type].hp, atk: -1e9, hit: -1e9, slot, seed: Math.random() * 1000 };
+      u = { id, type, side, lane: R.LANES[li], x, px: x, tx: x, t0: now, born: now, hp, max: R.UNITS[type].hp, atk: -1e9, hit: -1e9, slot, row, offset:row, seed: Math.random() * 1000 };
       S.units.set(id, u);
       const p = unitPos(x, u.lane);
       u.sx=p.x; u.sy=p.y+10;
-      setTimeout(() => sfxx.land(type === 'elder' || type === 'rex'), 200);
-      setTimeout(() => { dust(p.x, p.y + 12, 6); if (!reduce) S.shake = Math.max(S.shake, type === 'elder' ? 6 : 3); }, 220);
+      if(!slot && !reduce) setTimeout(() => sfxx.land(type === 'elder' || type === 'rex'), 200);
+      if(!slot && !reduce) setTimeout(() => { dust(p.x, p.y + 12, 6); if (!reduce) S.shake = Math.max(S.shake, type === 'elder' ? 6 : 3); }, 220);
     }
-    u.px = u.cur ?? u.x; u.tx = x; u.t0 = now; u.hp = hp; u.moving = moving;
+    u.prevRow=u.offset; u.row=row; u.px = u.cur ?? u.x; u.tx = x; u.t0 = now; u.hp = hp; u.moving = moving;
   }
 
   for (const [id, hp, awake] of sn.s) { const s = S.structs.get(id); if (s) { s.hp = hp; s.awake = !!awake; if (hp <= 0) s.dead = true; } }
@@ -254,21 +254,30 @@ function applySnap(sn, now) {
 function poof(u) { burst(u.sx || 0, (u.sy || 0) - 16, '#ffffff', 10, 'spark', 0.7); dust(u.sx || 0, u.sy || 0, 5); }
 function onEvent(e, now) {
   if (e.k === 'deploy' && e.side === 'b') { const p = unitPos(100 - R.SPAWN_AT, e.lane); portal(p.x, p.y + 10, 'b'); sfxx.whoosh(); }
-  else if (e.k === 'shot') {
-    const a = posOfId(e.from), b = posOfId(e.to); if (!a || !b) return;
-    const shooter = S.units.get(e.from), dir = Math.sign(b.x - a.x);
-    const windup = (SPRITES.man?.units?.[shooter?.type]?.attackMs || 0) * .43;
-    if (shooter) shooter.face = dir;
-    S.shots.push({ kind: e.tower ? 'tower' : 'archer', x0: a.x + (windup ? 20 * dir : 0), y0: a.y, x1: b.x, y1: b.y, t0: now + windup, d: e.tower ? 260 : 220, tower: !!e.tower, side: (S.units.get(e.from) || S.structs.get(e.from) || {}).side, to: e.to });
-    const u = S.units.get(e.from); if (u) u.atk = now;
-    if (e.tower) sfxx.zap();
+  else if (e.k === 'wind') {
+    const u=S.units.get(e.from), b=posOfId(e.to);
+    if(u && b) { u.atk=now; u.face=Math.sign(b.x-u.sx)||u.face; }
+  } else if (e.k === 'shot') {
+    const a=posOfId(e.from), b=posOfId(e.to);
+    if(!a || !b) return;
+    const shooter=S.units.get(e.from)||S.structs.get(e.from);
+    S.shots.push({kind:e.tower?'tower':'archer',x0:a.x+(e.tower?0:15*Math.sign(b.x-a.x)),
+      y0:a.y,x1:b.x,y1:b.y,t0:now,d:e.flight,side:shooter.side,to:e.to});
+    if(e.tower) sfxx.zap();
   } else if (e.k === 'hit') {
-    const u = S.units.get(e.from); if (u && !e.splash) u.atk = now;
-    const target = posOfId(e.to);
-    if (u && target && !e.splash) u.face = Math.sign(target.x - u.sx);
-    const delay = (SPRITES.man?.units?.[u?.type]?.attackMs || 0) * .46;
-    impacts.push({ at: now + delay, e, target, kind: u?.type || 'beetle' });
-  } else if (e.k === 'die') { const u = S.units.get(e.id); if (u) { u.gone = true; poof(u); } }
+    const u=S.units.get(e.to), s=S.structs.get(e.to), p=posOfId(e.to);
+    if(u){ u.push=e.dir; u.force=e.weapon==='elder'?13:e.crit?9:5; }
+    if(p && !e.splash) flash(e.weapon,p.x,s && !['archer','tower'].includes(e.weapon)?s.y-28:p.y,now);
+    if(e.crit && p && !reduce) add({k:'bonus',x:p.x,y:p.y-12,life:0,max:550});
+    later(e.to,now,e.crit,e.splash?null:e.weapon);
+  } else if (e.k === 'die') {
+    const u=S.units.get(e.id);
+    if(u){
+      u.gone=true;
+      if(!reduce) fallen.push({...u,fall:now});
+      else poof(u);
+    }
+  }
   else if (e.k === 'down') {
     const s = S.structs.get(e.id); if (!s) return;
     flash('siege',s.x,s.y-48,now);
@@ -302,25 +311,46 @@ function later(id, now, crit, sound) {
 
 /* ---------- drawing ---------- */
 
-const impacts = [], blasts = [];
+const fallen = [], blasts = [];
+const camera={on:false,x:640,y:290,z:1};
+$('#focusB').onclick=()=>{
+  camera.on=!camera.on;
+  $('#focusB').setAttribute('aria-pressed',String(camera.on));
+  $('#focusB').textContent=camera.on?'Full map':'Zoom in';
+};
+function track(c,now,dt,choosing) {
+  // Keep deployment at 1:1 so the full field and all tap targets stay visible.
+  if(!camera.on || choosing || S.window || S.phase!=='live') {
+    camera.z=1; camera.x=640; camera.y=290; camera.id=null;
+    return;
+  }
+  let focus=S.units.get(camera.id);
+  if(!focus || now-camera.at>1800){
+    const units=[...S.units.values()];
+    const score=u=>(now-u.atk<1100?6:0)+(now-u.hit<900?3:0)+(u===focus?2:0)-Math.abs(u.sx-640)/520;
+    focus=units.sort((a,b)=>score(b)-score(a))[0];
+    camera.id=focus?.id; camera.at=now;
+  }
+  const k=reduce?1:1-Math.exp(-dt/460);
+  camera.z+=((focus?1.94:1)-camera.z)*k;
+  const z=camera.z;
+  const x=Math.max(640/z,Math.min(1280-640/z,focus?.sx??640));
+  const y=Math.max(290/z,Math.min(720-430/z,(focus?.sy??314)-24));
+  camera.x+=(x-camera.x)*k;camera.y+=(y-camera.y)*k;
+  c.translate(640,290);c.scale(z,z);c.translate(-camera.x,-camera.y);
+}
 function flash(kind,x,y,at){
   if(!Number.isFinite(x+y))return;
   if(blasts.length>=32)blasts.shift();
   blasts.push({kind,x,y,at,life:kind==='siege'?940:kind==='rex'?640:420});
 }
 function draw(now, dt) {
-  for (let i = impacts.length - 1; i >= 0; --i) {
-    const { at, e, target, kind } = impacts[i];
-    if (now < at) continue;
-    const p = posOfId(e.to) || target;
-    if(p && !e.splash) flash(kind,p.x,S.structs.has(e.to)?S.structs.get(e.to).y-28:p.y,now);
-    later(e.to, now, !!e.crit, e.splash ? null : kind);
-    impacts.splice(i, 1);
-  }
   const world=S.setup.world, fast=R.WORLDS[world].fast;
   const BG=SPRITES.background(world);
   const c = ctx;
   c.save();
+  const choosing=S.pane==='d' && S.window;
+  track(c,now,dt,choosing);
   if (S.shake > 0.3 && !reduce) { c.translate((Math.random() - 0.5) * S.shake, (Math.random() - 0.5) * S.shake); }
   S.shake *= Math.pow(0.002, dt / 1000);
   if(BG)c.drawImage(BG,0,0,W,H);
@@ -328,8 +358,8 @@ function draw(now, dt) {
     c.fillStyle='#476850';c.fillRect(0,0,W,H);
     for(const lane of R.LANES){trace(c,world,lane);c.lineWidth=45;c.strokeStyle='#dfbb80';c.stroke()}
   }
+  field(c,world);
   drawWeather(c,now,world,reduce);
-  const choosing=S.pane==='d' && S.window;
   markings(c,world,fast,reduce?0:now);
   // structures and units, back to front
   const items = [];
@@ -337,8 +367,9 @@ function draw(now, dt) {
   for (const u of S.units.values()) {
     const k = Math.min(1, (now - u.t0) / (1000 / R.TICK_HZ));
     u.cur = u.px + (u.tx - u.px) * k;
-    const p = unitPos(u.cur, u.lane), off = R.UNITS[u.type].count > 1 ? (u.slot - 1) * 11 : ((u.id % 3) - 1) * 6;
-    u.sx = p.x + (u.slot ? (u.slot % 2 ? 6 : -6) : 0); u.sy = p.y + 10 + off;
+    const p=unitPos(u.cur,u.lane);
+    u.offset=u.prevRow+(u.row-u.prevRow)*k;
+    u.sx=p.x; u.sy=p.y+10+u.offset*10;
     // Advance the stride by screen distance, including the sloped approaches.
     const dx = u.sx - (u.lastX ?? u.sx), dy = u.sy - (u.lastY ?? u.sy);
     u.travel = (u.travel ?? u.seed * .06) + Math.hypot(dx, dy);
@@ -347,13 +378,30 @@ function draw(now, dt) {
     items.push({ y: u.sy, u });
   }
   for (const side of ['a', 'b']) { const M = S.comp[side]; items.push({ y: 478, comp: side, M }); }
+  for(let i=fallen.length-1;i>=0;i--){
+    const u=fallen[i];
+    if(now-u.fall>=640) fallen.splice(i,1);
+    else items.push({y:u.sy-4,u});
+  }
   items.sort((a, b) => a.y - b.y);
   for (const it of items) {
     if (it.comp) { const M = it.M, k = Math.min(1, (now - M.at) / 1200); if (k >= 1) M.mood = 'idle'; drawCompanion(c, it.comp, it.comp === 'a' ? 186 : W - 186, 478, now, reduce && M.mood !== 'idle' ? 'idle' : M.mood, k, 1); continue; }
     if (it.s) { const s = it.s; if (s.kind === 'castle') drawCastle(c, s.side, s.x, s.y, s.hp / s.max, s.dead, s.awake, now, s.hitAt); else drawSpire(c, s.side, s.x, s.y, s.hp / s.max, s.dead, now, s.hitAt); continue; }
     const u = it.u;
+    const size=({elder:.67,archer:.78,beetle:.85,rex:.86,koi:.85,mender:.88})[u.type]||1;
+    if(u.gone){
+      const k=(now-u.fall)/640, dir=u.push||(u.side==='a'?-1:1);
+      const a=Math.min(1,k*1.55), h=4*a*(1-a);
+      c.save(); c.globalAlpha=1-k*k;
+      c.translate(u.sx+dir*(1-(1-a)**2)*35,u.sy-21*h+4*a);
+      c.rotate(dir*1.48*a); c.scale(size,size);
+      drawUnit(c,u.type,u.side,0,0,{t:now,walk:0,atk:1000,hit:now-u.fall,born:9999,f:u.face||-dir});
+      c.restore(); continue;
+    }
     if (SPRITES.img['unit:' + u.type + ':' + u.side]) {
-      c.save(); c.translate(u.sx,u.sy+2);
+      c.save(); c.translate(u.sx,u.sy+2); c.scale(size,size);
+      c.fillStyle='#20203644'; c.beginPath();c.ellipse(-7,1,21,6,-.13,0,Math.PI*2);c.fill();
+      c.scale(.56,.56);
       c.fillStyle = TEAM[u.side].main; c.strokeStyle='#fff'; c.lineWidth=1.5;
       c.beginPath();
       if (u.side === 'a') c.ellipse(0,0,14,5,0,0,Math.PI*2);
@@ -363,14 +411,14 @@ function draw(now, dt) {
     const face=u.face || (u.side==='a'?1:-1);
     const phase=(now-u.atk)/(SPRITES.man?.units?.[u.type]?.attackMs||300);
     const move=gesture(c,u.type,phase,face,reduce);
-    const recoil=reduce?0:Math.sin(Math.PI*Math.min(1,(now-u.hit)/180))*5;
-    const ax=u.sx+move.dx-recoil*face, ay=u.sy+move.dy;
-    const size=u.type==='elder'?.82:1;
-    c.save();c.translate(ax,ay);c.scale(size,size);
-    drawUnit(c, u.type, u.side, 0, 0, { t: now + u.seed, travel: u.travel, walk: u.moving ? 1 : 0, atk: now - u.atk, hit: now - u.hit, born: now - u.born, f: u.face || (u.side === 'a' ? 1 : -1) });
+    const recoil=reduce?0:Math.sin(Math.PI*Math.min(1,(now-u.hit)/205))*(u.force||5);
+    const ax=u.sx+move.dx+recoil*(u.push||-face), ay=u.sy+move.dy-recoil*.4;
+
+    c.save();c.translate(ax,ay);c.rotate(recoil*.014*(u.push||-face));c.scale(size,size);
+    drawUnit(c, u.type, u.side, 0, 0, { t: now + u.seed, travel: u.travel/size, walk: u.moving ? 1 : 0, atk: now - u.atk, hit: now - u.hit, born: now - u.born, f: u.face || (u.side === 'a' ? 1 : -1) });
     if(!reduce)weapon(c,u.type,0,u.type==='koi'?-38:0,face,phase);
     c.restore();
-    if (u.hp < u.max) { const w = u.type === 'elder' ? 46 : 30, top = { beetle: 34, archer: 62, rex: 61, elder: 97, koi: 84, mender: 49 }[u.type]; bar(c, u.side, u.sx, u.sy - top, w, u.hp / u.max); }
+    if (u.hp < u.max) { const w = u.type === 'elder' ? 46 : 30, top = { beetle: 34, archer: 62, rex: 61, elder: 97, koi: 84, mender: 49 }[u.type]; bar(c, u.side, u.sx, u.sy - top*size, w*size, u.hp / u.max); }
   }
   // projectiles
   for(const p of S.shots){
@@ -380,8 +428,7 @@ function draw(now, dt) {
     if(dest){p.x1=dest.x;p.y1=dest.y}
     const k=(now-p.t0)/p.d;
     if(k>=1){
-      flash(p.kind,p.x1,p.y1,now);
-      if(p.kind!=='mender')later(p.to,now,false,0);
+      if(p.kind==='mender')flash(p.kind,p.x1,p.y1,now);
     }else projectile(c,p.kind,p.x0,p.y0,p.x1,p.y1,k,p.side);
   }
   S.shots=S.shots.filter(p=>now-p.t0<p.d);
@@ -397,6 +444,11 @@ function draw(now, dt) {
   for (const p of S.fx) {
     if (p.life < 0) continue;
     const k = p.life / p.max;
+    if(p.k==='bonus'){
+      c.save();c.globalAlpha=1-k*k;c.translate(p.x,p.y-39*easeOut(k));c.rotate(-.12);
+      c.font='900 italic 15px system-ui';c.textAlign='center';c.lineWidth=3;
+      c.strokeStyle='#793522';c.fillStyle='#ffec83';c.strokeText('Strong!',0,0);c.fillText('Strong!',0,0);c.restore();continue;
+    }
     if (p.k === 'ring') { c.strokeStyle = p.col; c.globalAlpha = 1 - k; c.lineWidth = 6 * (1 - k) + 1; c.beginPath(); c.ellipse(p.x, p.y, p.r0 + (p.r1 - p.r0) * easeOut(k), (p.r0 + (p.r1 - p.r0) * easeOut(k)) * 0.42, 0, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1; continue; }
     if (p.k === 'flash') { c.globalAlpha = (1 - k) * 0.9; star4(c, p.x, p.y - 40, 26 + 40 * easeOut(k), '#fff6c8', null); c.globalAlpha = (1 - k) * 0.5; c.fillStyle = '#ffe27a'; c.beginPath(); c.arc(p.x, p.y - 30, 30 + 30 * k, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; continue; }
     p.vy += (p.g || 0) * f; p.x += p.vx * f; p.y += p.vy * f;
@@ -561,7 +613,7 @@ async function start() {
 }
 function resetBattle() {
   S.comp = { a: { mood: 'idle', at: 0 }, b: { mood: 'idle', at: 0 } };
-  S.units.clear(); impacts.length = blasts.length = 0; S.fx = []; S.shots = []; S.queue = []; S.snap = null; S.window = false; S.q = null; S.cdShown = null; lastE = -1;
+  S.units.clear(); fallen.length = blasts.length = 0; S.fx = []; S.shots = []; S.queue = []; S.snap = null; S.window = false; S.q = null; S.cdShown = null; lastE = -1;
   for (const [id, s] of STRUCTS) S.structs.set(id, { ...s, id, hp: s.max, awake: false, dead: false, hitAt: 0 });
   $('#ot').hidden = true; syncEnergy(R.ENERGY_START); syncCards();
 }

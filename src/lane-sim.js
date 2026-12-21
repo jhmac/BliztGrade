@@ -28,7 +28,7 @@ function createMatch(opts = {}) {
     phase: 'countdown',           // countdown -> live -> (overtime) -> over
     clock: R.MATCH_SEC * 1000,    // ms left on the match clock
     ot: false, over: null, nextId: 100,
-    units: [], structs: [], events: [], out: [],
+    strikes: [], units: [], structs: [], events: [], out: [],
     makeQuestion: opts.makeQuestion || null,
     p: {},
   };
@@ -193,8 +193,17 @@ function deploy(m, side, type, lane) {
 
 function spawn(m, side, type, lane, i = 0, n = 1) {
   const U = m.R.UNITS[type];
-  const back = n > 1 ? (i - (n - 1) / 2) * 1.6 : 0;
-  const u = { id: m.nextId++, type, side, lane, x: posFor(side, m.R.SPAWN_AT) - dirOf(side) * Math.abs(back) * 0.6, hp: U.hp, max: U.hp, cd: 0.4, role: U.role, flying: !!U.flying, slot: i, born: m.time };
+  // Three files. The middle soldier leads the wedge, with space behind each file.
+  const file = n > 1 ? [0,-1,1][i % 3] : 0;
+  const home = file * 2.8;
+  let start = m.R.SPAWN_AT - Math.floor(i/3)*3.7 - Math.abs(file)*1.15;
+  for (const friend of m.units) {
+    if (friend.side === side && friend.lane === lane && !!U.flying === friend.flying &&
+        Math.abs(friend.row-home)<1.7) start = Math.min(start,posFor(side,friend.x)-3.6);
+  }
+  const u = { id: m.nextId++, type, side, lane, x: posFor(side, Math.max(1,start)),
+    hp: U.hp, max: U.hp, cd: .4, role: U.role, flying: !!U.flying, slot: i,
+    born: m.time, home, row: home, busy: 0 };
   m.units.push(u);
   return u.id;
 }
@@ -210,16 +219,18 @@ function canHitStruct(m, u, s) {
 }
 const canHitAir = U => !!U.flying || U.range > 5;
 function pickTarget(m, u, U) {
-  let best = null, bd = Infinity;
+  let best = null, bd = Infinity, priority = Infinity;
   const aggro = Math.max(U.range, 6);
   if (U.hits === 'any') {
     for (const e of m.units) {
       if (e.side === u.side || e.lane !== u.lane || e.hp <= 0) continue;
       if (e.flying && !canHitAir(U)) continue; // ground fighters can't reach flyers
-      const d = Math.abs(e.x - u.x);
+      const d = Math.hypot(e.x - u.x, (e.row-u.row)*.81);
       // only enemies in front of us, or right on top of us
-      if ((e.x - u.x) * dirOf(u.side) < -1.5) continue;
-      if (d <= aggro && d < bd) { bd = d; best = e; }
+      if ((e.x - u.x) * dirOf(u.side) < -2.5) continue;
+      // Prefer an opponent in this file to converging on one shield.
+      const score = d + Math.abs(e.row-u.row)*.9;
+      if (d <= aggro && score < priority) { priority = score; bd = d; best = e; }
     }
   }
   for (const s of m.structs) {
@@ -241,16 +252,71 @@ function damage(m, attacker, roleOfAttacker, target, base, bonus) {
   if (target.kind) { const P = m.p[attacker.side]; P.dealt = (P.dealt || 0) + dmg; }
   return dmg;
 }
+// Wind-up, release and contact are distinct simulation times. A projectile
+// survives its shooter after release. An interrupted swing does no damage.
 function attack(m, u, U, t) {
-  const ranged = U.range > 5;
-  const dmg = damage(m, u, U.role, t, U.dmg, U.bonus);
-  evt(m, { k: ranged ? 'shot' : 'hit', from: u.id, to: t.id, dmg, crit: !!(U.bonus && t.role && U.bonus[t.role]) });
-  if (U.splash) {
-    for (const e of m.units) {
-      if (e === t || e.side === u.side || e.lane !== u.lane || e.hp <= 0 || e.flying) continue;
-      if (Math.abs(e.x - t.x) <= U.splash) { const d2 = damage(m, u, U.role, e, U.dmg * 0.6, U.bonus); evt(m, { k: 'hit', from: u.id, to: e.id, dmg: d2, splash: 1 }); }
+  const wind = { beetle: 150, archer: 200, elder: 300, koi: 200, rex: 200 }[u.type] || 0;
+  const flight = u.kind ? 300 : u.type === 'archer' ? 250 : 0;
+  if (!u.kind) u.busy = m.time + wind;
+  m.strikes.push({u, U, t, release:m.time+wind, land:m.time+wind+flight, flight});
+  evt(m,{k:'wind',from:u.id,to:t.id});
+}
+function resolveStrikes(m) {
+  const waiting = [];
+  const hits = [];
+  for (const a of m.strikes) {
+    const {u,t,flight} = a;
+    if (!alive(t) || (!a.sent && !alive(u))) continue;
+    if (!a.sent && m.time>=a.release) {
+      a.sent = true;
+      if (flight) evt(m,{k:'shot',from:u.id,to:t.id,tower:!!u.kind,flight});
+    }
+    if (m.time<a.land) waiting.push(a);
+    else if (flight || t.kind || Math.hypot(t.x-u.x,(t.row-u.row)*.81)<=a.U.range+1.4) hits.push(a);
+  }
+  m.strikes = waiting;
+  // Collect first so simultaneous blows can trade regardless of insertion order.
+  for (const {u,U,t} of hits) {
+    if (!alive(t)) continue;
+    const dmg = damage(m,u,U.role || 'tower',t,U.dmg,U.bonus);
+    evt(m,{k:'hit',from:u.id,to:t.id,dmg,weapon:u.type || 'tower',dir:Math.sign(t.x-u.x)||dirOf(u.side),crit:!!U.bonus?.[t.role]});
+    if (U.splash) for (const e of m.units) {
+      if (e===t || e.side===u.side || e.lane!==u.lane || !alive(e) || e.flying) continue;
+      if (Math.hypot(e.x-t.x,e.row-(t.row||0))<=U.splash) {
+        const d = damage(m,u,U.role,e,U.dmg*.6,U.bonus);
+        evt(m,{k:'hit',from:u.id,to:e.id,dmg:d,splash:1,weapon:u.type,dir:dirOf(u.side)});
+      }
     }
   }
+}
+
+// Move laterally to close an exposed flank. Friendly troops yield to the
+// soldier ahead, with a stable tie-break for simultaneous reinforcements.
+function advance(m,u,U,t,dt) {
+  const dir = dirOf(u.side), step = U.speed*dt*pace(m,u);
+  const goal = t && !t.kind && U.range<=5 ? t.row : u.home;
+  const old = u.row;
+  u.row += Math.max(-step*.77,Math.min(step*.77,goal-u.row));
+  const forward = Math.sqrt(Math.max(0,step*step-(u.row-old)**2));
+  let distance = t && (t.x-u.x)*dir < 0 ? 0 : forward;
+  for (const f of m.units) {
+    if (f===u || f.side!==u.side || f.lane!==u.lane || f.flying!==u.flying || !alive(f)) continue;
+    // Keep the assault files open through a stationary supporting line.
+    if ((U.hits==='buildings' && f.role!=='siege') ||
+        (U.range<=5 && (f.role==='ranged' || f.role==='healer'))) continue;
+    const gap = (f.x-u.x)*dir;
+    if (gap<0 || (gap===0 && f.id>u.id) || gap>5) continue;
+    const width = f.type==='elder' || u.type==='elder' ? 3 : 2;
+    if (Math.abs(f.row-u.row)>=width) continue;
+    distance = Math.min(distance,Math.max(0,gap-width*1.55));
+    if (distance<forward && Math.abs(f.row-old)>=width-.05) u.row=old;
+    if (distance===0 && !f.moving && Math.abs(f.row-old)<width-.05) {
+      const sign = Math.sign(old-f.row) || (u.id%2?1:-1);
+      u.row = Math.max(-4.4,Math.min(4.4,old+sign*step*.7));
+    }
+  }
+  u.moving = distance>0 || Math.abs(old-u.row)>.01;
+  u.x = Math.max(0, Math.min(100,u.x+dir*distance));
 }
 // Menders heal the most hurt friend nearby, and stay a few steps behind the front line
 function healer(m, u, U, dt) {
@@ -266,7 +332,7 @@ function healer(m, u, U, dt) {
   const front = m.units.some(f => f !== u && f.side === u.side && f.lane === u.lane && !m.R.UNITS[f.type].heal && (f.x - u.x) * dir > 0 && (f.x - u.x) * dir <= U.keepBack);
   const danger = m.units.some(e => e.side !== u.side && e.lane === u.lane && Math.abs(e.x - u.x) <= 4) || m.structs.some(s => s.side !== u.side && !s.dead && (s.lane === u.lane || !s.lane) && Math.abs(s.x - u.x) <= 6);
   u.moving = !front && !danger;
-  if (u.moving) u.x = Math.max(0, Math.min(100, u.x + dir * U.speed * dt * pace(m, u)));
+  if (u.moving) advance(m,u,U,null,dt);
 }
 
 function structAttack(m, s, dt) {
@@ -280,8 +346,7 @@ function structAttack(m, s, dt) {
   }
   if (!best) return;
   s.cd = s.rate;
-  const dmg = damage(m, s, 'tower', best, s.dmg);
-  evt(m, { k: 'shot', from: s.id, to: best.id, dmg, tower: 1 });
+  attack(m,s,s,best);
 }
 
 function pace(m, u) {
@@ -295,20 +360,18 @@ function combat(m, dt) {
     if (u.hp <= 0) continue;
     const U = R.UNITS[u.type];
     u.cd -= dt;
+    if (u.busy>m.time) continue;
     if (U.heal) { healer(m, u, U, dt); continue; }
     const tg = pickTarget(m, u, U);
     if (tg && tg.d <= U.range + (tg.t.kind ? 1.5 : 0)) {
       u.moving = false;
-      if (u.cd <= 0) { u.cd = U.rate; attack(m, u, U, tg.t); }
+      if (u.cd <= 0) { u.cd = U.rate + (u.slot%3)*.05; attack(m, u, U, tg.t); }
     } else {
-      u.moving = true;
-      // walk toward the target if we have one, otherwise down the lane
-      const dir = tg ? Math.sign(tg.t.x - u.x) || dirOf(u.side) : dirOf(u.side);
-      u.x += dir * U.speed * dt * pace(m, u);
-      u.x = Math.max(0, Math.min(100, u.x));
+      advance(m,u,U,tg?.t,dt);
     }
   }
   for (const s of m.structs) structAttack(m, s, dt);
+  resolveStrikes(m);
   // Remove the fallen
   const dead = m.units.filter(u => u.hp <= 0);
   if (dead.length) {
@@ -339,7 +402,7 @@ function botThink(m, side) {
   const affordable = t => R.UNITS[t].cost <= P.energy + 1e-9;
   let choice = null;
   // 1. Defend the lane under the most pressure
-  const threat = R.LANES.map(l => ({ l, units: near(l), w: near(l).reduce((a, u) => a + R.UNITS[u.type].cost, 0) - mine.filter(u => u.lane === l).reduce((a, u) => a + R.UNITS[u.type].cost, 0) * 0.7 })).sort((a, b) => b.w - a.w)[0];
+  const threat = R.LANES.map(l => ({ l, units: near(l), w: near(l).reduce((a, u) => a + R.UNITS[u.type].cost/R.UNITS[u.type].count, 0) - mine.filter(u => u.lane === l).reduce((a, u) => a + R.UNITS[u.type].cost/R.UNITS[u.type].count, 0) * 0.7 })).sort((a, b) => b.w - a.w)[0];
   if (threat.w > 1) {
     const roles = threat.units.map(u => u.role);
     const counters = { tank: 'beetle', siege: 'archer', flyer: 'archer', swarm: 'elder', ranged: 'koi', healer: 'koi' };
@@ -422,7 +485,7 @@ function step(m, dtMs) {
   }
   if (m.lowend) {
     for (const side of ['a', 'b']) {
-      while (m.units.filter(u => u.side === side).length < R.MAX_UNITS_PER_SIDE - 3) { const t = m.p[side].deck[m.nextId % 4], lane = R.LANES[m.units.length % R.LANES.length]; for (let i = 0; i < R.UNITS[t].count; i++) spawn(m, side, t, lane, i, R.UNITS[t].count); }
+      while (m.units.filter(u => u.side === side).length < R.MAX_UNITS_PER_SIDE - 5) { const t = m.p[side].deck[m.nextId % 4], lane = R.LANES[m.units.length % R.LANES.length]; for (let i = 0; i < R.UNITS[t].count; i++) spawn(m, side, t, lane, i, R.UNITS[t].count); }
     }
     for (const s of m.structs) s.hp = s.max; // keep the field busy
   }
@@ -447,7 +510,7 @@ function snapshot(m, side) {
     lock: P.lockUntil && !P.q ? Math.max(0, P.lockUntil - m.time) : 0,
     streak: P.ans.streak,
     hero: P.hero ? { charged: P.charged, run: P.heroRun, shield: P.shield, double: P.double, warp: Math.max(0, P.warpUntil - m.time) } : null,
-    u: m.units.map(u => [u.id, u.type, u.side, m.R.LANES.indexOf(u.lane), Math.round(u.x * 100) / 100, Math.max(0, Math.round(u.hp)), u.moving ? 1 : 0, u.slot]),
+    u: m.units.map(u => [u.id, u.type, u.side, m.R.LANES.indexOf(u.lane), Math.round(u.x * 100) / 100, Math.max(0, Math.round(u.hp)), u.moving ? 1 : 0, u.slot, Math.round(u.row*100)/100]),
     foe: { hero: m.p[other(side)].hero, deck: m.p[other(side)].deck },
     s: m.structs.map(s => [s.id, Math.max(0, Math.round(s.hp)), s.awake ? 1 : 0]),
     ev: m.events,
