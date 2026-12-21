@@ -3,8 +3,8 @@
 const $=s=>document.querySelector(s),view=$('#view'),panel=$('#panel'),pform=$('#pform');
 const esc=v=>{const s=document.createElement('span');s.textContent=String(v??'');return s.innerHTML};
 const DAY=864e5,WD=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-const PAGES={overview:'Overview',calendar:'Calendar',materials:'Study materials',tests:'Tests',readiness:'Readiness',students:'Students'};
-const S={me:null,cls:null,plan:null,ready:null,inv:null,week:monday(Date.now()),account:undefined,filter:{mat:'all',inv:'all',ready:'test',test:null}};
+const PAGES={overview:'Overview',calendar:'Calendar',materials:'Study materials',tests:'Tests',readiness:'Readiness',students:'Students',requests:'Student requests',email:'Weekly email'};
+const S={me:null,cls:null,plan:null,ready:null,inv:null,req:null,mail:null,preview:null,week:monday(Date.now()),account:undefined,filter:{mat:'all',inv:'all',ready:'test',test:null}};
 
 /* ---------- dates ---------- */
 function monday(t){const d=new Date(t);d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getTime()}
@@ -54,9 +54,10 @@ async function start(){
   }catch(e){setTop('Something went wrong','');view.innerHTML=`<div class="card"><div class="bd row"><p class="err" style="margin-right:auto">${esc(e.message)}</p><button class="btn" data-a="retry">Try again</button></div></div>`}
 }
 async function refresh(){
-  [S.plan,S.ready,S.inv]=await Promise.all([api(cp('/plan')),api(cp('/readiness')),api(cp('/invites'))]);
+  [S.plan,S.ready,S.inv,S.req]=await Promise.all([api(cp('/plan')),api(cp('/readiness')),api(cp('/invites')),api(cp('/nudges'))]);
   const n=S.inv.invites.filter(i=>i.status==='sent'||i.status==='expired').length,b=$('#pend');b.hidden=!n;b.textContent=n;
   b.title=`${n} invite${n===1?'':'s'} not opened or expired`;
+  reqBadge();
   render();
 }
 const page=()=>{const h=location.hash.slice(1);return PAGES[h]?h:'overview'};
@@ -65,7 +66,7 @@ function render(){
   if(!S.plan)return;
   const p=page();document.title=`${PAGES[p]} · Blitz Grade for Teachers`;
   document.querySelectorAll('#nav a').forEach(a=>{if(a.getAttribute('href')==='#'+p)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
-  ({overview,calendar,materials,tests,readiness,students})[p]();
+  ({overview,calendar,materials,tests,readiness,students,requests,email})[p]();
   $('#side').classList.remove('open');
 }
 addEventListener('hashchange',render);
@@ -104,6 +105,8 @@ function overview(){
     <div class="card"><div class="hd"><h2>Weakest topics</h2><a class="btn sm ghost" href="#readiness" data-a="rtab" data-v="topics">View all</a></div>
       ${R.topics.length?`<table class="tbl"><tbody>${R.topics.slice(0,6).map(t=>`<tr><td><span class="t">${esc(t.topic)}</span><br><small>${t.from?esc(t.from)+' · ':''}${t.answers} answers</small></td><td style="width:45%">${meter(t.accuracy)}</td></tr>`).join('')}</tbody></table>`:empty('No practice answers yet.')}</div>
   </div>
+  ${S.req.open.length?`<div class="card"><div class="hd"><h2>Student requests</h2>${S.req.unread?pill(`${S.req.unread} new`,'blue'):''}<a class="btn sm ghost" href="#requests">View all</a></div>
+    <table class="tbl"><tbody>${S.req.open.slice(0,4).map(g=>`<tr><td><span class="t">${esc(g.text)}</span>${g.about?`<br><small>${esc(g.about.title)}</small>`:''}</td><td class="num" style="width:140px">${g.count} student${g.count===1?'':'s'}</td></tr>`).join('')}</tbody></table></div>`:''}
   <div class="card"><div class="hd"><h2>This week</h2><a class="btn sm ghost" href="#calendar">Open calendar</a></div>
     ${agenda.length?`<table class="tbl"><tbody>${agenda.map(x=>`<tr><td style="width:190px">${esc(fWhen(x[0]))}</td><td style="width:150px">${pill(x[1],x[3])}</td><td class="t">${esc(x[2])}</td></tr>`).join('')}</tbody></table>`:empty('Nothing scheduled this week.','<button class="btn" data-a="new">Upload study guide</button>')}</div>`;
 }
@@ -230,6 +233,54 @@ async function sendInvites(){
   if(ok===1&&!last.emailed)showLink(last.link,last.email);
 }
 
+/* ---------- student requests ---------- */
+function reqBadge(){const n=S.req?S.req.unread:0,b=$('#nreq');b.hidden=!n;b.textContent=n;b.title=`${n} new request${n===1?'':'s'}`}
+function requests(){
+  setTop('Student requests','Students tap one of a few preset messages. They can\'t type their own, so there is no chat to watch.');
+  const R=S.req;
+  view.innerHTML=`<div class="card"><div class="hd"><h2>Open</h2><span class="pill gray">${R.open.length}</span></div>
+  ${R.open.length?`<div class="scroll"><table class="tbl"><thead><tr><th>Request</th><th>From</th><th>Latest</th><th></th></tr></thead><tbody>
+  ${R.open.map(g=>`<tr><td><span class="t">${esc(g.text)}</span> ${g.unread?pill('New','blue'):''}${g.about?`<br><small>${g.about.type==='t'?'Test: ':''}${esc(g.about.title)}</small>`:''}</td>
+   <td><b>${g.count} student${g.count===1?'':'s'}</b><br><small>${esc(g.students.slice(0,6).join(', '))}${g.students.length>6?` and ${g.students.length-6} more`:''}</small></td>
+   <td>${esc(ago(g.latest))}</td><td class="num"><button class="btn sm" data-a="rdone" data-v="${esc(g.key)}">Mark done</button></td></tr>`).join('')}</tbody></table></div>`
+  :empty('No open requests. When students ask for something, it shows here and in your weekly email.')}</div>
+  ${R.done.length?`<div class="card"><div class="hd"><h2>Done in the last two weeks</h2></div><table class="tbl"><tbody>${R.done.map(d=>`<tr><td><span class="t">${esc(d.text)}</span>${d.about?`<br><small>${esc(d.about)}</small>`:''}</td><td class="num">${d.count} student${d.count===1?'':'s'}</td><td style="width:140px">${esc(ago(d.doneAt))}</td></tr>`).join('')}</tbody></table></div>`:''}
+  <div class="card"><div class="hd"><h2>What students can send</h2></div><div class="bd"><ul class="presets">${R.presets.map(n=>`<li>${esc(n.text)}${n.about?` <small class="note">${n.about==='a'?'about one of their study materials':'about an upcoming test'}</small>`:''}</li>`).join('')}</ul>
+  <p class="note">A student can send each message once a day, and six messages a day in all. They see "Seen" once you open this page.</p></div></div>`;
+  if(R.unread)api(cp('/nudges/mark'),{}).then(()=>{R.unread=0;R.open.forEach(g=>g.unread=0);reqBadge()}).catch(()=>{});
+}
+
+/* ---------- weekly email ---------- */
+const MAILDAY={5:'Friday',6:'Saturday',0:'Sunday',1:'Monday'};
+const hourName=h=>new Date(2000,0,1,h).toLocaleTimeString([],{hour:'numeric'});
+const myZone=()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone}catch{return''}};
+async function email(){
+  setTop('Weekly email','Every week you get one email with the coming week\'s schedule, upcoming tests, study materials to look at, and student requests.');
+  if(!S.mail){view.innerHTML='<div class="empty">Loading…</div>';try{[S.mail,S.preview]=await Promise.all([api('/api/class/teacher/email'),api('/api/class/teacher/email/preview')])}catch(e){view.innerHTML=`<div class="card"><div class="bd"><p class="err">${esc(e.message)}</p></div></div>`;return}
+    if(!S.mail.saved&&myZone()&&myZone()!==S.mail.tz){try{S.mail=await api('/api/class/teacher/email',{tz:myZone()});S.preview=await api('/api/class/teacher/email/preview')}catch{}}
+    if(page()!=='email')return}
+  const M=S.mail,zone=myZone();
+  view.innerHTML=`
+  ${M.emailReady?'':'<div class="banner"><span><b>Email sending isn\'t switched on yet.</b> The weekly email starts once the school\'s email account is connected. You can still see the preview below.</span></div>'}
+  <div class="card"><div class="hd"><h2>When it comes</h2>${M.on?pill('On','green'):pill('Off','gray')}</div><div class="bd" style="display:grid;gap:14px">
+    <label class="chk"><input type="checkbox" id="mOn" ${M.on?'checked':''}> Send me the weekly email</label>
+    <div class="row"><label class="field" style="min-width:160px">Day<select id="mDay">${M.days.map(d=>`<option value="${d}" ${d===M.day?'selected':''}>${MAILDAY[d]}</option>`).join('')}</select></label>
+    <label class="field" style="min-width:140px">Time<select id="mHour">${[...Array(17)].map((_,i)=>i+5).map(h=>`<option value="${h}" ${h===M.hour?'selected':''}>${hourName(h)}</option>`).join('')}</select></label>
+    <div class="field" style="min-width:200px">Time zone<span class="row" style="gap:8px;min-height:34px"><span>${esc(M.tz.replace(/_/g,' '))}</span>${zone&&zone!==M.tz?`<button class="btn sm" data-a="mzone">Use ${esc(zone.replace(/_/g,' '))}</button>`:''}</span></div></div>
+    <p class="note">Friday to Sunday emails cover the next week. A Monday email covers the week it starts.${M.lastSent?` Last sent ${esc(fWhen(M.lastSent))}.`:''}</p>
+    ${M.lastError?`<p class="err">The last email didn't go out: ${esc(M.lastError)}. It tries again every hour that day.</p>`:''}
+    <div class="row"><button class="btn primary" data-a="msave">Save</button><button class="btn" data-a="mtest" ${M.emailReady?'':'disabled'}>Send me a test email now</button><span class="err" id="mErr" aria-live="polite"></span></div>
+  </div></div>
+  <div class="card"><div class="hd"><h2>Preview</h2><span class="note">${esc(S.preview.subject)}</span><button class="btn sm ghost" data-a="mprev">Refresh</button></div>
+    <iframe class="mailprev" title="Weekly email preview" sandbox="" referrerpolicy="no-referrer"></iframe></div>`;
+  view.querySelector('.mailprev').srcdoc=S.preview.html;
+}
+async function saveMail(extra={}){
+  const body={on:$('#mOn').checked,day:+$('#mDay').value,hour:+$('#mHour').value,...extra};
+  try{S.mail=await api('/api/class/teacher/email',body);S.preview=await api('/api/class/teacher/email/preview');toast(S.mail.on?`Weekly email: ${MAILDAY[S.mail.day]}s at ${hourName(S.mail.hour)}`:'Weekly email turned off');email()}
+  catch(e){$('#mErr').textContent=e.message}
+}
+
 /* ---------- study material editor (slide-over) ---------- */
 let ED=null;
 function openPanel(html,small){pform.innerHTML=html;panel.className='panel'+(small?' small':'');if(!panel.open)panel.showModal()}
@@ -344,6 +395,10 @@ const ACTS={
   invite:sendInvites,
   resend:async v=>{try{const r=await api(cp('/invites/'+v+'/resend'),{});S.inv=await api(cp('/invites'));students();toast(r.emailed?`Sent again to ${r.email}`:'New link ready. The old link no longer works.');if(!r.emailed)showLink(r.link,r.email)}catch(e){toast(e.message)}},
   iremove:async(v,b)=>{if(!sure(b,'Click to confirm'))return;await api(cp('/invites/'+v+'/remove'),{});toast('Done');refresh()},
+  rdone:async v=>{try{await api(cp('/nudges/mark'),{status:'done',key:v});S.req=await api(cp('/nudges'));reqBadge();requests();toast('Marked done')}catch(e){toast(e.message)}},
+  msave:()=>saveMail(),mzone:()=>saveMail({tz:myZone()}),
+  mprev:async()=>{S.preview=await api('/api/class/teacher/email/preview');email()},
+  mtest:async(v,b)=>{b.disabled=true;try{const r=await api('/api/class/teacher/email/test',{});toast(`Test email sent to ${r.to}`)}catch(e){$('#mErr').textContent=e.message}b.disabled=false},
   copy:async(v,b)=>{try{await navigator.clipboard.writeText(v);b.textContent='Copied'}catch{b.previousElementSibling.select()}},
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=ACTS[b.dataset.a];if(f){if(b.tagName!=='A')e.preventDefault();f(b.dataset.v,b)}});

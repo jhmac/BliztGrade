@@ -5,7 +5,7 @@ const { planner } = require('../src/classroom');
 const PLAN = require('../public/plan.js');
 
 const DAY = 864e5;
-const store = () => { const m = new Map(); return { get: async k => structuredClone(m.get(k)), set: async (k, v) => m.set(k, structuredClone(v)) }; };
+const store = () => { const m = new Map(); return { m, get: async k => structuredClone(m.get(k)), set: async (k, v) => m.set(k, structuredClone(v)) }; };
 const staff = 'demo_staff', student = 'demo_student_01', other = 'demo_student_02';
 const items = [
   { type: 'mc', q: 'What is 1/2 as a decimal?', a: '0.5', wrong: ['0.2', '1.2', '0.12'], topic: 'Decimals' },
@@ -170,7 +170,7 @@ test('readiness by test, by subject and weakest topics, by seat or invited name 
 });
 
 test('email invites: sent, opened, joined only with the invited email, single use, removable', async () => {
-  const { P, now, mail, tick } = await setup();
+  const { P, s, now, mail, tick } = await setup();
   await assert.rejects(P.invite(staff, 'Green', { email: 'not an email' }), /real email/);
   await assert.rejects(P.invite('blue_staff', 'Green', { email: 'ana@example.org' }));
   const inv = await P.invite(staff, 'Green', { email: 'Ana@Example.org', name: 'Ana R.' }, 'https://bg.test');
@@ -207,9 +207,13 @@ test('email invites: sent, opened, joined only with the invited email, single us
   tick(8 * DAY);
   assert.equal((await P.invites(staff, 'Green')).invites.find(x => x.id === b.id).status, 'expired');
   await assert.rejects(P.openInvite(new URL(again.link).searchParams.get('invite')));
-  // removing a joined student takes away access
+  // removing a joined student takes away access and deletes their stored email and name
   await P.removeInvite(staff, 'Green', inv.id);
   await assert.rejects(P.me('kid_a'));
+  await P.removeInvite(staff, 'Green', b.id);
+  const left = JSON.stringify([...s.m.values()]);
+  assert.ok(!/ana@example|Ana R\.|ben@example/.test(left));
+  assert.equal((await P.invites(staff, 'Green')).invites.length, 0);
 });
 
 test('export and import bring a plan back as drafts', async () => {

@@ -2,7 +2,7 @@
    study guides, and smart practice that brings back what the student misses most. Teachers get a link to their portal. */
 const weekBox=document.querySelector('#week');
 const wesc=v=>{const s=document.createElement('span');s.textContent=String(v??'');return s.innerHTML};
-const W={data:null,q:null,fb:null,pick:null,streak:0,open:null,only:null,seq:0,invite:new URLSearchParams(location.search).get('invite')};
+const W={ask:null,data:null,q:null,fb:null,pick:null,streak:0,open:null,only:null,seq:0,invite:new URLSearchParams(location.search).get('invite')};
 const tz=()=>-new Date().getTimezoneOffset();
 async function wapi(path,body){
   const h=await authHeader();
@@ -71,7 +71,36 @@ function drawWeek(){
     <div class="row"><button class="btn sm" data-w="study" data-v="${a.id}" aria-expanded="${W.open===a.id}">${W.open===a.id?'Hide study guide':'Study guide'}</button>${a.playOpen?`<button class="btn sm primary" data-w="practice" data-v="${a.id}">Practice this</button><a class="btn sm" href="/football?class=${encodeURIComponent(a.id)}">🏈 Play football</a><a class="btn sm" href="/lane/?class=${encodeURIComponent(a.id)}">🏰 Play Castle Riot</a>`:''}</div>
     ${W.open===a.id?`<div class="guide">${a.notes?`<p>${wesc(a.notes)}</p>`:''}${a.terms.length?`<dl>${a.terms.map(x=>`<dt>${wesc(x.t)}</dt><dd>${wesc(x.d)}</dd>`).join('')}</dl>`:''}${!a.notes&&!a.terms.length?'<p class="note">Your teacher added practice questions for this one. Tap Practice this.</p>':''}</div>`:''}
   </div>`).join('')||'<div class="empty">Nothing assigned right now. Your teacher\'s next study guide will show up here.</div>'}</div>`;
+  h+=askCard(d);
   weekBox.innerHTML=`<div style="display:grid;gap:16px">${h}</div>`;
+}
+/* ---------- ask your teacher: preset messages only, no typing ---------- */
+function askCard(d){
+  const N=d.nudges;if(!N)return'';
+  const A=W.ask,many=d.groups.length>1,group=A&&A.group||d.groups[0];
+  const kind=A&&N.options.find(n=>n.id===A.kind);
+  const choices=kind&&kind.about==='a'?d.assignments.filter(a=>a.group===group).map(a=>[a.id,a.title]):kind&&kind.about==='t'?d.tests.filter(t=>t.group===group).map(t=>[t.id,t.title]):[];
+  const sentToday=N.sent.filter(n=>d.now-n.at<864e5);
+  let h=`<div class="card"><div class="hd"><h2>Ask your teacher</h2></div><div class="bd" style="display:grid;gap:12px">
+    <p class="note">Tap a message to send it to your teacher.</p>
+    ${many?`<label class="field" style="max-width:260px">Class<select data-w="agroup">${d.groups.map(g=>`<option ${g===group?'selected':''}>${wesc(g)}</option>`).join('')}</select></label>`:''}
+    <div class="asks">${N.options.map(n=>`<button class="ask" data-w="ask" data-v="${n.id}" aria-pressed="${!!A&&A.kind===n.id}">${wesc(n.text)}</button>`).join('')}</div>`;
+  if(kind){
+    h+=`<div class="askgo">${kind.about&&choices.length?`<label class="field">${kind.about==='a'?'Which one?':'Which test?'}${kind.need?'':' <small>Optional</small>'}<select data-w="aabout">${kind.need?'':'<option value="">Not about one thing</option>'}${choices.map(([id,t])=>`<option value="${id}" ${A.about===id?'selected':''}>${wesc(t)}</option>`).join('')}</select></label>`
+      :kind.need?'<p class="note">Nothing to pick yet. This one opens once your teacher shares study materials.</p>':''}
+      <div class="row"><button class="btn primary" data-w="asend" ${kind.need&&!choices.length?'disabled':''}>Send to teacher</button><button class="btn ghost" data-w="acancel">Cancel</button><span class="err" aria-live="polite">${wesc(A.err||'')}</span></div></div>`;
+  }
+  if(N.sent.length)h+=`<div><p class="note" style="margin-bottom:6px">Sent this week</p>${N.sent.slice(0,5).map(n=>{const o=N.options.find(x=>x.id===n.kind)||{text:''};
+    return`<div class="sent"><span>${wesc(o.text)}${n.title?` <small class="note">${wesc(n.title)}</small>`:''}</span>${n.status==='new'?'<span class="pill gray">Sent</span>':n.status==='seen'?'<span class="pill blue">Seen</span>':'<span class="pill green">Done</span>'}</div>`}).join('')}</div>`;
+  return h+'</div></div>';
+}
+async function sendAsk(){
+  const d=W.data,A=W.ask,group=A.group||d.groups[0],sel=weekBox.querySelector('[data-w=aabout]');
+  const about=sel?sel.value:'';
+  try{await wapi('/api/class/s/nudge',{group,kind:A.kind,about:about||undefined});W.ask=null;
+    W.data=await wapi('/api/class/s/week?tz='+tz()).catch(()=>W.data);drawWeek();
+    weekBox.querySelector('.asks')?.insertAdjacentHTML('beforebegin','<div class="alert" style="background:var(--okBg);border-color:#bfe5cb;color:var(--ok)">Sent! Your teacher will see it.</div>')}
+  catch(e){A.err=e.message;drawWeek()}
 }
 function drawPractice(){
   const q=W.q,f=W.fb,title=W.only?((W.data.assignments.find(a=>a.id===W.only)||{}).title||''):'Smart practice';
@@ -92,6 +121,9 @@ weekBox&&weekBox.addEventListener('click',async e=>{
   const b=e.target.closest('[data-w]');if(!b||b.disabled)return;const a=b.dataset.w,v=b.dataset.v;
   if(a==='signin')return openSignIn();
   if(a==='signout'){await signOut();return}
+  if(a==='ask'){W.ask={kind:v,group:W.ask&&W.ask.group,about:null,err:''};drawWeek()}
+  if(a==='acancel'){W.ask=null;drawWeek()}
+  if(a==='asend')sendAsk();
   if(a==='study'){W.open=W.open===v?null:v;drawWeek()}
   if(a==='practice'){W.only=v||null;W.streak=0;nextQ()}
   if(a==='next')nextQ();
@@ -99,4 +131,9 @@ weekBox&&weekBox.addEventListener('click',async e=>{
     try{W.fb=await wapi('/api/class/s/answer',{qid:W.q.qid,choice:+v});W.streak=W.fb.correct?W.streak+1:0;drawPractice()}
     catch(err){nextQ()}}
   if(a==='done'){W.q=null;W.fb=null;W.only=null;W.data=await wapi('/api/class/s/week?tz='+tz()).catch(()=>W.data);drawWeek()}
+});
+weekBox&&weekBox.addEventListener('change',e=>{
+  const b=e.target.closest('[data-w]');if(!b)return;
+  if(b.dataset.w==='agroup'){W.ask={...(W.ask||{}),group:b.value,about:null};drawWeek()}
+  if(b.dataset.w==='aabout'&&W.ask)W.ask.about=b.value;
 });

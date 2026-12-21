@@ -165,6 +165,9 @@ dialog.panel form{display:flex;flex-direction:column;height:100%}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:9px;box-shadow:var(--sh2);z-index:90;font-weight:500;max-width:min(560px,92vw)}
 .linkbox{display:flex;gap:8px;align-items:center;background:var(--brandBg);border:1px solid #b9e5dd;border-radius:8px;padding:8px 10px}
 .linkbox input{background:#fff;font-size:12px}
+.nav .count.new{background:var(--blueBg);color:var(--blue)}
+.mailprev{display:block;width:100%;height:720px;border:0;border-top:1px solid var(--line2);border-radius:0 0 var(--r) var(--r);background:var(--bg)}
+.presets{margin:0 0 10px;padding-left:18px;display:grid;gap:4px}
 .banner{display:flex;gap:10px;align-items:flex-start;background:var(--warnBg);border:1px solid #f6dcae;color:#7a4a06;border-radius:var(--r);padding:12px 14px;font-size:13px}
 
 /* student study page */
@@ -205,6 +208,13 @@ dialog.panel form{display:flex;flex-direction:column;height:100%}
 .fb{margin-top:14px;border-radius:10px;padding:12px 14px;border:1px solid}
 .fb.ok{background:var(--okBg);border-color:#bfe5cb}.fb.no{background:#fff7f2;border-color:#f8d2bf}
 .fb h3{font-size:15px;margin-bottom:4px}.fb p,.fb ol{margin:4px 0}
+
+.asks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
+.ask{text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 12px;font-size:14px;color:var(--ink);box-shadow:var(--sh)}
+.ask:hover{border-color:var(--brand2)}
+.ask[aria-pressed=true]{border-color:var(--brand);background:var(--brandBg);color:var(--brand);font-weight:600}
+.askgo{display:grid;gap:10px;background:#f8fafc;border:1px solid var(--line2);border-radius:8px;padding:12px 14px}
+.sent{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line2);font-size:14px}
 
 /* the roster pilot round on the same page */
 #board .lab{color:var(--mute);font-size:13px}
