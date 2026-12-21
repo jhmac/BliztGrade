@@ -226,10 +226,9 @@ function pickTarget(m, u, U) {
       if (e.side === u.side || e.lane !== u.lane || e.hp <= 0) continue;
       if (e.flying && !canHitAir(U)) continue; // ground fighters can't reach flyers
       const d = Math.hypot(e.x - u.x, (e.row-u.row)*.81);
-      // only enemies in front of us, or right on top of us
-      if ((e.x - u.x) * dirOf(u.side) < -2.5) continue;
-      // Prefer an opponent in this file to converging on one shield.
-      const score = d + Math.abs(e.row-u.row)*.9;
+      // After a breakthrough, turn back to finish a nearby fight.
+      if ((e.x-u.x)*dirOf(u.side) < -(u.hookUntil>m.time ? 8 : 4.2)) continue;
+      const score = d + Math.abs(e.row-u.row)*.22 - (e.id===u.mark ? .65 : 0);
       if (d <= aggro && score < priority) { priority = score; bd = d; best = e; }
     }
   }
@@ -290,34 +289,88 @@ function resolveStrikes(m) {
   }
 }
 
-// Move laterally to close an exposed flank. Friendly troops yield to the
-// soldier ahead, with a stable tie-break for simultaneous reinforcements.
+// Each crossing has a local plane. Row is lateral distance along the deck.
+const bound=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
+function steer(m,u,dx,dy,step) {
+  const r=Math.hypot(dx,dy), k=Math.min(1,step/(r||1));
+  u.x=bound(u.x+dx*k,0,100);
+  u.row=bound(u.row+dy*k,-4.65,4.65);
+  u.moving=r>.04;
+}
 function advance(m,u,U,t,dt) {
-  const dir = dirOf(u.side), step = U.speed*dt*pace(m,u);
-  const goal = t && !t.kind && U.range<=5 ? t.row : u.home;
-  const old = u.row;
-  u.row += Math.max(-step*.77,Math.min(step*.77,goal-u.row));
-  const forward = Math.sqrt(Math.max(0,step*step-(u.row-old)**2));
-  let distance = t && (t.x-u.x)*dir < 0 ? 0 : forward;
-  for (const f of m.units) {
-    if (f===u || f.side!==u.side || f.lane!==u.lane || f.flying!==u.flying || !alive(f)) continue;
-    // Keep the assault files open through a stationary supporting line.
-    if ((U.hits==='buildings' && f.role!=='siege') ||
-        (U.range<=5 && (f.role==='ranged' || f.role==='healer'))) continue;
-    const gap = (f.x-u.x)*dir;
-    if (gap<0 || (gap===0 && f.id>u.id) || gap>5) continue;
-    const width = f.type==='elder' || u.type==='elder' ? 3 : 2;
-    if (Math.abs(f.row-u.row)>=width) continue;
-    distance = Math.min(distance,Math.max(0,gap-width*1.55));
-    if (distance<forward && Math.abs(f.row-old)>=width-.05) u.row=old;
-    if (distance===0 && !f.moving && Math.abs(f.row-old)<width-.05) {
-      const sign = Math.sign(old-f.row) || (u.id%2?1:-1);
-      u.row = Math.max(-4.4,Math.min(4.4,old+sign*step*.7));
+  const dir=dirOf(u.side), step=U.speed*dt*pace(m,u);
+  const melee=t && !t.kind && U.range<=5;
+  const dx=melee?t.x-u.x:dir*6;
+  let goal=melee?t.row:u.home;
+  // Slide around a slower ally on approach instead of queuing behind it.
+  for(const f of m.units){
+    if(f===u || f.side!==u.side || f.lane!==u.lane || f.flying!==u.flying || !alive(f))continue;
+    const gap=(f.x-u.x)*dir;
+    if(gap<=0 || gap>3.35 || Math.abs(f.row-u.row)>1.6)continue;
+    if(f.moving && m.R.UNITS[f.type].speed>=U.speed) continue;
+    const side=Math.abs(u.row)>3.5?-Math.sign(u.row):Math.sign(u.row-f.row)||dir;
+    goal=bound(f.row+side*2.45,-4.6,4.6);
+    break;
+  }
+  steer(m,u,dx,goal-u.row,step);
+}
+
+// The two outside runners arc around the engaged line. The middle reserve
+// vaults it. A fixed landing point prevents an endless chase after a runner.
+function breakthrough(m,u,U,t,dt){
+  const dir=dirOf(u.side);
+  if(!u.run && !u.spent && u.type==='beetle' && u.slot>=3 && t && !t.kind &&
+      (t.x-u.x)*dir>0 && u.x>14 && u.x<86){
+    const lead=m.units.find(f=>f.side===u.side && f.lane===u.lane && alive(f) &&
+      (f.x-u.x)*dir>0 && Math.abs(f.x-t.x)<4.5 && !f.flying);
+    if(lead){
+      const wing=u.slot===3?0:Math.sign(u.home);
+      const end=bound(t.x+dir*(wing?2.35:3.2),10,90);
+      u.run={end,wing,at:m.time,entry:u.x,row:u.row};
+      u.spent=true;
+      if(!wing)evt(m,{k:'vault',id:u.id,ms:650});
     }
   }
-  u.moving = distance>0 || Math.abs(old-u.row)>.01;
-  u.x = Math.max(0, Math.min(100,u.x+dir*distance));
+  if(!u.run)return false;
+  const {end,wing,at,entry,row}=u.run;
+  const elapsed=m.time-at;
+  if(!wing){
+    const k=Math.min(1,elapsed/650);
+    u.x=entry+(end-entry)*k;
+    u.row=row+(dir*1.45-row)*k;
+    u.moving=true;
+  }else{
+    const edge=wing*(4.25+.34*dir*wing);
+    steer(m,u,end-u.x,(edge-u.row)*4,U.speed*dt*1.47);
+  }
+  if((end-u.x)*dir<.05 || elapsed>1250){
+    u.run=null;u.hookUntil=m.time+2300;u.mark=null;
+  }
+  return true;
 }
+
+// Relax overlaps in pairs, with equal displacement on both sides. Melee
+// fighters keep enough reach to stay engaged after separating.
+function separate(m){
+  for(let i=0;i<m.units.length;i++){
+    const a=m.units[i];
+    for(let j=i+1;j<m.units.length;j++){
+      const b=m.units[j];
+      if(a.lane!==b.lane || a.flying!==b.flying || Math.abs(a.x-b.x)>4 ||
+          (a.run && !a.run.wing) || (b.run && !b.run.wing))continue;
+      const dx=a.x-b.x, dy=(a.row-b.row)*1.27;
+      const d=Math.hypot(dx,dy), same=a.side===b.side;
+      const space=same?(a.type==='elder'||b.type==='elder'?3.9:2.98):2.17;
+      if(d>=space)continue;
+      const force=Math.min(.14,(space-d)*.31);
+      const x=force*dx/(d||1);
+      const y=force*(dy===0 && same ? (a.id%2?1:-1) : dy/(d||1));
+      a.x=bound(a.x+x,0,100);b.x=bound(b.x-x,0,100);
+      a.row=bound(a.row+y,-4.65,4.65);b.row=bound(b.row-y,-4.65,4.65);
+    }
+  }
+}
+
 // Menders heal the most hurt friend nearby, and stay a few steps behind the front line
 function healer(m, u, U, dt) {
   const dir = dirOf(u.side);
@@ -363,6 +416,14 @@ function combat(m, dt) {
     if (u.busy>m.time) continue;
     if (U.heal) { healer(m, u, U, dt); continue; }
     const tg = pickTarget(m, u, U);
+    if(breakthrough(m,u,U,tg?.t,dt))continue;
+    u.mark=tg?.t.id;
+    // Loose a close shot, then step away at an angle while reloading.
+    if(u.type==='archer' && tg && !tg.t.kind && tg.d<5 && u.cd>.48 &&
+       posFor(u.side,u.x)>11){
+      steer(m,u,-dirOf(u.side)*3,(Math.sign(u.row)||dirOf(u.side))*1.8,U.speed*dt);
+      continue;
+    }
     if (tg && tg.d <= U.range + (tg.t.kind ? 1.5 : 0)) {
       u.moving = false;
       if (u.cd <= 0) { u.cd = U.rate + (u.slot%3)*.05; attack(m, u, U, tg.t); }
@@ -370,6 +431,7 @@ function combat(m, dt) {
       advance(m,u,U,tg?.t,dt);
     }
   }
+  separate(m);
   for (const s of m.structs) structAttack(m, s, dt);
   resolveStrikes(m);
   // Remove the fallen
@@ -503,14 +565,14 @@ function step(m, dtMs) {
 function snapshot(m, side) {
   const P = m.p[side];
   return {
-    t: Math.max(0, Math.ceil(m.clock / 1000)), ms: Math.max(0, m.clock), phase: m.phase, ot: m.ot,
+    elapsed:m.time, t: Math.max(0, Math.ceil(m.clock / 1000)), ms: Math.max(0, m.clock), phase: m.phase, ot: m.ot,
     cd: m.phase === 'countdown' ? Math.max(0, m.R.COUNTDOWN_SEC * 1000 - m.time) : 0,
     e: Math.round(P.energy * 100) / 100,
     win: P.window ? Math.max(0, P.window.until - m.time) : 0,
     lock: P.lockUntil && !P.q ? Math.max(0, P.lockUntil - m.time) : 0,
     streak: P.ans.streak,
     hero: P.hero ? { charged: P.charged, run: P.heroRun, shield: P.shield, double: P.double, warp: Math.max(0, P.warpUntil - m.time) } : null,
-    u: m.units.map(u => [u.id, u.type, u.side, m.R.LANES.indexOf(u.lane), Math.round(u.x * 100) / 100, Math.max(0, Math.round(u.hp)), u.moving ? 1 : 0, u.slot, Math.round(u.row*100)/100]),
+    u: m.units.map(u => [u.id, u.type, u.side, m.R.LANES.indexOf(u.lane), Math.round(u.x * 100) / 100, Math.max(0, Math.round(u.hp)), u.moving ? 1 : 0, u.slot, Math.round(u.row*100)/100, u.run?1:0,u.mark||0]),
     foe: { hero: m.p[other(side)].hero, deck: m.p[other(side)].deck },
     s: m.structs.map(s => [s.id, Math.max(0, Math.round(s.hp)), s.awake ? 1 : 0]),
     ev: m.events,

@@ -1,28 +1,214 @@
-// Screen-space centerlines. Both armies share the same mirrored distance coordinate.
-const knots = [0,10,18,26,34,41,50];
-const roads = {
-  bloomhaven:    [[360,269,225,244,223,172,157],[360,340,344,306,308,361,376],[360,411,459,425,406,452,475]],
-  glassjungle:   [[360,258,225,158,171,172,140],[360,337,344,295,261,350,397],[360,418,459,396,374,439,486]],
-  goldenmonsoon: [[360,254,225,225,142,132,132],[360,341,344,344,294,236,231],[360,427,459,459,418,421,416]],
-  sunspire:      [[360,268,225,168,211,180,132],[360,347,344,255,291,372,379],[360,426,459,404,386,454,478]]
+// All geometry, including tap targets, follows the same battle clock.
+const routes=['top','center','bottom'];
+const themes={
+  bloomhaven:['#183361','#1587a1','#80ede1','#582d47','#b75039','#ef9a55','#ffe18c','#ff88a8'],
+  glassjungle:['#12164c','#11568b','#54ebe5','#123955','#22617c','#53b7af','#baffcd','#80ffff'],
+  goldenmonsoon:['#22153f','#66356a','#fa8b70','#4b233c','#903e38','#d76c4b','#ffdf86','#ffb338'],
+  sunspire:['#193c5e','#168e9a','#85edd8','#68343a','#ba663e','#edb259','#fff2af','#49efc4']
 };
-const routes = ['top','center','bottom'];
-export function point(world, lane, x) {
-  const z = Math.max(0, Math.min(x,100-x));
-  const ys = (roads[world] || roads.bloomhaven)[routes.indexOf(lane)];
-  let j=1;
-  while (j<6 && z>knots[j]) ++j;
-  const t=(z-knots[j-1])/(knots[j]-knots[j-1]);
-  const blend=world==='goldenmonsoon' ? t : t*t*(3-2*t);
-  const gate=ys[2], open=Math.min(1,Math.max(0,(z-18)/11));
-  const y=z<=18?ys[j-1]+(ys[j]-ys[j-1])*blend:gate+([161,294,429][routes.indexOf(lane)]-gate)*open*open*(3-2*open);
-  return {x:120+10.4*x, y};
+const TAU=Math.PI*2;
+const ease=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
+export function point(world,lane,x,ms=0){
+  const i=routes.indexOf(lane), z=Math.max(0,Math.min(x,100-x));
+  const shore=[225,344,459][i], t=ms*.001;
+  const gate=[269,340,411][i];
+  const profile={
+    bloomhaven:[148,305,449],glassjungle:[140,290,442],
+    goldenmonsoon:[152,309,453],sunspire:[144,296,451]
+  }[world]||[148,305,449];
+  const swing=world==='glassjungle'?Math.cos(t*1.18):Math.sin(t*.96);
+  const lift=i===1?26*swing:13*Math.sin(t*1.3+i);
+  const bend=(i===1?0:Math.sin((x-50)*.157)*[14,0,-12][i])*ease((z-21)/12);
+  const y=z<10?360+(gate-360)*ease(z/10):z<18?gate+(shore-gate)*ease((z-10)/8):
+    shore+(profile[i]-shore)*ease((z-18)/19)+lift*ease((z-23)/17)+bend;
+  return {x:120+10.4*x,y};
 }
-export function trace(c,world,lane,from=0,to=100) {
+export function trace(c,w,l,a=0,b=100,t=0){
   c.beginPath();
-  for(let i=from*2;i<=to*2;i++) {
-    const p=point(world,lane,i/2);
-    c.lineTo(p.x,p.y);
+  for(let x=a;x<=b;x+=.5){const p=point(w,l,x,t);c.lineTo(p.x,p.y)}
+}
+function oval(c,x,y,a,b,color){
+  c.fillStyle=color;c.beginPath();c.ellipse(x,y,a,b,0,0,TAU);c.fill();
+}
+function poly(c,pts,fill,stroke,width=1){
+  c.beginPath();for(const [x,y] of pts)c.lineTo(x,y);c.closePath();
+  if(fill){c.fillStyle=fill;c.fill()}
+  if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke()}
+}
+function star(c,x,y,r,col){
+  c.save();c.translate(x,y);c.fillStyle=col;
+  for(let j=0;j<4;j++){
+    c.rotate(Math.PI/2);c.beginPath();c.moveTo(0,r);c.quadraticCurveTo(0,0,r,0);c.lineTo(0,0);c.fill();
+  }
+  c.restore();
+}
+function bank(y){return 346+9*Math.sin(y*.034)+5*Math.cos(y*.082)}
+function gorge(c,w,t,p){
+  const [deep,mid,foam,,rock,,gold,gem]=p;
+  c.save();
+  c.beginPath();
+  for(let y=-10;y<=730;y+=10)c.lineTo(bank(y),y);
+  for(let y=730;y>=-10;y-=10)c.lineTo(1280-bank(y),y);
+  c.closePath();c.clip();
+  const water=c.createLinearGradient(340,0,940,0);
+  for(const [x,color] of [[0,deep],[.19,mid],[.43,deep],[.54,mid],[.72,deep],[.86,mid],[1,deep]])water.addColorStop(x,color);
+  c.fillStyle=water;c.fillRect(320,0,640,720);
+  for(let i=0;i<120;i++){
+    const x=350+(i*79.7)%588,y=(i*131+t*(38+i%9*4))%800-40;
+    c.globalAlpha=.14+.14*Math.sin(i+t*2);
+    oval(c,x,y,2+i%16,.8+i%3*.4,foam);
+  }
+  c.globalAlpha=1;
+  // Twin falls spill into a pool beneath the suspended decks.
+  for(const sign of [-1,1]){
+    c.save();c.translate(640,0);c.scale(sign,1);
+    const x=w==='sunspire'?136:100;
+    const grad=c.createLinearGradient(0,0,0,460);
+    grad.addColorStop(0,foam);grad.addColorStop(.43,mid);grad.addColorStop(1,foam+'55');
+    c.fillStyle=grad;c.fillRect(x-46,0,91,396);
+    for(let j=0;j<57;j++){
+      const xx=x-45+j*1.6;
+      c.globalAlpha=.08+(j%6)*.055;
+      c.fillStyle=w==='glassjungle'?['#ff89ea','#ffdf72',foam,'#8ccaff'][Math.floor(j/15)]:foam;
+      c.fillRect(xx,0,2,400);
+      c.fillStyle='#fff';c.fillRect(xx,(t*(134+j%5*24)+j*77)%430-76,1+j%3,22+j%59);
+      oval(c,xx,390+Math.sin(t*4+j)*6,9,4+j%8,foam);
+    }
+    c.globalAlpha=1;
+    for(let j=0;j<24;j++){
+      const y=j*32,x=640-bank(y);
+      poly(c,[[x+18,y-19],[x-10,y-16],[x-25,y+3],[x-17,y+42],[x+25,y+28]],deep);
+      poly(c,[[x+13,y-23],[x-7,y-17],[x-19,y+2],[x-11,y+16],[x+16,y+19]],rock);
+      poly(c,[[x+13,y-23],[x-7,y-17],[x-19,y+2],[x-4,y-5],[x+11,y-5]],gold);
+      for(let n=0;n<4;n++){
+        const xx=x-n*6,yy=y+Math.cos(n*7+j)*9;
+        oval(c,xx,yy,10,7,deep);oval(c,xx,yy-4,10,7,j%3===0?gem:mid);
+        oval(c,xx-3,yy-8,5,2,gold);
+      }
+    }
+    c.restore();
+  }
+  for(let j=0;j<30;j++){
+    const x=386+(j*129)%503,y=(t*24+j*87)%730;
+    c.globalAlpha=.45+.4*Math.sin(j+t*2);star(c,x,y,2+j%5,foam);
+  }
+  c.restore();
+}
+function post(c,x,y,p,w,t){
+  const [,,,ink,wood,,gold,gem]=p;
+  c.fillStyle=ink;c.fillRect(x-5,y-18,10,21);
+  c.fillStyle=wood;c.fillRect(x-3,y-18,5,18);
+  oval(c,x,y-16,8,4,gold);
+  const pulse=1.3*Math.sin(t*2+x);
+  if(w==='goldenmonsoon'){
+    oval(c,x,y-27+pulse,8,12,'#ff582e');oval(c,x,y-27+pulse,5,10,gold);
+    c.fillStyle=ink;c.fillRect(x-5,y-39+pulse,10,3);
+  }else{
+    poly(c,[[x-6,y-25],[x,y-35+pulse],[x+6,y-25],[x,y-17]],gem,ink,1.6);
+    poly(c,[[x-5,y-25],[x,y-33+pulse],[x,y-20]],'#fff9');
+  }
+}
+function deck(c,w,l,ms,p){
+  const [,,,ink,rim,face,gold,gem]=p;
+  const pts=[];
+  const n=36;
+  for(let j=0;j<=n;j++){
+    const step=18+64*j/n;
+    const {x,y}=point(w,l,step,ms);
+    const q=ease((Math.min(step,100-step)-18)/19);
+    const h=21+q*(l==='center'?35:28);
+    pts.push({x,y,h});
+  }
+  const top=pts.map(v=>[v.x,v.y-v.h]),low=pts.map(v=>[v.x,v.y+v.h]);
+  const edge=top.concat(low.slice().reverse());
+  c.save();c.lineJoin='round';
+  c.translate(0,24);poly(c,edge,'#08142b77','#09182d55',11);
+  c.translate(0,-10);poly(c,edge,ink,ink,8);
+  c.translate(0,-6);poly(c,edge,rim,ink,3);
+  c.translate(0,-8);poly(c,edge,face,ink,6);poly(c,edge,null,gold,3);
+  const sheen=c.createLinearGradient(310,0,970,0);
+  for(const [at,col] of [[0,'#36113088'],[.22,'#fff58d2b'],[.39,'#69293a42'],[.58,'#fff9be50'],[.79,'#54214350'],[1,'#35144077']])sheen.addColorStop(at,col);
+  poly(c,edge,sheen);
+  for(let j=1;j<=n;j++){
+    const [x,y]=top[j-1], [X,Y]=top[j], b=low[j][1],a=low[j-1][1];
+    const glint=j%3===0?'#fffcad29':'#56213d12';
+    poly(c,[[x+1,y+3],[X-1,Y+3],[X-1,b-3],[x+1,a-3]],glint,'#3c1e353d');
+    c.fillStyle='#fff3b688';c.fillRect(x+1,y+4,1.5,a-y-8);
+    const shade=c.createLinearGradient(x,y,x,a);
+    shade.addColorStop(0,'#36112d81');shade.addColorStop(.22,'#ffeda112');shade.addColorStop(.69,'#fff7c123');shade.addColorStop(1,'#47112c80');
+    poly(c,[[x,y+2],[X,Y+2],[X,b-2],[x,a-2]],shade);
+    for(let k=0;k<6;k++){
+      const gx=x+3+(k*53+j*19)%13,gy=y+7+(j*31+k*29)%(a-y-22);
+      c.fillStyle=k%2?'#49202e2b':'#ffeebe58';c.fillRect(gx,gy,1,5+(k*j)%9);
+    }
+    if(w==='glassjungle')poly(c,[[x,y+5],[X,(Y+b)*.5],[x,a-5]],'#bafff42e');
+    for(const yy of [y+6,a-6])oval(c,x+8,yy,2.2,1.7,ink);
+  }
+  for(const sign of [-1,1]){
+    for(let j=2;j<=34;j+=8){
+      const a=pts[j],b=pts[j+8];
+      if(l==='center' && Math.abs(a.x-640)<130)continue;
+      const y=a.y+a.h*sign;
+      if(b && (l!=='center'||Math.abs(b.x-640)>=130)){
+        c.beginPath();c.moveTo(a.x,y-14);c.quadraticCurveTo((a.x+b.x)/2,(y+b.y+sign*b.h)*.5+9,b.x,b.y+sign*b.h-14);
+        c.lineWidth=4;c.strokeStyle=ink;c.stroke();c.lineWidth=1.6;c.strokeStyle=gold;c.stroke();
+      }
+      if(w==='bloomhaven'||w==='glassjungle'){
+        for(let n=0;n<7;n++){
+          c.save();c.translate(a.x+n*4-12,y+Math.sin(n*2)*4+5);
+          c.rotate(n*.97+.25*Math.sin(ms*.002+n));oval(c,0,0,9,4,'#173f3f');oval(c,-2,-1,7,2.5,n%2?'#6fbc54':'#bed953');c.restore();
+        }
+        for(let n=0;n<5;n++)oval(c,a.x+9+4*Math.cos(n*1.26),y+4*Math.sin(n*1.26),3,3,gem);
+        oval(c,a.x+9,y,2,2,gold);
+      }
+      post(c,a.x,y,p,w,ms*.001);
+    }
+  }
+  c.restore();
+}
+function island(c,w,ms,p){
+  const [deep,mid,foam,ink,rim,face,gold,gem]=p;
+  const {x,y}=point(w,'center',50,ms);
+  c.save();c.translate(x,y);c.scale(1,.51);
+  oval(c,0,34,159,141,'#0d173994');
+  oval(c,0,21,153,139,ink);
+  c.save();c.rotate(ms*.00023);
+  const petals=w==='bloomhaven'?12:w==='glassjungle'?8:20;
+  for(let j=0;j<petals;j++){
+    c.rotate(TAU/petals);
+    const r=420/petals;
+    if(w==='bloomhaven'){
+      oval(c,142,0,40,r,ink);oval(c,144,0,36,r-4,gem);oval(c,154,0,21,r-11,'#ffdaae');
+    }else if(w==='glassjungle'){
+      poly(c,[[100,-r],[198,0],[100,r]],mid,ink,4);
+      poly(c,[[108,-r+6],[192,0],[119,3]],foam);
+    }else{
+      poly(c,[[118,-r],[164,-r*.76],[w==='sunspire'?189:164,0],[164,r*.76],[118,r]],rim,ink,3);
+      poly(c,[[124,-r+3],[161,-r*.65],[w==='sunspire'?182:161,0],[124,0]],gold);
+    }
+  }
+  c.restore();
+  for(const [r,col] of [[152,ink],[148,gold],[143,rim],[130,ink],[127,gold],[123,face]])oval(c,0,0,r,r,col);
+  const sun=c.createRadialGradient(-32,-42,4,0,0,125);
+  sun.addColorStop(0,'#fff9bf8f');sun.addColorStop(.77,'#fff2a220');sun.addColorStop(1,'#50173865');
+  oval(c,0,0,124,124,sun);
+  for(let j=0;j<24;j++){
+    c.rotate(TAU/24);oval(c,137,0,4,4,j%2?gold:gem);
+    c.fillStyle='#fff6c533';c.fillRect(86,-1,35,2);
+  }
+  for(let j=0;j<8;j++){
+    c.rotate(TAU/8);
+    poly(c,[[12,0],[68,-18],[107,0],[68,18]],'#fffec726','#ffefab6b',2);
+  }
+  c.rotate(-ms*.00035);star(c,0,0,87,'#fff6bd88');star(c,0,0,48,gold);
+  c.restore();
+}
+function drawCrossings(c,w,ms){
+  const p=themes[w]||themes.bloomhaven;
+  gorge(c,w,ms*.001,p);
+  for(const l of routes){
+    deck(c,w,l,ms,p);
+    if(l==='center')island(c,w,ms,p);
   }
 }
 export function markings(c,world,fast,time,select=false) {
@@ -31,11 +217,11 @@ export function markings(c,world,fast,time,select=false) {
   for(const lane of routes) {
     const hot=fast.includes(lane);
     if(hot){
-      trace(c,world,lane,33,67);
+      trace(c,world,lane,33,67,time);
       c.strokeStyle='#ffcd4620';c.lineWidth=36;c.stroke();
       for(const side of [1,-1])for(let j=0;j<4;j++){
         const u=34+3*j+(time/750)%3, x=side===1?u:100-u;
-        const p=point(world,lane,x), q=point(world,lane,x+side*.3);
+        const p=point(world,lane,x,time), q=point(world,lane,x+side*.3,time);
         c.save();c.translate(p.x,p.y);c.rotate(Math.atan2(q.y-p.y,q.x-p.x));
         c.globalAlpha=.28+.19*Math.sin(j*.8);
         c.beginPath();c.moveTo(-5,-7);c.lineTo(2,0);c.lineTo(-5,7);
@@ -43,9 +229,9 @@ export function markings(c,world,fast,time,select=false) {
       }
     }
     if(select){
-      trace(c,world,lane,10,90);
+      trace(c,world,lane,10,90,time);
       c.strokeStyle='#fff6a87f';c.lineWidth=35;c.stroke();
-      const p=point(world,lane,50);
+      const p=point(world,lane,50,time);
       c.fillStyle='#12233bf0';c.strokeStyle=hot?'#ffcb42':'#fffbe6';c.lineWidth=2;
       c.beginPath();c.roundRect(554,p.y-19,172,38,18);c.fill();c.stroke();
       c.font='bold 18px system-ui';c.textAlign='center';c.fillStyle=c.strokeStyle;
@@ -55,78 +241,23 @@ export function markings(c,world,fast,time,select=false) {
   c.restore();
 }
 
-// Cache one high-resolution parade ground. The approach paths meet its
-// stepped edges at the three gates on either side.
-let court, painted;
-export function field(c,world) {
-  if (court && painted===world) { c.drawImage(court,0,0,1280,540); return; }
-  court=document.createElement('canvas'); court.width=2560;court.height=1080;
-  painted=world;
-  const g=court.getContext('2d');g.scale(2,2);
-  const [dark,edge,base,lit,trim]={
-    bloomhaven:['#3b5554','#8ba16a','#99be5d','#efdb82','#fff1b0'],
-    glassjungle:['#163e53','#579999','#52a492','#b1dea3','#d5ffdb'],
-    goldenmonsoon:['#433553','#a76753','#aa716b','#efb774','#ffdc96'],
-    sunspire:['#77472c','#d89048','#e7aa5d','#ffe398','#ffedbc']
-  }[world];
-  let seed=2193;
-  const rand=()=> (seed=seed*16807%2147483647)/2147483647;
-  const outline=new Path2D('M431 94 L530 94 L555 78 H725 L750 94 H849 L890 125 V193 L919 215 V374 L890 396 V458 L837 496 H443 L390 458 V396 L361 374 V215 L390 193 V125 Z');
-  g.lineJoin='round';
-  for(const [y,w,col] of [[14,28,dark],[9,25,edge],[5,23,dark],[1,21,trim],[0,17,edge],[0,5,dark],[0,2,trim]]) {
-    g.save();g.translate(0,y);g.lineWidth=w;g.strokeStyle=col;g.stroke(outline);g.restore();
+// Redraw the bridges at the simulation cadence and reuse them between ticks.
+// Only the strip over the gorge needs an offscreen buffer.
+let surface, stamp, lastWorld, density;
+export function field(c,w,ms){
+  const scale=Math.min(2,Math.max(1,Math.ceil(c.getTransform().a)));
+  if(!surface||scale!==density){
+    density=scale;
+    surface=document.createElement('canvas');
+    surface.width=720*scale;surface.height=720*scale;
+    stamp=undefined;
   }
-  g.save();g.clip(outline);
-  const light=g.createRadialGradient(600,216,14,640,280,325);
-  light.addColorStop(0,lit);light.addColorStop(.76,base);light.addColorStop(1,edge);
-  g.fillStyle=light; g.fillRect(320,60,640,450);
-  // Broad facets and small worn chips in the surface.
-  for(let i=0;i<950;i++){
-    const x=350+rand()*580,y=70+rand()*440,w=i<200?18+rand()*52:1+rand()*8;
-    g.fillStyle=rand()<.45?dark:trim;g.globalAlpha=i<200?.036:.13;
-    g.beginPath();g.moveTo(x-w,y);g.lineTo(x-w*.4,y-w*.29);g.lineTo(x+w*.7,y-w*.21);g.lineTo(x+w,y);g.lineTo(x+w*.2,y+w*.31);g.lineTo(x-w*.5,y+w*.24);g.fill();
+  if(stamp===undefined || w!==lastWorld || ms<stamp || ms-stamp>=40){
+    const pen=surface.getContext('2d');
+    pen.setTransform(scale,0,0,scale,-280*scale,0);
+    pen.clearRect(280,0,720,720);
+    drawCrossings(pen,w,ms);
+    stamp=ms;lastWorld=w;
   }
-  g.globalAlpha=.22;
-  for(const y of [224,364]){
-    g.setLineDash([6,10]);g.strokeStyle=trim;g.lineWidth=2;
-    g.beginPath();g.moveTo(355,y);g.lineTo(925,y);g.stroke();
-  }
-  g.setLineDash([]);g.translate(640,294);g.scale(1,.71);
-  g.strokeStyle=trim;
-  for(const r of [110,102,76]){g.lineWidth=r===102?5:2;g.beginPath();g.arc(0,0,r,0,Math.PI*2);g.stroke()}
-  for(let i=0;i<32;i++){
-    g.rotate(Math.PI/16);g.fillStyle=trim;g.fillRect(-2,82,4,i%4?7:15);
-  }
-  g.fill(new Path2D('M0 -71 Q12 -12 71 0 Q12 12 0 71 Q-12 12 -71 0 Q-12 -12 0 -71'));
-  // Follow the causeways through the rim, with capstones at each opening.
-
-  const gateCanvas=document.createElement('canvas');
-  gateCanvas.width=court.width;gateCanvas.height=court.height;
-  const pen=gateCanvas.getContext('2d');pen.scale(2,2);
-  for(const sign of [1,-1])for(const lane of routes) {
-    const inner=lane==='center'?28:31;
-    const outer=inner-10;
-    const path=new Path2D();
-    const at=z=>point(world,lane,sign>0?z:100-z);
-    for(let i=outer;i<=inner;i+=.25){const q=at(i);path.lineTo(q.x,q.y)}
-    for(const [width,color] of [[51,dark],[48,trim],[44,edge],[37,lit]]){
-      pen.lineWidth=width;pen.strokeStyle=color;pen.stroke(path);
-    }
-    const grad=pen.createLinearGradient(at(outer).x,0,at(inner).x,0);
-    grad.addColorStop(0,'#fff0');grad.addColorStop(.34,'white');grad.addColorStop(.62,'white');grad.addColorStop(1,'#fff0');
-    pen.save();pen.globalCompositeOperation='destination-in';
-    pen.fillStyle=grad;const mid=at(inner-5);
-    pen.fillRect(mid.x-57,mid.y-74,114,148);pen.restore();
-    for(const d of [-1,1]){
-      const a=at(inner-5), b=at(inner-4.9), ang=Math.atan2(b.y-a.y,b.x-a.x);
-      pen.save();pen.translate(a.x-d*26*Math.sin(ang),a.y+d*26*Math.cos(ang));
-      for(const [dy,r,col] of [[1,8,dark],[-2,7,edge],[-5,7,trim],[-5,5,dark],[-6,3,lit]]){
-        pen.fillStyle=col;pen.beginPath();pen.ellipse(0,dy,r,r*.74,0,0,Math.PI*2);pen.fill();
-      }
-      pen.restore();
-    }
-  }
-  g.restore();
-  g.drawImage(gateCanvas,0,0,1280,540);
-  c.drawImage(court,0,0,1280,540);
+  c.drawImage(surface,280,0,720,720);
 }

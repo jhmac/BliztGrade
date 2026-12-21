@@ -90,3 +90,40 @@ test('siege units can run through a friendly firing line',()=>{
   for(let n=0;n<120;n++)sim.step(m,50);
   assert.ok(rex.x>m.units[0].x);
 });
+
+test('both reserves get past the opposing front and turn to strike',()=>{
+  const m=drill('beetle','beetle');
+  const teams=['a','b'].map(side=>m.units.filter(u=>u.side===side));
+  const crossed=new Set();
+  for(let i=0;i<136;i++){
+    sim.step(m,50);
+    for(const [index,squad] of teams.entries()){
+      const enemy=teams[1-index][0],dir=index===0?1:-1;
+      for(const u of squad.slice(3)){
+        assert.ok(Math.abs(u.row)<=4.65);
+        if(enemy.hp>0 && (u.x-enemy.x)*dir>1)crossed.add(u.id);
+      }
+    }
+  }
+  for(const [index,squad] of teams.entries()){
+    const reserves=squad.slice(3);
+    assert.ok(reserves.every(u=>crossed.has(u.id)));
+    assert.ok(m.events.some(e=>e.k==='vault' && e.id===squad[3].id));
+    assert.ok(m.events.some(e=>e.k==='hit' && e.dir===(index===0?-1:1) &&
+      reserves.some(u=>u.id===e.from)));
+  }
+});
+
+test('animated crossings stay separate and anchored at all six spires',async()=>{
+  const {point}=await import('../public/lane/terrain.js');
+  for(const world of Object.keys(R.WORLDS)){
+    for(const lane of R.LANES){
+      assert.notEqual(point(world,lane,50,0).y,point(world,lane,50,950).y);
+      for(const x of [18,82])assert.equal(point(world,lane,x,0).y,point(world,lane,x,950).y);
+    }
+    for(let t=0;t<24000;t+=250)for(let x=18;x<=82;x+=2){
+      const [top,mid,bot]=R.LANES.map(l=>point(world,l,x,t).y);
+      assert.ok(mid-top>70 && bot-mid>70);
+    }
+  }
+});

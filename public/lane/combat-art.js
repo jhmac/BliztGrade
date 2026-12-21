@@ -106,3 +106,52 @@ export function impact(c,kind,x,y,t,calm=false){
   }
   c.restore()
 }
+
+// Secondary motion is tied to locomotion, altitude and each attack cycle.
+export function flourish(c,u,face,phase,now){
+  const t=(now+u.seed)*.001;
+  c.save();c.scale(face,1);c.lineCap='round';
+  if(u.type==='beetle' && u.lift>0){
+    const f=.4+.6*Math.abs(Math.sin(t*42));
+    for(const sign of [-1,1]){
+      c.save();c.translate(-4,-20);c.rotate(sign*f*.58+.45);
+      c.fillStyle='#c9ffffb5';c.strokeStyle='#fff5b1';c.lineWidth=1.4;
+      c.beginPath();c.ellipse(-14,0,16,6,0,0,tau);c.fill();c.stroke();
+      line(c,0,0,-26,0,1,'#fff');c.restore();
+    }
+  }else if(u.type==='koi'){
+    for(let j=0;j<2;j++){
+      c.beginPath();
+      for(let i=0;i<=30;i++){
+        c.lineTo(-14-1.8*i,-49-7*j+(4+i*.13)*Math.sin(t*9-i*.21+j*2));
+      }
+      c.strokeStyle=j?'#99fffabb':'#fffff888';c.lineWidth=j?2:3;c.stroke();
+    }
+  }else if(u.type==='rex' && u.moving){
+    for(let i=0;i<4;i++){
+      const a=(t*2.4+i/4)%1;
+      c.globalAlpha=.6*(1-a);c.fillStyle='#fff3d6';c.beginPath();
+      c.arc(-12-a*27,-39-a*23,2+6*a,0,tau);c.fill();
+    }
+  }else if(u.type==='elder' && phase>.41 && phase<1){
+    const a=(phase-.41)/.59;
+    c.globalAlpha=1-a;
+    for(let j=0;j<8;j++){
+      const angle=j*tau/8,dx=Math.cos(angle),dy=Math.sin(angle)*.4;
+      const r=18+50*Math.sqrt(a);
+      line(c,32,0,32+dx*r*.57,dy*r*.57,3,'#542c29');
+      line(c,32+dx*r*.57,dy*r*.57,37+dx*r,dy*r-4,2,'#ffda67');
+    }
+  }else if(u.type==='mender' && phase<1){
+    for(let j=0;j<6;j++){
+      const a=t*4+j*tau/6;
+      glow(c,Math.cos(a)*27,-6-phase*54+Math.sin(a)*10,7,'#92ff99');
+    }
+  }else if(u.type==='archer' && phase<.4){
+    const n=phase/.4;
+    line(c,18,-42,6-n*14,-28,1.5,'#fffbcc');
+    line(c,6-n*14,-28,20,-11,1.5,'#fffbcc');
+    line(c,6-n*14,-28,32-n*14,-28,2,'#ffeca5');
+  }
+  c.restore();
+}

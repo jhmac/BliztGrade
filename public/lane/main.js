@@ -4,10 +4,11 @@ import { sfxx, wake, musicStart, musicStop, duck, setSound, setMusic, SND } from
 import { SPRITES, loadArt } from './sprites.js';
 
 import { point, field, markings, trace } from './terrain.js';
-import { gesture, weapon, projectile, impact } from './combat-art.js';
+import { gesture, weapon, projectile, impact, flourish } from './combat-art.js';
 const R = window.LANE_RULES;
+let deckTime=0;
 function unitPos(x,lane){
-  const p=point(S.setup.world,lane,x);
+  const p=point(S.setup.world,lane,x,deckTime);
   return {x:p.x,y:p.y-10};
 }
 const box = $('#box'), cv = $('#cv'), ctx = cv.getContext('2d');
@@ -184,7 +185,7 @@ cv.addEventListener('pointerdown', e => {
   const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) * H / r.height;
   if (y > 520) return;
   const x = Math.max(10,Math.min(90,((e.clientX-r.left)*W/r.width-120)/10.4));
-  const distance = lane => Math.abs(y - point(S.setup.world,lane,x).y);
+  const distance = lane => Math.abs(y - point(S.setup.world,lane,x,deckTime).y);
   deployTo(R.LANES.slice().sort((a,b)=>distance(a)-distance(b))[0]);
 });
 addEventListener('keydown', e => {
@@ -224,14 +225,14 @@ function bigBanner(msg) { const b = $('#banner'); b.style.fontSize = ''; b.textC
 
 /* ---------- applying server snapshots ---------- */
 function posOfId(id) {
-  const u = S.units.get(id); if (u) return { x: u.sx, y: u.sy - ({koi:48,beetle:13,elder:36}[u.type]||22) };
+  const u = S.units.get(id); if (u) return { x: u.sx, y: u.sy - (u.lift||0) - ({koi:48,beetle:13,elder:36}[u.type]||22) };
   const s = S.structs.get(id); if (s) return { x: s.x, y: s.y - (s.kind === 'castle' ? 120 : 74) };
   return null;
 }
 function applySnap(sn, now) {
-  S.snap = sn;
+  S.snap = sn; S.arrival=now;
   const seen = new Set();
-  for (const [id, type, side, li, x, hp, moving, slot, row=0] of sn.u) {
+  for (const [id, type, side, li, x, hp, moving, slot, row=0, running=0, mark=0] of sn.u) {
     seen.add(id);
     let u = S.units.get(id);
     if (!u) {
@@ -242,6 +243,7 @@ function applySnap(sn, now) {
       if(!slot && !reduce) setTimeout(() => sfxx.land(type === 'elder' || type === 'rex'), 200);
       if(!slot && !reduce) setTimeout(() => { dust(p.x, p.y + 12, 6); if (!reduce) S.shake = Math.max(S.shake, type === 'elder' ? 6 : 3); }, 220);
     }
+    u.running=running;u.mark=mark;
     u.prevRow=u.offset; u.row=row; u.px = u.cur ?? u.x; u.tx = x; u.t0 = now; u.hp = hp; u.moving = moving;
   }
 
@@ -253,10 +255,15 @@ function applySnap(sn, now) {
 }
 function poof(u) { burst(u.sx || 0, (u.sy || 0) - 16, '#ffffff', 10, 'spark', 0.7); dust(u.sx || 0, u.sy || 0, 5); }
 function onEvent(e, now) {
+  if(e.k==='vault'){
+    const u=S.units.get(e.id);
+    if(u && !reduce){u.jump=now;u.airMs=e.ms;sfxx.whoosh()}
+    return;
+  }
   if (e.k === 'deploy' && e.side === 'b') { const p = unitPos(100 - R.SPAWN_AT, e.lane); portal(p.x, p.y + 10, 'b'); sfxx.whoosh(); }
   else if (e.k === 'wind') {
     const u=S.units.get(e.from), b=posOfId(e.to);
-    if(u && b) { u.atk=now; u.face=Math.sign(b.x-u.sx)||u.face; }
+    if(u && b) { u.combo=(u.combo||0)+1; u.atk=now; u.face=Math.sign(b.x-u.sx)||u.face; }
   } else if (e.k === 'shot') {
     const a=posOfId(e.from), b=posOfId(e.to);
     if(!a || !b) return;
@@ -358,9 +365,10 @@ function draw(now, dt) {
     c.fillStyle='#476850';c.fillRect(0,0,W,H);
     for(const lane of R.LANES){trace(c,world,lane);c.lineWidth=45;c.strokeStyle='#dfbb80';c.stroke()}
   }
-  field(c,world);
+  deckTime=reduce?0:S.snap?(S.snap.elapsed||0)+Math.min(50,Math.max(0,now-S.arrival)):now;
+  field(c,world,deckTime);
   drawWeather(c,now,world,reduce);
-  markings(c,world,fast,reduce?0:now);
+  markings(c,world,fast,deckTime);
   // structures and units, back to front
   const items = [];
   for (const s of S.structs.values()) items.push({ y: s.y - (s.kind === 'castle' ? 30 : 0), s });
@@ -369,12 +377,27 @@ function draw(now, dt) {
     u.cur = u.px + (u.tx - u.px) * k;
     const p=unitPos(u.cur,u.lane);
     u.offset=u.prevRow+(u.row-u.prevRow)*k;
-    u.sx=p.x; u.sy=p.y+10+u.offset*10;
+    const breadth=Math.max(.5,Math.min(1,(Math.min(u.cur,100-u.cur)-15)/20));
+    u.sx=p.x; u.sy=p.y+10+u.offset*9.4*breadth;
+    const jump=Math.min(1,(now-(u.jump??-10000))/(u.airMs||650));
+    u.lift=reduce?0:4*jump*(1-jump)*55;
+    if(jump===1 && u.jump!=null){dust(u.sx,u.sy,3);u.jump=null}
+    u.pitch=u.lift?Math.sin(2*Math.PI*jump)*-.46:0;
     // Advance the stride by screen distance, including the sloped approaches.
-    const dx = u.sx - (u.lastX ?? u.sx), dy = u.sy - (u.lastY ?? u.sy);
+    const dx = u.sx - (u.lastX ?? u.sx);
+    const carry=point(world,u.lane,u.cur,u.lastClock??deckTime).y;
+    const dy=u.sy-(u.lastY??u.sy)-(p.y+10-carry);
+    u.lastClock=deckTime;
+    u.lean=reduce?0:Math.max(-.24,Math.min(.24,(u.lean||0)*.75+dy*.05));
     u.travel = (u.travel ?? u.seed * .06) + Math.hypot(dx, dy);
     u.lastX = u.sx; u.lastY = u.sy;
-    if (u.moving && Math.abs(dx) > .01) u.face = Math.sign(dx);
+    const target=S.units.get(u.mark);
+    if(target && !u.running && Math.abs(target.tx-u.tx)>.23) u.face=Math.sign(target.tx-u.tx);
+    else if(u.moving && Math.abs(dx)>.1 && now-u.atk>320)u.face=Math.sign(dx);
+    if(u.running && !reduce && now-(u.trail||0)>46){
+      u.trail=now;
+      add({k:'spark',x:u.sx,y:u.sy-9-u.lift,vx:u.side==='a'?-45:45,vy:8,g:45,life:0,max:230,s:4,col:'#fff9b7'});
+    }
     items.push({ y: u.sy, u });
   }
   for (const side of ['a', 'b']) { const M = S.comp[side]; items.push({ y: 478, comp: side, M }); }
@@ -411,14 +434,26 @@ function draw(now, dt) {
     const face=u.face || (u.side==='a'?1:-1);
     const phase=(now-u.atk)/(SPRITES.man?.units?.[u.type]?.attackMs||300);
     const move=gesture(c,u.type,phase,face,reduce);
+    const target=S.units.get(u.mark);
+    const combo=!reduce && u.combo%2===0 && phase<1 && phase>=0 && ['beetle','elder','koi'].includes(u.type);
+    const slash=combo?Math.sin(phase*Math.PI):0;
+    if(target && phase<1 && phase>=0 && !reduce && ['beetle','elder','koi'].includes(u.type)){
+      const contact=Math.sin(Math.PI*Math.min(1,Math.max(0,(phase-.24)/.46)));
+      move.dy+=Math.max(-22,Math.min(22,(target.sy-u.sy)*.73))*contact;
+      move.dx*=Math.min(1,Math.abs(target.sx-u.sx)/20);
+    }
     const recoil=reduce?0:Math.sin(Math.PI*Math.min(1,(now-u.hit)/205))*(u.force||5);
-    const ax=u.sx+move.dx+recoil*(u.push||-face), ay=u.sy+move.dy-recoil*.4;
+    const ax=u.sx+move.dx+recoil*(u.push||-face), ay=u.sy+move.dy-recoil*.4-u.lift+slash*5;
 
-    c.save();c.translate(ax,ay);c.rotate(recoil*.014*(u.push||-face));c.scale(size,size);
+    c.save();c.translate(ax,ay);c.rotate(recoil*.014*(u.push||-face)+face*(u.pitch+u.lean+slash*.27));c.scale(size,size);
+    if(!reduce)flourish(c,u,face,phase,now);
     drawUnit(c, u.type, u.side, 0, 0, { t: now + u.seed, travel: u.travel/size, walk: u.moving ? 1 : 0, atk: now - u.atk, hit: now - u.hit, born: now - u.born, f: u.face || (u.side === 'a' ? 1 : -1) });
-    if(!reduce)weapon(c,u.type,0,u.type==='koi'?-38:0,face,phase);
+    if(!reduce){
+      if(combo){c.translate(0,u.type==='elder'?-84:u.type==='koi'?-118:-38);c.scale(1,-1)}
+      weapon(c,u.type,0,u.type==='koi'?-38:0,face,phase);
+    }
     c.restore();
-    if (u.hp < u.max) { const w = u.type === 'elder' ? 46 : 30, top = { beetle: 34, archer: 62, rex: 61, elder: 97, koi: 84, mender: 49 }[u.type]; bar(c, u.side, u.sx, u.sy - top*size, w*size, u.hp / u.max); }
+    if (u.hp < u.max) { const w = u.type === 'elder' ? 46 : 30, top = { beetle: 34, archer: 62, rex: 61, elder: 97, koi: 84, mender: 49 }[u.type]; bar(c, u.side, u.sx, u.sy - u.lift - top*size, w*size, u.hp / u.max); }
   }
   // projectiles
   for(const p of S.shots){
@@ -437,7 +472,7 @@ function draw(now, dt) {
     if(k>=1)blasts.splice(i,1);
     else impact(c,f.kind,f.x,f.y,k,reduce);
   }
-  if(choosing)markings(c,world,fast,reduce?0:now,true);
+  if(choosing)markings(c,world,fast,deckTime,true);
   // particles
   const f = dt / 1000;
   S.fx = S.fx.filter(p => (p.life += dt) < p.max);
@@ -490,7 +525,10 @@ let lastT = performance.now();
 function frame(now) {
   const dt = Math.min(100, now - lastT); lastT = now;
   while (S.queue.length && S.queue[0].due <= now) applySnap(S.queue.shift().sn, now);
-  draw(now, dt);
+  if(S.phase!=='lobby' || now-(S.lobbyFrame||-1000)>120){
+    draw(now,dt);
+    if(S.phase==='lobby')S.lobbyFrame=now;
+  }
   hud(now);
   S.frames++; if (now - S.fpsAt > 1000) { S.fps = Math.round(S.frames * 1000 / (now - S.fpsAt)); S.frames = 0; S.fpsAt = now; }
   requestAnimationFrame(frame);
