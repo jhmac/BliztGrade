@@ -362,7 +362,7 @@ export function drawUnit(c, type, side, x, y, s) {
   c.translate(lunge * s.f, drop - bob);
   c.scale(sx * s.f, sy);
   const hit = s.hit < 140;
-  if (hit && SPRITES.img['unit:' + type + ':' + side]) c.filter = 'brightness(1.8)';
+  if (hit && SPRITES.img['unit:' + type + ':' + side]) c.globalAlpha *= .82;
   if (SPRITES.draw && SPRITES.draw(c, type, side, s)) { c.restore(); return; }
   ({ beetle, archer, rex, elder, koi, mender })[type](c, side, s, hit);
   c.restore();

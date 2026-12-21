@@ -18,11 +18,12 @@ document.title = `${R.GAME_NAME} · Blitz Grade`;
 $('#title').textContent = R.GAME_NAME;
 
 /* ---------- fit the 1280x720 box to the screen ---------- */
+let busyView=false;
 function fit() {
   const k = Math.min(innerWidth / W, innerHeight / H);
   box.style.transform = `scale(${k})`;
   // crisp canvas on hi-dpi screens, capped so cheap Chromebooks stay smooth
-  const d = Math.min(2, (window.devicePixelRatio || 1) * k);
+  const d = Math.min(busyView ? .74 : 2, (window.devicePixelRatio || 1) * k);
   const pw = Math.round(W * d), ph = Math.round(H * d);
   if (cv.width !== pw) { cv.width = pw; cv.height = ph; }
   ctx.setTransform(pw / W, 0, 0, ph / H, 0, 0);
@@ -530,7 +531,15 @@ function frame(now) {
     if(S.phase==='lobby')S.lobbyFrame=now;
   }
   hud(now);
-  S.frames++; if (now - S.fpsAt > 1000) { S.fps = Math.round(S.frames * 1000 / (now - S.fpsAt)); S.frames = 0; S.fpsAt = now; }
+  S.frames++;
+  if (now - S.fpsAt > 1000) {
+    S.fps = Math.round(S.frames * 1000 / (now - S.fpsAt));
+    S.frames = 0; S.fpsAt = now;
+    // Reduce only the canvas resolution under sustained load. DOM questions
+    // and controls stay sharp, and the server still runs at its usual cadence.
+    const busy=S.phase==='live' && S.units.size>(busyView?20:35) && (busyView || S.fps<28);
+    if (busy!==busyView) { busyView=busy; fit(); }
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

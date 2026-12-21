@@ -245,7 +245,7 @@ export function markings(c,world,fast,time,select=false) {
 // Only the strip over the gorge needs an offscreen buffer.
 let surface, stamp, lastWorld, density;
 export function field(c,w,ms){
-  const scale=Math.min(2,Math.max(1,Math.ceil(c.getTransform().a)));
+  const scale=c.canvas.width>=1920?2:1;
   if(!surface||scale!==density){
     density=scale;
     surface=document.createElement('canvas');
