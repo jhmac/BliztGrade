@@ -80,5 +80,17 @@
     return null;
   }
 
-  return { LEVELS, MASTER, TOP, step, readiness, levelFor, weight, pick, daysUntil, reminder };
+  /* Preset requests a student can send a teacher with one tap. There is no free text anywhere, so nothing
+     a student sends can carry personal details or turn into a chat. "about" says what the student picks first:
+     an assignment they can see (a), an upcoming test (t), or nothing. "need" makes the pick required. */
+  const NUDGES = [
+    { id: 'guide', text: "Can you post next week's study guide?", short: 'Post next week\'s study guide' },
+    { id: 'help', text: "I'm stuck on this. Can we go over it in class?", short: 'Go over it in class', about: 'a', need: true },
+    { id: 'more', text: 'Can we get more practice questions?', short: 'More practice questions', about: 'a' },
+    { id: 'review', text: 'Can we have a review day before the test?', short: 'Review day before the test', about: 't' },
+    { id: 'when', text: 'When is the next test?', short: 'When is the next test?' },
+    { id: 'thanks', text: 'Thanks! The practice helped.', short: 'Thanks, practice helped' },
+  ];
+
+  return { LEVELS, MASTER, TOP, NUDGES, step, readiness, levelFor, weight, pick, daysUntil, reminder };
 });

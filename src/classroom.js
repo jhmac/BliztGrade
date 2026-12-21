@@ -10,9 +10,12 @@ const { prepare, seatKey, hash } = require('./school');
 const { cleanItems, aiBuild } = require('./packs');
 const QB = require('../public/questions.js');
 const PLAN = require('../public/plan.js');
+const WEEKLY = require('./weekly');
 
 const DAY = 864e5;
-const LIMIT = { assignments: 400, tests: 120, items: 200, notes: 20000, members: 200, invitesPerDay: 80 };
+const LIMIT = { assignments: 400, tests: 120, items: 200, notes: 20000, members: 200, invitesPerDay: 80, nudgesPerDay: 6, nudgesKept: 1000, testMailsPerDay: 5 };
+const MAIL_DAYS = [5, 6, 0, 1]; // the weekly email can go out Friday, Saturday, Sunday or Monday
+const MAIL_DEFAULT = { on: true, day: 0, hour: 16 }; // Sunday at 4 PM, in the teacher's time zone
 const INVITE_DAYS = 7;
 const id = () => randomBytes(5).toString('hex');
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -25,24 +28,25 @@ const mask = e => { const [u, d] = e.split('@'); return (u.length <= 2 ? u[0] + 
 // Email through Nylas (v3 send, from the school mailbox connected as a Nylas grant)
 // when NYLAS_API_KEY and NYLAS_GRANT_ID are set. Without them the teacher copies the link.
 const mailReady = () => !!(process.env.NYLAS_API_KEY && process.env.NYLAS_GRANT_ID);
-async function nylasMail({ to, subject, text }) {
+async function nylasMail({ to, subject, text, html }) {
   if (!mailReady()) return false;
   const base = (process.env.NYLAS_API_URI || 'https://api.us.nylas.com').replace(/\/$/, '');
-  const body = { to: [{ email: to }], subject, body: text, is_plaintext: true };
+  const body = html ? { to: [{ email: to }], subject, body: html } : { to: [{ email: to }], subject, body: text, is_plaintext: true };
   // Optional sender: an address the grant may send as. Without it Nylas uses the grant's own address and name.
   if (process.env.MAIL_FROM) body.from = [{ email: process.env.MAIL_FROM, ...(process.env.MAIL_FROM_NAME ? { name: process.env.MAIL_FROM_NAME } : {}) }];
   const r = await fetch(`${base}/v3/grants/${encodeURIComponent(process.env.NYLAS_GRANT_ID)}/messages/send`, {
     method: 'POST', headers: { Authorization: 'Bearer ' + process.env.NYLAS_API_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!r.ok) throw new Error('The email service did not accept the invite');
+  if (!r.ok) throw new Error('The email service did not accept the email');
   return true;
 }
-// Verified email addresses on a Clerk account
+// Verified email addresses on a Clerk account, the primary address first
 async function clerkEmails(uid) {
   const { clerkClient } = require('@clerk/express');
   const u = await clerkClient.users.getUser(uid);
-  return (u.emailAddresses || []).filter(e => !e.verification || e.verification.status === 'verified').map(e => e.emailAddress.toLowerCase());
+  return (u.emailAddresses || []).filter(e => !e.verification || e.verification.status === 'verified')
+    .sort((a, b) => (b.id === u.primaryEmailAddressId) - (a.id === u.primaryEmailAddressId)).map(e => e.emailAddress.toLowerCase());
 }
 
 function planner(config, store, opts = {}) {
@@ -58,6 +62,9 @@ function planner(config, store, opts = {}) {
   const memberKey = uid => 'member:' + hash([config.school, config.grade, config.term, uid]);
   const tokKey = token => 'invtok:' + sha(token);
   const mastKey = (c, uid) => 'mast:' + hash([...scope(c.name), uid]);
+  const nudgeKey = c => 'nudge:' + hash(scope(c.name));
+  const mailKey = uid => 'tmail:' + hash([config.school, config.grade, config.term, uid]);
+  const zone = WEEKLY.zoneOk(config.timeZone) ? config.timeZone : 'America/Chicago';
   const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
   const denied = () => fail('Access unavailable. Check with your teacher.', 403);
   const live = () => now() < Date.parse(config.expires);
@@ -472,7 +479,8 @@ function planner(config, store, opts = {}) {
     }
     assignments.sort((a, b) => b.studyAt - a.studyAt); testCards.sort((a, b) => a.at - b.at);
     return { groups: all.map(x => x.c.name), now: t, week: Number.isFinite(termStart) && t >= termStart ? Math.floor((t - termStart) / (7 * DAY)) + 1 : null,
-      assignments, tests: testCards, focus: [...focus.values()].sort((a, b) => b.misses - a.misses).slice(0, 3).map(f => f.topic), levels: PLAN.LEVELS };
+      assignments, tests: testCards, focus: [...focus.values()].sort((a, b) => b.misses - a.misses).slice(0, 3).map(f => f.topic), levels: PLAN.LEVELS,
+      nudges: { options: PLAN.NUDGES, sent: await sentBy(uid, all) } };
   }
 
   // One practice question, picked by PLAN.pick. Answers stay on the server.
@@ -515,6 +523,161 @@ function planner(config, store, opts = {}) {
     });
     return { correct, answer: q.choices[q.ans], why: q.it.why || '', steps: q.it.steps || [], box: rec.b, mastered: rec.b >= PLAN.MASTER };
   }
+  /* ---------- student requests (preset nudges) ---------- */
+  // A student taps one of PLAN.NUDGES, optionally about an assignment they can see or an upcoming test.
+  // No free text: the server stores only the preset's id and what it is about.
+  const NUDGE = new Map(PLAN.NUDGES.map(n => [n.id, n]));
+  const loadNudges = async c => ((await store.get(nudgeKey(c))) || { list: [] }).list;
+  function aboutOf(p, kind, about, t) {
+    if (!kind.about || !about) { if (kind.need) fail('Pick what it\'s about'); return null; }
+    if (kind.about === 'a') {
+      const a = p.assignments.find(x => x.id === about && x.studyAt && x.studyAt <= t);
+      if (!a) fail('Pick something from your list'); return { type: 'a', id: a.id };
+    }
+    const x = p.tests.find(y => y.id === about && y.at > t - DAY);
+    if (!x) fail('Pick a test from your list'); return { type: 't', id: x.id };
+  }
+  async function nudge(uid, b = {}) {
+    const list = await studentClasses(uid), t = now();
+    const c = list.find(x => x.name === b.group) || (list.length === 1 && !b.group ? list[0] : null);
+    if (!c) fail('Pick your class');
+    const kind = NUDGE.get(b.kind);
+    if (!kind) fail('Pick one of the messages');
+    const p = await load(c), about = aboutOf(p, kind, typeof b.about === 'string' ? b.about : '', t);
+    return serial(nudgeKey(c), async () => {
+      let all = await loadNudges(c);
+      const mine = all.filter(n => n.uid === uid && t - n.at < DAY);
+      if (mine.some(n => n.kind === kind.id && (n.about && n.about.id) === (about && about.id))) fail('You already sent that today. Your teacher will see it.', 429);
+      if (mine.length >= LIMIT.nudgesPerDay) fail('That\'s a lot of messages today. Try again tomorrow.', 429);
+      const n = { id: id(), kind: kind.id, about, uid, at: t, status: 'new' };
+      all.push(n);
+      all = all.filter(x => t - x.at < 120 * DAY).slice(-LIMIT.nudgesKept);
+      await store.set(nudgeKey(c), { list: all });
+      return { ok: true, group: c.name, kind: kind.id, text: kind.text };
+    });
+  }
+  const titleOf = (p, about) => {
+    if (!about) return '';
+    const x = about.type === 'a' ? p.assignments.find(a => a.id === about.id) : p.tests.find(y => y.id === about.id);
+    return x ? x.title : '(deleted)';
+  };
+  // What this student sent in the last week, and whether the teacher has seen it
+  async function sentBy(uid, all) {
+    const out = [], t = now();
+    for (const { c, p } of all) for (const n of await loadNudges(c)) if (n.uid === uid && t - n.at < 7 * DAY)
+      out.push({ group: c.name, kind: n.kind, about: n.about ? n.about.id : null, title: titleOf(p, n.about), at: n.at, status: n.status });
+    return out.sort((a, b) => b.at - a.at);
+  }
+  // Teacher view: open requests grouped by message and what they are about, with who sent them
+  async function nudges(uid, cls) {
+    const c = teacherClass(uid, cls), p = await load(c), t = now();
+    const names = new Map((await members(c)).map(m => [m.uid, m.label]));
+    const groups = new Map(), done = [];
+    for (const n of await loadNudges(c)) {
+      const kind = NUDGE.get(n.kind); if (!kind) continue;
+      const key = n.kind + ':' + ((n.about && n.about.id) || '');
+      if (n.status === 'done') { if (t - n.doneAt < 14 * DAY) done.push(n); continue; }
+      const g = groups.get(key) || { key, kind: n.kind, text: kind.text, about: n.about ? { type: n.about.type, id: n.about.id, title: titleOf(p, n.about) } : null, count: 0, unread: 0, students: [], first: n.at, latest: 0 };
+      const who = names.get(n.uid) || 'A former student';
+      if (!g.students.includes(who)) { g.students.push(who); g.count++; }
+      if (n.status === 'new') g.unread++;
+      g.latest = Math.max(g.latest, n.at); groups.set(key, g);
+    }
+    const open = [...groups.values()].sort((a, b) => b.latest - a.latest);
+    const recent = new Map();
+    for (const n of done) {
+      const key = n.kind + ':' + ((n.about && n.about.id) || ''), r = recent.get(key) || { key, text: NUDGE.get(n.kind).text, about: titleOf(p, n.about), count: 0, doneAt: 0 };
+      r.count++; r.doneAt = Math.max(r.doneAt, n.doneAt); recent.set(key, r);
+    }
+    return { open, unread: open.reduce((k, g) => k + g.unread, 0), done: [...recent.values()].sort((a, b) => b.doneAt - a.doneAt).slice(0, 20), presets: PLAN.NUDGES };
+  }
+  // The teacher opened the requests page: students see "Seen". Done takes a group off the list.
+  async function markNudges(uid, cls, b = {}) {
+    const c = teacherClass(uid, cls), to = b.status === 'done' ? 'done' : 'seen';
+    return serial(nudgeKey(c), async () => {
+      const all = await loadNudges(c), t = now(); let n = 0;
+      for (const x of all) {
+        if (x.status === 'done' || (to === 'seen' && x.status !== 'new')) continue;
+        if (b.key && x.kind + ':' + ((x.about && x.about.id) || '') !== b.key) continue;
+        x.status = to; if (to === 'done') x.doneAt = t; n++;
+      }
+      if (n) await store.set(nudgeKey(c), { list: all });
+      return { changed: n };
+    });
+  }
+
+  /* ---------- weekly email to teachers ---------- */
+  const teachers = () => [...new Set(config.classes.map(c => c.teacher))];
+  const mailSettings = async uid => ({ ...MAIL_DEFAULT, tz: zone, ...((await store.get(mailKey(uid))) || {}) });
+  const teacherEmail = opts.teacherEmail || (async uid => (await emailsOf(uid))[0] || null);
+  const settingsView = s => ({ on: s.on, day: s.day, hour: s.hour, tz: s.tz, days: MAIL_DAYS, lastSent: s.lastSent || null, lastError: s.lastError || '', saved: !!s.saved, emailReady: !!(opts.sendMail || mailReady()) });
+  async function emailSettings(uid) {
+    if (!uid || !live() || !staff.has(uid)) denied();
+    return settingsView(await mailSettings(uid));
+  }
+  async function saveEmailSettings(uid, b = {}) {
+    if (!uid || !live() || !staff.has(uid)) denied();
+    return serial(mailKey(uid), async () => {
+      const s = await mailSettings(uid);
+      if (b.on != null) s.on = b.on === true;
+      if (b.day != null) { if (!MAIL_DAYS.includes(b.day)) fail('Pick Friday, Saturday, Sunday or Monday'); s.day = b.day; }
+      if (b.hour != null) { if (!Number.isInteger(b.hour) || b.hour < 5 || b.hour > 21) fail('Pick a time between 5 AM and 9 PM'); s.hour = b.hour; }
+      if (b.tz != null) { if (!WEEKLY.zoneOk(b.tz)) fail('Unknown time zone'); s.tz = b.tz; }
+      s.saved = true;
+      await store.set(mailKey(uid), s);
+      return settingsView(s);
+    });
+  }
+  // The email for one teacher, covering every class they teach
+  async function digest(uid, origin = '') {
+    if (!uid || !live() || !staff.has(uid)) denied();
+    const s = await mailSettings(uid), t = now(), start = WEEKLY.weekStart(t, s.tz);
+    const mine = config.classes.filter(c => c.teacher === uid);
+    const classes = await Promise.all(mine.map(async c => ({ name: c.name, plan: await load(c), ready: await readiness(uid, c.name), nudges: (await nudges(uid, c.name)).open })));
+    const url = (origin || (process.env.SITE_URL || '').replace(/\/$/, '')) + '/teach';
+    return { start, tz: s.tz, ...WEEKLY.compose({ school: config.school, classes, start, tz: s.tz, url, now: t }) };
+  }
+  async function sendDigest(uid, origin) {
+    const to = await teacherEmail(uid);
+    if (!to) fail('Your account has no verified email address');
+    const d = await digest(uid, origin);
+    const ok = await send({ to, subject: d.subject, html: d.html });
+    if (!ok) fail('Email sending isn\'t switched on yet', 503);
+    return { to, d };
+  }
+  const testSends = new Map();
+  async function testEmail(uid, origin) {
+    if (!uid || !live() || !staff.has(uid)) denied();
+    const day = Math.floor(now() / DAY), k = uid + ':' + day;
+    if ((testSends.get(k) || 0) >= LIMIT.testMailsPerDay) fail('That\'s enough test emails for today', 429);
+    testSends.set(k, (testSends.get(k) || 0) + 1);
+    const { to } = await sendDigest(uid, origin);
+    return { sent: true, to: mask(to) };
+  }
+  // Runs every few minutes: sends each teacher's email once a week, at their chosen local day and hour.
+  // A failed send tries again an hour later, until that day ends.
+  async function weeklyTick() {
+    if (!live() || !(opts.sendMail || mailReady())) return [];
+    const sent = [];
+    for (const uid of teachers()) {
+      try {
+        const s = await mailSettings(uid), t = now();
+        if (!s.on) continue;
+        const local = WEEKLY.parts(t, s.tz), week = String(WEEKLY.weekStart(t, s.tz));
+        if (local.wd !== s.day || local.h < s.hour || s.lastWeek === week) continue;
+        if (s.triedAt && t - s.triedAt < 3600e3) continue;
+        await serial(mailKey(uid), async () => {
+          const cur = await mailSettings(uid); if (cur.lastWeek === week) return;
+          cur.triedAt = now();
+          try { await sendDigest(uid); cur.lastWeek = week; cur.lastSent = now(); cur.lastError = ''; sent.push(uid); }
+          catch (e) { cur.lastError = e.message; }
+          await store.set(mailKey(uid), cur);
+        });
+      } catch (e) { console.error('weekly email', e.message); }
+    }
+    return sent;
+  }
+
   // The released questions as a study pack, for the games to use once they open in school mode
   async function pack(uid, aid) {
     const { all, t } = await studentData(uid);
@@ -524,7 +687,8 @@ function planner(config, store, opts = {}) {
   }
 
   return { me, plan, build, saveAssignment, moveAssignment, copyAssignment, deleteAssignment, saveTest, deleteTest, readiness, exportPlan, importPlan,
-    invites, invite, resendInvite, removeInvite, openInvite, acceptInvite, week, next, answer, pack };
+    invites, invite, resendInvite, removeInvite, openInvite, acceptInvite, week, next, answer, pack,
+    nudge, nudges, markNudges, emailSettings, saveEmailSettings, digest, testEmail, weeklyTick };
 }
 
 function mount(ctx, config, opts) {
@@ -566,6 +730,15 @@ function mount(ctx, config, opts) {
   app.post('/api/class/s/next', run((uid, req) => P.next(uid, req.body)));
   app.post('/api/class/s/answer', run((uid, req) => P.answer(uid, req.body)));
   app.get('/api/class/s/pack/:id', run((uid, req) => P.pack(uid, req.params.id)));
+  app.post('/api/class/s/nudge', run((uid, req) => { if (!opens(req.ip)) too(); return P.nudge(uid, req.body); }));
+  // teacher: student requests and the weekly email
+  app.get('/api/class/t/:cls/nudges', run((uid, req) => P.nudges(uid, cls(req))));
+  app.post('/api/class/t/:cls/nudges/mark', run((uid, req) => P.markNudges(uid, cls(req), req.body)));
+  app.get('/api/class/teacher/email', run(uid => P.emailSettings(uid)));
+  app.post('/api/class/teacher/email', run((uid, req) => P.saveEmailSettings(uid, req.body)));
+  app.get('/api/class/teacher/email/preview', run(async (uid, req) => { const d = await P.digest(uid, origin(req)); return { subject: d.subject, html: d.html, tz: d.tz }; }));
+  app.post('/api/class/teacher/email/test', run((uid, req) => P.testEmail(uid, origin(req))));
+  if (opts?.timer !== false) setInterval(() => P.weeklyTick().catch(e => console.error('weekly email', e)), 10 * 6e4).unref();
   return P;
 }
 module.exports = { planner, mount, nylasMail };

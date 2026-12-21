@@ -44,3 +44,9 @@ Run node --test test/*.test.js. With school IT, test actual sign-in, expired enr
 ## Start Option A at the first complete grade
 
 Have the school confirm that all participating classes for one grade are onboarded and the roster has been reconciled, with any opt-outs accounted for. Do not require every student to play. At that milestone, start the district-approved roster integration with the provider that school uses. Map school, grade, section, role and active enrollment to the current roster format. First compare a read-only sync against teacher-confirmed seats. Resolve differences with school IT before enabling automatic updates. Keep teacher withdrawal effective during migration.
+
+## Weekly teacher email and student requests
+
+- Every teacher gets one email a week (default Sunday 4 PM) with the coming week's schedule, upcoming tests and class readiness, study materials that still need a check, a date or a test, and open student requests. It is sent through Nylas with the same `NYLAS_API_KEY` and `NYLAS_GRANT_ID` as class invites, to the teacher's primary verified Clerk email. Teachers change the day (Fri–Mon), time and time zone, preview it and send themselves a test under **Weekly email**. Without Nylas settings nothing is sent and the page says so.
+- Optional roster field `"timeZone"` (for example `"America/Chicago"`, the default) sets the zone used until a teacher opens the portal, which then switches to the teacher's own zone.
+- Students can tap one of six preset requests ("Can you post next week's study guide?" and so on, listed in `public/plan.js`). There is no free text. Teachers see them under **Student requests**, grouped, with who asked; students see Sent, Seen or Done. Limits: each message once a day, six a day in all.
