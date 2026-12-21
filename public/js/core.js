@@ -136,12 +136,11 @@ function buildField(L,Rt){const c=document.createElement('canvas');c.width=960*S
  for(let y=-10;y<110;y+=5){const x=wx(y),A=((Math.floor(y/5)%2)+2)%2;gr=g.createLinearGradient(0,FY0,0,FY1);gr.addColorStop(0,A?'#548b30':'#6da534');gr.addColorStop(.5,A?'#669e36':'#7cb238');gr.addColorStop(1,A?'#4f862d':'#649f30');g.fillStyle=gr;g.fillRect(x,FY0,40,FY1-FY0)}
  for(let y=FY0;y<FY1;y+=12){g.fillStyle='rgba(255,255,255,.035)';g.fillRect(80,y,800,6)}
  for(let i=0;i<28000;i++){g.fillStyle=Math.random()<.5?'rgba(0,0,0,.07)':'rgba(255,255,255,.05)';g.fillRect(rnd(0,960),rnd(FY0,FY1),px*2,px*2)}
- // end zones: team color, diagonal stripes, school name
- const ez=(t,x0,rot)=>{g.save();g.beginPath();g.rect(x0,FY0,80,FY1-FY0);g.clip();g.fillStyle=t.p;g.fillRect(x0,FY0,80,FY1-FY0);g.strokeStyle=dk(t.p,.18);g.lineWidth=3;for(let k=-200;k<200;k+=9){g.beginPath();g.moveTo(x0+k,FY0);g.lineTo(x0+k+160,FY1);g.stroke()}
-  const gg=g.createLinearGradient(x0,0,x0+80,0);gg.addColorStop(0,'rgba(0,0,0,.18)');gg.addColorStop(.5,'rgba(0,0,0,0)');gg.addColorStop(1,'rgba(0,0,0,.18)');g.fillStyle=gg;g.fillRect(x0,FY0,80,FY1-FY0);
-  g.translate(x0+40,MID);g.rotate(rot);const name=t.n.toUpperCase(),sz=Math.min(14,Math.floor(120/Math.max(4,name.length)*1.15));g.font=`${sz}px "Press Start 2P",monospace`;g.textAlign='center';g.textBaseline='middle';
-  g.lineWidth=3;g.strokeStyle=dk(t.p,.55);g.strokeText(name,0,0);g.fillStyle=t.s;g.fillText(name,0,0);g.restore()};
- ez(L,0,-Math.PI/2);ez(Rt,880,Math.PI/2);
+ // Use the same school paint during asset loading and in the broadcast view.
+ for(const [team,x,rot] of [[L,40,-Math.PI/2],[Rt,920,Math.PI/2]]){
+   g.save();g.translate(x,MID);g.rotate(rot);
+   g.drawImage(EndZones.paint(team),-(FY1-FY0)/2,-40,FY1-FY0,80);g.restore()
+ }
  // lines: sidelines, goal lines, yard lines, hash marks
  g.fillStyle='#fff';g.fillRect(0,FY0,960,1);g.fillRect(0,FY1-1,960,1);g.fillRect(0,FY0,1,FY1-FY0);g.fillRect(959,FY0,1,FY1-FY0);
  for(let y=0;y<=100;y+=5){const x=wx(y);g.fillStyle='rgba(255,255,255,.92)';g.fillRect(x-(y%100?px:px*2),FY0,y%100?px*2:px*5,FY1-FY0)}

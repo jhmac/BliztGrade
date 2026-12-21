@@ -43,6 +43,21 @@ const broadcast = (() => {
     }
     cx.save();cx.translate(-Math.round(center),top);cx.scale(.34,.34);
     cx.fillStyle=blades;cx.fillRect(0,0,4300,450);cx.restore();
+    for(const [mid,team] of [[40,sc.L],[920,sc.R]]){
+      if(!team||Math.abs(mid-center)>scope*.65+41)continue;
+      const span=80*W/scope*1.22;
+      const far=project(mid,top),near=project(mid,H);
+      cx.save();
+      cx.transform(1,0,(near-far)/(H-top),1,far,top);
+      cx.imageSmoothingEnabled=true;
+      cx.drawImage(EndZones.perspective(team,mid>480),-span/2,0,span,H-top);
+      cx.restore();
+      const back=mid>480?960:0;
+      stripe(back-.7,back+.7,top,H,chalk);
+      for(const x of [mid-40,mid+40])for(const y of [top+1,H-2]){
+        const px=project(x,y);cx.fillStyle='#ff5316';cx.fillRect(px-1.2,y-4,2.4,4);
+      }
+    }
     cx.fillStyle=chalk;cx.fillRect(0,top,W,1.35);cx.fillRect(0,H-2,W,1.5);
     for(let i=0;i<=100;i++){
       const x=wx(i);
@@ -64,11 +79,6 @@ const broadcast = (() => {
     cx.beginPath();cx.arc(0,0,23,0,Math.PI*2);cx.strokeStyle='#fff2bf99';cx.lineWidth=1.7;cx.stroke();
     polygon([[3,-19],[14,-19],[1,-3],[12,-3],[-14,19],[-4,3],[-13,3]],'#fff2bfbb');
     cx.restore();
-    for(const [x,t] of [[40,sc.L],[920,sc.R]]){
-      cx.save();cx.translate(project(x,110),110);cx.rotate(-Math.PI/2);
-      cx.fillStyle=chalk;cx.font='italic 1000 17px system-ui';cx.textAlign='center';
-      cx.fillText(t.n.toUpperCase(),0,0,119);cx.restore();
-    }
     if(sc.fd!=null&&sc.fd!==wx(100)&&sc.fd!==wx(0)){
       const px=project(sc.fd,top);
       polygon([[px-3,top-5],[px+3,top-5],[px,top+1]],'#ff7914');
