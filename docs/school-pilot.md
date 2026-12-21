@@ -20,7 +20,7 @@ Teachers open **/teach** after signing in. They only see the classes the roster 
 - **Study materials**: every uploaded study guide with its status. Uploading photos, PDFs or pasted text makes AI practice questions (needs ANTHROPIC_API_KEY; "term - meaning" lines work without it). Only the questions and the teacher's notes are kept, never the files. The teacher checks the questions and ticks "I checked these questions" before anything can be scheduled; any later edit needs a fresh check. Each one has study opens, practice opens (blank = same time) and an optional due date. Students see nothing before study opens. Copy to another class or a later week, or save the whole plan as a file to bring back next year as drafts.
 - **Tests**: test dates linked to what they cover, with class readiness. Students get a countdown and reminders 3 days before, the day before and the day of.
 - **Readiness**: by test (each student's level), by subject (a student × subject grid) and weakest topics. Level 5 (Legend) means every question the test covers was answered right three times in a row: ready for a 100. The math is in public/plan.js.
-- **Students**: invite by email. Statuses: Not opened, Opened (the link was visited), Joined, Expired. Resend makes a new link and kills the old one; Cancel or Remove takes access away.
+- **Students**: invite by email. Statuses: Not opened, Opened (the link was visited), Joined, Expired. Resend makes a new link and kills the old one; Cancel or Remove takes access away and deletes the stored email address and name right away.
 
 ### Email invitations
 
