@@ -219,20 +219,14 @@ function throwBall(sc,tx,ty,dur,h){const b=sc.ball;b.fly={fx:b.x,fy:b.y,tx,ty,t0
 function ban(t,c='#fff',sc=scene){if(!sc)return;sc.banner={t,c,t0:performance.now()};if(sc.silent||typeof cheer!=='function')return;
  // the crowd reacts to what just happened
  const n=+(/^\+(\d+)/.exec(t)||[])[1];crowdReact(t,c,n)}
-function chase(sc,F,fy,dur,skip){[...sc.cb,...sc.s,...sc.lb,...sc.dl].forEach(a=>{if(a!==skip)tw(a,F-sc.d*R(10,44),fy+R(-34,34),dur+R(100,300))})}
-
-async function catchAnim(sc,g,td){const d=sc.d,x0=sc.x0,rec=sc.wr[0],bomb=sc.type==='bomb';
- const cx_=x0+d*clamp(g-4,4,bomb?40:16)*8,cy=MID-34,F=td?wx(d>0?100:0)+d*20:x0+d*g*8,fy=MID-28;
- tw(rec,cx_,cy,550);throwBall(sc,cx_,cy,550,bomb?46:24);await wait(560);if(scene!==sc)return;sc.ball.carrier=rec;
- const rd=250+Math.abs(F-cx_)*5,tk=sc.s[0];tw(rec,F,fy,rd);chase(sc,F,fy,rd,td?null:tk);if(!td)tw(tk,F+d*4,fy-2,rd);
- await wait(rd+30);if(!td){rec.down=1;tk.down=1;sfx.hit()}else celebrate(sc);await wait(300)}
-async function runAnim(sc,g,td){const d=sc.d,rb=sc.rb;sc.ball.carrier=rb;const F=td?wx(d>0?100:0)+d*20:sc.x0+d*g*8,fy=clamp(rb.y+R(-14,14),FY0+10,FY1-6),rd=300+Math.abs(F-rb.x)*5,tk=sc.lb[1];
- tw(rb,F,fy,rd);chase(sc,F,fy,rd,td?null:tk);if(!td)tw(tk,F+d*4,fy+2,rd);await wait(rd+30);if(!td){rb.down=1;tk.down=1;sfx.hit()}else celebrate(sc);await wait(300)}
-async function sackAnim(sc){const d=sc.d,qb=sc.qb,tk=sc.dl[1];tw(qb,qb.x-d*6,qb.y,300);tw(tk,qb.x-d*2,qb.y-2,300);sc.dl.forEach((a,i)=>{if(a!==tk)tw(a,qb.x+d*R(4,10),qb.y+(i-1.5)*6,320)});await wait(320);qb.down=1;tk.down=1;sfx.hit();await wait(600)}
-async function stuffAnim(sc){const d=sc.d,rb=sc.rb;sc.ball.carrier=rb;tw(rb,sc.x0-d*4,rb.y,300);tw(sc.dl[1],sc.x0-d*2,rb.y-3,300);tw(sc.lb[1],sc.x0,rb.y+4,330);await wait(340);rb.down=1;sc.dl[1].down=1;sfx.hit();await wait(600)}
-async function intAnim(sc){const d=sc.d,s=sc.s[0],px=sc.x0+d*110,py=MID-30;tw(sc.wr[0],px-d*12,py+4,600);tw(s,px,py,600);throwBall(sc,px,py,600,44);await wait(610);if(scene!==sc)return;sc.ball.carrier=s;tw(s,px-d*80,py+12,850);tw(sc.wr[0],px-d*70,py+14,950);await wait(1000)}
-async function kickAnim(sc,good){const d=sc.d,k=sc.rb,h=sc.qb;tw(k,h.x-d*3,h.y-2,300);await wait(320);sfx.hit();throwBall(sc,d>0?954:6,good?MID:MID+pick([-38,38]),1100,70);await wait(1250)}
-async function puntAnim(sc){throwBall(sc,clamp(sc.x0+sc.d*320,90,870),MID+R(-20,20),1300,80);await wait(1400)}
+function catchAnim(sc,g,td){return broadcast.play(sc,'pass',g,td)}
+function runAnim(sc,g,td){return broadcast.play(sc,'run',g,td)}
+function sackAnim(sc){return broadcast.play(sc,'sack')}
+function stuffAnim(sc){return broadcast.play(sc,'stuff')}
+function intAnim(sc){return broadcast.play(sc,'int')}
+function incAnim(sc){return broadcast.play(sc,'inc')}
+async function kickAnim(sc,good){sc.kickStart=performance.now();sfx.hut();const d=sc.d,k=sc.rb,h=sc.qb;tw(k,h.x-d*3,h.y-2,300);await wait(640);sfx.hit();throwBall(sc,d>0?954:6,good?MID:MID+pick([-38,38]),1100,70);await wait(1250)}
+async function puntAnim(sc){sc.punting=true;sc.kickStart=performance.now();sfx.hut();await wait(570);throwBall(sc,clamp(sc.x0+sc.d*320,90,870),MID+R(-20,20),1300,80);await wait(1400)}
 
 function update(){
  if(scene){const sc=scene;

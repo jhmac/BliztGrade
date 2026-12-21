@@ -292,7 +292,7 @@ function h2Q(m){const s=HG.st;s.play=m.play;s.blitz=m.blitz;s.phase='q';HG.pause
  if(q.kind==='ord')h2Ord();
  mountPlayCard(mine?m.play:'def',HG.cur);
  // Choices unlock when the clock starts, so nobody gets a head start
- setTimeout(()=>{const c=HG&&HG.cur;if(!c||c.qid!==m.qid||c.done)return;c.open=true;P.querySelectorAll('[data-a=h2ch],[data-a=h2cmp]').forEach(b=>b.disabled=false);if(c.q.kind==='ord')h2Ord();const h=$('#h2s');if(h)h.textContent='Go!';scene.mode='live';sfx.hut();crowdOn()},hut)}
+ setTimeout(()=>{const c=HG&&HG.cur;if(!c||c.qid!==m.qid||c.done)return;c.open=true;P.querySelectorAll('[data-a=h2ch],[data-a=h2cmp]').forEach(b=>b.disabled=false);if(c.q.kind==='ord')h2Ord();const h=$('#h2s');if(h)h.textContent='Go!';scene.mode='live';crowdOn()},hut)}
 function h2Ord(){const c=HG.cur,q=c.q,n=q.items.length,lock=!c.open||c.done;
  $('#slots').innerHTML=HG.sel.length?HG.sel.map((i,k)=>`${k?'<span class="lt">&lt;</span>':''}<button class="chip" data-a="h2slot" data-i="${k}" ${lock?'disabled':''}>${q.items[i].h}</button>`).join(''):'<span class="note">Tap the smallest first…</span>';
  $('#chips').innerHTML=q.items.map((it,i)=>`<button class="chip" data-a="h2chip" data-i="${i}" ${HG.sel.includes(i)||lock?'disabled':''}>${it.h}</button>`).join('');$('#chk').disabled=HG.sel.length!==n||lock}
@@ -332,7 +332,6 @@ async function h2Result(r){const s=HG.st;if(!s)return;const g0=HG,c=HG.cur&&HG.c
  const html=`<div class="fb${good?'':' bad'}"><h3>${HL[k]||''}</h3>${r.a?`<div class="race">${row('a',r.a)}${row('b',r.b)}</div>`:''}<p class="out">${why}${extra}${pt}${r.blitz?' (Blitz was on.)':''}</p>${q&&!spec?`<div class="clip"><b>Coach's clipboard</b>${r.why}</div>`:''}${spec?`<p class="note" id="wcount"></p><button class="btn dk" data-a="lg-back">Stop watching</button>`:'<button class="btn go" data-a="h2next" id="nx">Next play</button>'}</div>${emoteBar()}`;
  if($('#fbx'))$('#fbx').innerHTML=html;else P.innerHTML=reveal+html;{const nx=$('#nx');if(nx&&innerWidth>=1000)nx.scrollIntoView({block:'nearest'})}
  const mine=!spec&&r[HG.side];if(q&&mine&&!mine.ok){const pk=c&&c.ans!=null?(q.kind==='mc'?q.choices[c.ans]:q.kind==='cmp'?esc(c.ans):c.ans.map(i=>q.items[i].h).join(' &lt; ')):null;openWork(q,pk,!c||c.none)}}
-async function incAnim(sc){const d=sc.d,w=sc.wr[0],px=sc.x0+d*96,py=MID-34;tw(w,px-d*6,py,550);throwBall(sc,px+d*14,py+6,600,28);await wait(620);w.down=1;await wait(500)}
 function h2Final(f){const g=HG.g,spec=HG.spec,win=f.w===LG.me,R0=f.recap;SCR='done';HG=null;crowdOff();
  if(!spec){if(win){boom(['#ffe14d','#fff',TM[pl(LG.me).team].p]);sfx.td(pl(LG.me).team)}else{sfx.whistle('long');sfx.bad()}}say(spec?`FINAL: ${pname(f.w).toUpperCase()} WINS.`:win?'YOU WIN!':`${pname(f.w).toUpperCase()} WINS.`);
  const mySide=g.a===LG.me?'a':'b',sa=f.sa,sb=f.sb;

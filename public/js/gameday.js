@@ -136,17 +136,19 @@ function kickScene(o){const recDir=o.recDir,d=-recDir,kickX=recDir>0?wx(65):wx(3
  Rv.forEach((a,i)=>{const row=i<5?0:i<8?1:2,n=[5,3,3][row],k=row===0?i:row===1?i-5:i-8;put(a,kickX+d*[90,200,330][row],FY0+30+k*(span-30)/Math.max(1,n-1)+(row===2?20:0),-d)});
  put(sc.s[0],retX,MID,-d);sc.kicker=sc.rb;sc.ret=sc.s[0];sc.K=K;sc.Rv=Rv;sc.recDir=recDir;sc.ball.carrier=null;sc.ball.x=kickX;sc.ball.y=MID;sc.ball.z=0;
  sc.ref=null;refOf(sc).x=refOf(sc).tx=kickX+d*40;sc.ref.y=sc.ref.ty=FY1-8;sc.night=GD.night;sc.crowdLv=.8;return sc}
-async function kickoffAnim(sc,o){const d=sc.d,rd=sc.recDir,k=sc.kicker,ret=sc.ret,spotX=wx(rd>0?o.spot:100-o.spot);
+async function kickoffAnim(sc,o){sc.kickStart=performance.now();const d=sc.d,rd=sc.recDir,k=sc.kicker,ret=sc.ret,spotX=wx(rd>0?o.spot:100-o.spot);
  tw(k,sc.ball.x-d*3,MID,520);await wait(540);tone(110,.09,'sine',.35);noise(.06,.2);cheer(.45);announce(o.say||"Here's the kick.");
  const deep=o.touchback?(rd>0?wx(-6):wx(106)):ret.x;throwBall(sc,deep,MID,1700,120);
  sc.K.forEach(a=>tw(a,lerp(a.x,deep,.72),lerp(a.y,MID,.35),1700));sc.Rv.forEach(a=>tw(a,a.x-rd*60,a.y,1300));tw(ret,deep,MID,1600);
  await wait(1760);
  if(o.touchback){ret.down=0;ban('TOUCHBACK','#fff',sc);announce('Touchback.');refSignal(sc,'td',1600);await wait(1500);return}
- sc.ball.carrier=ret;const dur=clamp(Math.abs(spotX-ret.x)*3.2,900,2600);tw(ret,o.td?(rd>0?wx(104):wx(-4)):spotX,MID+R(-22,22),o.td?dur+500:dur);
- sc.Rv.forEach(a=>tw(a,lerp(a.x,spotX,.85)-rd*R(6,30),a.y+R(-12,12),dur));sc.K.forEach(a=>tw(a,spotX+rd*R(4,26),lerp(a.y,MID,.6),dur));
- await wait(o.td?dur+520:dur);
+ // The return uses the same pursuit and contact sequence as a scrimmage run.
+ sc.ball.carrier=ret;
+ const view=sc.returnScene={...sc,x0:deep,d:rd,type:'run',lt0:null,ref:null};
+ await broadcast.play(view,'return',Math.abs(spotX-deep)/8,o.td);
+ if(scene!==sc)return;
+ ret.x=spotX;ret.y=MID;sc.ball.x=spotX;
  if(o.td){celebrate(sc);ban('TOUCHDOWN!','#ffe14d',sc);sfx.td(o.team);refSignal(sc,'td',2600);await wait(1500);return}
- const tk=sc.K.reduce((b,a)=>Math.abs(a.x-ret.x)+Math.abs(a.y-ret.y)<Math.abs(b.x-ret.x)+Math.abs(b.y-ret.y)?a:b);tw(tk,ret.x+rd*4,ret.y,160);await wait(170);ret.down=1;sfx.hit();
  ban(`RETURN TO THE ${o.spot>=50?(o.spot===50?'50':'OPP '+(100-o.spot)):o.spot}`,'#fff',sc);announce(o.after||`Returned to the ${o.spot>50?(100-o.spot)+' yard line, in their territory':o.spot+' yard line'}.`);await wait(1100)}
 
 /* ---------- halftime band ---------- */

@@ -103,7 +103,7 @@ let last='';
 function ask(mode){if(innerWidth<1000)scrollTo(0,0);const tier={kr:'easy',run:'easy',pass:'med',bomb:'hard',fg:'med',kick:'easy',two:'hard',def:'any'}[mode];
  const q=QB.make(pick(subs()),tier,last);last=q.cat;
  const ck=Math.max(6000,(G.clk||20)*1000-(mode==='bomb'?3000*Math.max(0,(G.bombRun||1)-1):0)),lim=ck+(q.kind==='ord'?ck:0),t0=performance.now()+700;
- G.cur={mode,q,t0,lim,done:0};G.sel=[];scene.lt0=t0;scene.ld=lim;setTimeout(()=>{if(G&&G.cur&&G.cur.q===q&&!G.cur.done){scene.mode='live';sfx.hut();crowdOn()}},650);
+ G.cur={mode,q,t0,lim,done:0};G.sel=[];scene.lt0=t0;scene.ld=lim;setTimeout(()=>{if(G&&G.cur&&G.cur.q===q&&!G.cur.done){scene.mode='live';crowdOn()}},650);
  let ui='';
  if(q.kind==='mc')ui=`<div class="choices${q.txt?' one':''}">${q.choices.map((h,i)=>`<button class="ch${q.txt?' txt':''}" data-a="ch" data-i="${i}"><span class="k">${i+1}</span><span>${h}</span></button>`).join('')}</div>`;
  if(q.kind==='cmp')ui=`<div class="choices" style="grid-template-columns:repeat(3,minmax(0,1fr))">${['<','=','>'].map(s=>`<button class="ch sym" data-a="cmp" data-v="${s}"><span>${esc(s)}</span></button>`).join('')}</div>`;

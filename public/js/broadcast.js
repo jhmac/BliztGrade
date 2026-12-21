@@ -80,101 +80,301 @@ const broadcast = (() => {
     }
     if(sc.night)drawNight(sc,W/2-center);
   }
-  // Choose a readable group of blockers and downfield routes. After the snap,
-  // blend their screen positions into the engine's tackle and catch targets.
-  function lineup(sc){
-    if(sc.band)return [];
-    if(sc.type==='kickoff')return [sc.rb,...sc.K.filter((_,i)=>i%2),...sc.Rv.filter((_,i)=>i%2===0),sc.ret].map(a=>[a]);
-    if(sc.los==null)return [[sc.qb],[sc.s[0]]];
-    if(sc.type==='kick')return [[sc.qb],[sc.rb],[sc.ol[1]],[sc.ol[4]],[sc.dl[1]],[sc.dl[3]]];
-    const run=sc.type==='run';
-    return [[run?sc.rb:sc.qb,-57,145],[sc.ol[1],-21,153],[sc.dl[1],-2,153],
-      [sc.ol[4],15,158],[sc.dl[3],36,158],[sc.wr[0],137,107],
-      [sc.cb[0],91,103],[sc.s[0],106,154],[sc.lb[1],9,88]];
+  // Distances are measured from the line of scrimmage, positive downfield.
+  // Every route uses the same play clock, including the pass and camera.
+  const set=new Image();
+  set.src='/set.webp';
+  const stances=[[78,157,354,293],[628,35,307,421],[1101,49,313,401],
+    [57,665,400,305],[575,565,380,402],[1144,563,285,408]];
+  const contact=new Image(), strides=new Image();
+  contact.src='/contact.webp';strides.src='/strides.webp';
+  const poses=[
+    [116,20,263,305],[549,60,383,261],[1060,15,344,306],
+    [41,387,352,255],[522,420,431,210],[1048,455,431,171],
+    [73,704,362,295],[629,692,255,307],[1130,720,291,280]
+  ];
+  const feet=[
+    [42,35,406,316,252],[537,28,275,391,679],[904,28,363,333,1090],[1416,32,281,387,1539],
+    [23,481,423,321,225],[536,478,286,394,680],[880,478,414,333,1080],[1398,481,302,389,1531]
+  ];
+  const progress=(t,a,b)=>clamp((t-a)/Math.max(.001,b-a),0,1);
+  const ease=u=>u*u*(3-2*u);
+  function plan(sc,kind,gain=0,td=false){
+    const returning=kind==='return',run=kind==='run'||kind==='stuff'||returning,sack=kind==='sack';
+    const loose=kind==='inc',pick=kind==='int';
+    const line=sc.d>0?wx(100)-sc.x0:sc.x0-wx(0);
+    const end=td?line+14:sack?-40:kind==="stuff"?-16:gain*8;
+    const target=pick||loose?Math.min(102,line+9):Math.max(0,end-Math.min(86,Math.max(10,end*.32)));
+    const exchange=returning?0:run?.62:0;
+    const arrival=run?exchange:sack?0:Math.max(1.15,.8+target/143);
+    const release=arrival-clamp((target+55)/250,.49,1.36);
+    const finish=returning?clamp(.64+end/133,1,4.9):sack?1.18:run?exchange+.48+Math.max(0,end)/120:
+      arrival+(pick?1.05:loose?.55:.28+(end-target)/125);
+    return {kind,run,returning,sack,loose,pick,td,end,target,exchange,release,arrival,finish,
+      duration:finish+(td||loose||pick?.35:.82)};
   }
-  function player(a,n,x,y,face,sc,carrier){
-    const sprint=n>=4&&n!==8;
-    const h=(y<95?33:36+(y-95)*.245)*Math.min(1.09,W/377);
-    const [sx,sy,sw,sh]=cells[n],w=h*sw/sh;
-    cx.save();cx.translate(x,y);
-    polygon([[-w*.4,-1],[w*.38,-1],[w*.12,3],[-w*.74,5],[-w*.9,3]],'#142f19c4');
-    if(carrier&&!a.down&&!sc.silent&&sc.mode!=='out'){
-      cx.save();cx.translate(0,-h-3);
-      polygon([[-5,-8],[5,-8],[0,0]],'#192317');polygon([[-4,-7],[4,-7],[0,-1]],'#ff6500');cx.restore();
+  async function play(sc,kind,gain,td){
+    if(!sc.silent&&kind!=="return")sfx.hut();
+    const seq=sc.sequence={...plan(sc,kind,gain,td),start:performance.now()};
+    const until=seconds=>wait(Math.max(0,seq.start+seconds*1000-performance.now()));
+    if(!seq.run&&!seq.sack){
+      await until(seq.release);
+      if(scene!==sc&&scene?.returnScene!==sc)return;
+      sfx.throw();
     }
-    cx.scale(face,1);
-    if(a.down){cx.translate(-h*.5,-w*.38);cx.rotate(Math.PI/2)}
-    else if(a.celeb&&!reduced.matches)cx.translate(0,-Math.abs(Math.sin(NOW*.01))*8);
-    else if(sprint&&sc.mode==='live'&&!reduced.matches){
-      for(let i=0;i<3;i++){
-        const dx=-w*.36-((i*9+NOW*.07)%18);
-        cx.fillStyle='#fff6dacb';cx.fillRect(dx-9,-h*(.25+i*.22),10+i*2,.65);
+    await until(seq.finish);
+    if(scene!==sc&&scene?.returnScene!==sc)return;
+    if(!seq.td&&!seq.loose&&!seq.pick)sfx.hit();
+    await until(seq.duration);
+    sc.ball.x=sc.x0+sc.d*(seq.pick?seq.target-82:seq.loose?seq.target:seq.end);
+  }
+  function normalPlay(sc){
+    const seq=sc.sequence||plan(sc,sc.type==='run'?'run':'pass',sc.type==='bomb'?36:15);
+    const {run,returning,sack,td,pick,loose,end,target,release,arrival,finish}=seq;
+    const time=seq.start?clamp((NOW-seq.start)/1000,0,seq.duration):0;
+    const t=Math.min(time,finish),post=time-finish;
+    const down=post>=0&&!td&&!loose&&!pick;
+    const d=sc.d,world=x=>sc.x0+d*x;
+    const u=progress(t,arrival,finish),step=progress(t,0,arrival);
+    const thrown=!run&&!sack&&t>=release;
+    const flight=progress(t,release,arrival);
+    const air=thrown&&t<arrival;
+    const smooth=(a,b)=>ease(progress(t,a,b));
+
+    const threat=td?Math.min(38,Math.max(12,end*.18)):0;
+    const snap=progress(t,0,.21);
+
+    const drop=smooth(.2,.62);
+    const qx=-40-(run||sack?0:10*drop),qy=118;
+    const backX=returning?end*u:t<arrival?lerp(-44,-31,step):lerp(-31,end,u*(.73+.27*u));
+    const backY=returning?120-12*Math.sin(u*Math.PI*2):t<arrival?lerp(145,123,ease(step)):123-10*Math.sin(Math.PI*u)+7*u;
+    const deep=sc.type==='bomb';
+    const routeX=lerp(-16,target,step*(.78+.22*step));
+    const routeY=81+26*ease(progress(step,deep?.59:.26,1));
+    let x=run?backX:sack?qx:lerp(target,end,u);
+    let y=run?backY:sack?qy:107+21*ease(u);
+    if(!run&&!sack&&t<arrival){x=routeX;y=routeY}
+    if(pick||loose){x=target+(pick?-82:32)*u;y=107+26*ease(u)}
+    const fall=down?ease(progress(post,0,.45)):0;
+    const ballX=run?(t<arrival?qx+9:x):sack?qx:!thrown?qx:air?lerp(qx+8,target+5,flight):x;
+    const focus=returning?ballX+45:run?lerp(22,ballX+38,smooth(.22,1.18)):sack?22-29*drop:
+      lerp(22,ballX+(pick?-26:24),smooth(release-.18,arrival+.08));
+    const zoom=returning?1:smooth(.23,Math.min(finish,run?1.35:arrival+.38));
+    scope=lerp(222,166,zoom);
+    center=clamp(world(focus),70,890);
+    cx.save();turf(sc);
+    if(!returning)stripe(sc.x0-.35,sc.x0+.35,top,H,'#fff7e1ae');
+    const actors=[];
+    function add(id,X,Y,dir=1,stride=0,scale=1){
+      actors.push({id,X,Y,dir,stride,scale});
+    }
+    const frame=offset=>reduced.matches?0:Math.floor(Math.abs(offset)/10)%4;
+    function wide(X,Y,dist,dir=1){
+      add(t<.066?31:[4,5,6,5][frame(dist)],X,Y,dir,dist,.92);
+    }
+    function defender(X,Y,dir,dist,lunging=false,stance=34){
+      add(dist<1?stance:lunging?13:25+frame(dist),X,Y,dir,dist,.95);
+    }
+    const carrier=(X,Y,dist)=>{
+      if(down)add(14+Math.min(3,Math.floor(post/.135)),X-7+fall*6,Y);
+      else if(td&&post>=0)add(19,X,Y);
+      else add(21+frame(dist),X,Y,1,dist);
+    };
+    if(returning){
+      carrier(x,y,x);
+      for(const [lead,lane] of [[72,86],[114,159]]){
+        const bx=lead+x*.55;
+        add(1,bx,lane);add(8,bx+15,lane,-1);
+      }
+      if(!down)defender(x-12-threat-(1-u)*35,lerp(155,y-2,ease(u)),1,x,!td&&u>.88);
+      defender(lerp(144,x-47,u),88,1,x);
+      defender(x*.86+56,154,-1,x);
+    }else{
+      // Shotgun doubles. The center and both outside receivers are on the line.
+      // Guards open the run lane or drop into a pocket with the tackles.
+      const push=smooth(.08,.88),drive=run?12:-8;
+      const fight=Math.sin(t*10)*1.2*smooth(0,.28);
+      for(let i=-2;i<=2;i++){
+        const X=-6+(drive-(run?0:Math.abs(i)*4))*push+fight;
+        const Y=118+i*11+Math.sign(i||-1)*push*(run?9:3);
+        add(t<.11?29:i%2?1:2,X,Y,1,0,.79);
+      }
+      for(const i of [-2,-1,1,2]){
+        const X=7+(drive-(run?0:Math.abs(i)*4))*push+fight;
+        const Y=118+i*12+Math.sign(i)*push*(run?10:3);
+        add(t<.12?32:8,X,Y,-1,0,.79);
+      }
+      // QB and offset back. A pass keeps the back in protection.
+      if(sack&&down)carrier(x,y,0);
+      else add(snap<1?30:run?(t<arrival?18:3):thrown?3:0,
+        qx-(run?9*u:0),qy-(run?13*u:0));
+      if(run&&t>=arrival)carrier(x,y,x+31);
+      else if(run)wide(backX,backY,step*26);
+      else add(t<.1?31:t<.53?4:1,-44+21*drop,145-7*drop,1,drop*26,.9);
+      // Two outside releases, a slot seam/slant, and the opposite shallow cross.
+      const travel=Math.max(0,t-.04)*82;
+      const outside=run?Math.min(29,travel):travel;
+      for(const edge of [-1,1]){
+        const lane=edge<0?63:173;
+        if(run&&outside===29)add(1,23,lane,1,0,.88);
+        else wide(-6+outside,lane, outside);
+        const cover=run?35:35+Math.max(0,travel-15);
+        if(run&&outside===29)add(8,cover,lane,-1,0,.88);
+        else defender(cover,lane,travel<15?-1:1,cover-35);
+      }
+      const cross=Math.min(1,travel/135);
+      wide(-16+travel*.8,156-(run?9:39)*ease(cross),travel);
+      if(run||sack)wide(-16+Math.min(52,travel),81,travel);
+      else if(t<arrival||loose||pick){
+        const track=routeX+u*21;
+        if(air&&flight>.8)add(7,track,routeY);
+        else wide(track,routeY-13*u,track+16);
+      }else carrier(x,y,x-target);
+      // Nickel, two linebackers and split safeties behind the four rushers.
+      const read=smooth(.13,.61);
+      if(run||sack){
+        const pursuit=progress(t,.08,finish);
+        const reach=sack?lerp(28,-51,pursuit):lerp(28,end-12-threat,ease(pursuit));
+        const cut=sack?0:42*Math.sin(Math.PI*pursuit);
+        if(!down)defender(reach-cut,lerp(108,y-2,pursuit),pursuit<.58?-1:1,
+          pursuit*96,!td&&pursuit>.88,33);
+        defender(31+12*read+u*30,138+12*read,read<.35?-1:1,read*20+u*30,false,33);
+        defender(25+Math.min(26,travel*.52),81,travel<5?-1:1,Math.min(26,travel*.52));
+        const approach=lerp(98,td?end-35:Math.max(end+15,62),smooth(.25,finish));
+        defender(approach,91+read*4,-1,Math.abs(approach-98));
+        defender(approach+7,149-9*read,-1,Math.abs(approach-98));
+      }else{
+        const trail=routeX+lerp(41,-23,ease(step));
+        const chase=lerp(trail,x-12-threat,u);
+        if(!down)defender(chase,lerp(routeY-9*smooth(0,.28),y-2,u),step<.18?-1:1,
+          step*(target+18)+u*58,!td&&!pick&&!loose&&u>.81);
+        defender(28+Math.min(46,travel*.5),108-8*read,1,Math.min(46,travel*.5),false,33);
+        defender(31+Math.min(42,travel*.4),138-10*read,1,Math.min(42,travel*.4),false,33);
+        if(pick){
+          if(t<arrival)defender(lerp(98,target,step),lerp(91,107,ease(step)),-1,step*52);
+          else add(25+frame(82*u),x,y,-1,82*u);
+        }else{
+          const sx=lerp(98,target+27,step);
+          defender(lerp(sx,x-28,u),91-6*step+17*u,u>.02||target<71?-1:1,
+            Math.abs(sx-98)+u*58);
+        }
+        const deepX=lerp(105,Math.max(88,target-22),step);
+        defender(deepX+u*33,149+6*step,deepX<105&&u===0?-1:1,Math.abs(deepX-105)+u*33);
       }
     }
-    cx.scale(n===8?-1:1,1);
-    cx.drawImage(roster,sx*.75,sy*.75,sw*.75,sh*.75,-w/2,-h,w,h);
-    cx.restore();
-    if(carrier&&n!==0)drawBall({ball:{x:x+face*w*.27,y:y-h*.43+12,z:0}},0);
-  }
-  function draw(sc){
-    if(!sc||!roster.naturalWidth||!stands.naturalWidth)return false;
-    const normal=sc.los!=null&&sc.type!=='kick';
-    const dt=clamp(NOW-stamp,0,60);stamp=NOW;
-    if((sc.mode==="out"||sc.ball.fly)&&!sc.release)sc.release=NOW;
-    const blend=sc.release?clamp((NOW-sc.release)/380,0,1):0;
-    scope=265;
-    const direction=sc.d||1;
-    const focal=normal?sc.x0+direction*37:sc.type==='kickoff'?sc.ball.x+direction*52:sc.x0;
-    const target=clamp(lerp(focal,sc.ball.x,normal&&sc.ball.carrier===sc.qb?0:blend),scope*.34,960-scope*.34);
-    center=previous===sc?lerp(center,target,1-Math.exp(-dt/72)):target;
-    previous=sc;
-    cx.save();turf(sc);
-    if(sc.band)drawBand(sc,W/2-center);
-    const rows=lineup(sc);
-    const b=sc.ball;
-    if(!(normal&&sc.type==='run'&&blend===0)&&b.carrier&&!rows.some(([a])=>a===b.carrier))rows.push([b.carrier]);
-    const t=Number.isFinite(sc.lt0)?clamp((NOW-sc.lt0)/sc.ld,0,1):0;
-    const placed=rows.map(([a,dx,y],i)=>{
-      const catching=a===sc.wr[0]&&b.fly;
-      const rushing=a===sc.rb&&normal&&sc.type==='run';
-      const runner=dx!==undefined&&i>=5;
-      const shift=runner?22*(t-.5):rushing?32*t:0;
-      const route=clamp(sc.x0+direction*(dx+shift),13,947);
-      const moving=runner||rushing||a.down||a.tw||a===b.carrier&&sc.type==="run";
-      const travel=moving?blend:0;
-      const X=dx===undefined?a.x:lerp(route,a.x,travel);
-      const Y=dx===undefined?a.y:lerp(y,clamp(a.y,84,164),travel);
-      let py=dx===undefined?72+(Y-42)*.77:Y;
-      if(sc.type==='kick'&&i>=2)py+=(i%2?19:-17);
-      if(sc.type==="kickoff"&&a!==sc.kicker)py=clamp(py,79,170);
-      const carrier=a===b.carrier || (rushing&&blend===0);
-      const offense=sc.type==="kickoff"?a.k===sc.def:a.k===sc.off;
-      const frame=reduced.matches||sc.mode!=='live'&&!a.mv?0:[0,1,2,1][Math.floor(NOW/145+i)%4];
-      let n=offense?(catching?7:4+frame):9+frame;
-      if(a===sc.qb&&normal)n=carrier?0:3;
-      else if(normal&&a.role==='ol')n=a===sc.ol[1]?1:2;
-      else if(normal&&a.role==='dl'&&!a.tw)n=8;
-      else if(sc.type==="kickoff"&&carrier)n=4+frame;
-      if(normal&&a===sc.s[0]&&blend<.6)n=11;
-      if(normal&&a===sc.lb[1]&&blend<.6)n=9;
-      const face=runner&&blend<.6?direction:a.face;
-      return {a,n,x:project(X,py),y:py,face,carrier};
-    });
-    for(const {a,n,x,y,face,carrier} of placed.sort((a,b)=>a.y-b.y)){
-      player(a,n,x,y,face,sc,carrier);
+    const paintX=(X,Y)=>project(world(X),Y);
+    const height=Y=>(19+clamp(Y-63,0,110)*.049+zoom*10)*Math.min(1.12,W/320);
+    const mark=run&&t<arrival||!run&&!thrown||sack?[qx,qy]:[x,y];
+    paintActors(actors,paintX,height,d);
+    if(!returning&&snap<1){
+      const fx=paintX(-36*snap,118);
+      drawBall({ball:{x:fx,y:129-11*snap,z:0}},0);
     }
-    if(!b.carrier&&b.y>0){
-      const x=project(b.x,b.y);
-      drawBall({ball:{...b,x,z:Math.min(b.z,Math.max(0,b.y-22))}},0);
+    if(!sc.silent&&!down&&!air&&!loose&&post<0){
+      const px=paintX(...mark),py=mark[1]-height(mark[1])-5;
+      polygon([[px-5,py-8],[px+5,py-8],[px,py]],'#132014');
+      polygon([[px-4,py-7],[px+4,py-7],[px,py-1]],'#ff6500');
     }
-    if(!sc.silent){
-      updateShake(sc);drawFlag(sc,W/2-center);
-      if(!sc.band&&(sc.coin||sc.ref?.sig&&sc.ref.sEnd>NOW))drawRef(sc,W/2-center);
-      drawCoin(sc);
+    if(air||loose&&t>=arrival||pick&&t>=arrival){
+      const by=air?lerp(qy-19,90,flight)-Math.sin(Math.PI*flight)*31:
+        pick?y-17:lerp(82,119,ease(u))-Math.abs(Math.sin(2*Math.PI*u))*6;
+      const px=paintX(ballX,air?lerp(qy,107,flight):y);
+      cx.save();cx.translate(px,by);cx.scale(2.1,2.1);
+      drawBall({ball:{x:0,y:12,z:0}},0);cx.restore();
     }
+    if(!sc.silent){updateShake(sc);drawFlag(sc,W/2-center)}
     drawBanner(sc);
     for(const p of fx){cx.fillStyle=p.c;cx.fillRect(p.x,p.y,1.6,1.6)}
-    cx.restore();return true;
+    cx.restore();
   }
-  return {draw};
+  function paintActors(actors,paintX,height,d){
+    for(const a of actors.sort((a,b)=>a.Y-b.Y)){
+      const {id,X,Y,dir,stride}=a,px=paintX(X,Y),h=height(Y)*a.scale;
+      if(px< -90||px>W+90)continue;
+      let sheet,sx,sy,sw,sh,scale,origin;
+      if(id>=29){
+        sheet=set;[sx,sy,sw,sh]=stances[id-29];scale=h/410;origin=sw/2;
+      }else if(id<12){
+        sheet=roster;[sx,sy,sw,sh]=cells[id];scale=h/sh;origin=sw/2;
+      }else if(id<21){
+        sheet=contact;[sx,sy,sw,sh]=poses[id-12];scale=h/298;
+        origin=id>=14&&id<=17?sw*.61:sw*.5;
+      }else{
+        sheet=strides;[sx,sy,sw,sh,origin]=feet[id-21];scale=h/372;origin-=sx;
+      }
+      const moving=id>=21&&id<29||id>=4&&id<=6;
+      const lift=moving&&!reduced.matches?Math.abs(Math.sin(stride*Math.PI/22))*h*.045:0;
+      cx.save();cx.translate(px,Y);
+      cx.fillStyle='#0d2b19a6';cx.beginPath();cx.ellipse(-h*.18,1,h*.53,h*.079,-.1,0,7);cx.fill();
+      cx.scale(d*dir*(id===8||id===20||id>=32?-1:1),1);
+      const k=sheet.naturalWidth/(id<21||id>=29?1536:1774);
+      const shoe=id>=21&&id<29&&id%2===1?h*.09:lift;
+      cx.drawImage(sheet,sx*k,sy*k,sw*k,sh*k,-origin*scale,-sh*scale-shoe,sw*scale,sh*scale);
+      cx.restore();
+    }
+  }
+  function special(sc){
+    const d=sc.d,world=x=>sc.x0+d*x;
+    const t=sc.kickStart==null?0:Math.max(0,(NOW-sc.kickStart)/1000);
+    const punt=sc.punting,fg=sc.type==='kick',ko=sc.type==='kickoff';
+    const drop=progress(t,0,.25),rush=ease(progress(t,0,.48));
+    const flight=sc.ball.fly||t>(ko?.52:punt?.57:.64);
+    const focus=fg?-9:punt?-12:ko?51:0;
+    const follow=flight?ease(progress(t,ko?.52:punt?.57:.64,1.12)):0;
+    center=clamp(lerp(world(focus),sc.ball.x,follow),66,894);
+    scope=ko?277:239;
+    cx.save();turf(sc);
+    const actors=[];
+    function put(id,X,Y,dir=1,stride=0,scale=.84){actors.push({id,X,Y,dir,stride,scale})}
+    const frame=Math.floor(t*11)%4;
+    const running=[4,5,6,5][frame];
+    if(sc.band)drawBand(sc,W/2-center);
+    else if(ko){
+      const distance=Math.max(0,t-.33)*155;
+      for(let i=0;i<10;i++){
+        const lane=65+i*12;
+        put(t>.34?25+frame:34,-10+distance,lane,1,distance,.63);
+        const depth=i%3===0?209:104;
+        put(distance?running:31,depth-distance*.27,lane,-1,distance*.27,.65);
+      }
+      put(t?25+frame:33,-32+29*rush,119,1,rush*28);
+      put(flight?7:31,(sc.ret.x-sc.x0)*d,115,-1);
+    }else if(fg||punt){
+      for(let i=-3;i<=3;i++){
+        put(t>.13?1:29,-6-3*rush,118+i*11,1,0,.72);
+        put(t>.13?8:32,7-3*rush,118+i*11,-1,0,.72);
+      }
+      for(const side of [-1,1]){
+        put(t>.12?2:31,-17,118+side*44,1,0,.7);
+        put(t?25+frame:34,10-38*rush,118+side*49,-1,rush*38,.72);
+        put(33,44-17*rush,118+side*16,-1);
+      }
+      put(29,-58,118);
+      put(t?running:31,-84+rush*21,140-13*rush,1,rush*26);
+    }else{
+      put(30,-17,120);put(33,17,120,-1);drawRef(sc,W/2-center);drawCoin(sc);
+    }
+    const paintX=(X,Y)=>project(world(X),Y);
+    const height=Y=>26*Math.min(1,W/270);
+    paintActors(actors,paintX,height,d);
+    if(ko||fg||punt){
+      const px=flight?project(sc.ball.x,118):paintX(ko?0:-56*drop,118);
+      const py=flight?sc.ball.y-sc.ball.z+3:127;
+      drawBall({ball:{x:px,y:Math.max(28,py),z:0,fly:sc.ball.fly}},0);
+    }
+    if(!sc.silent){updateShake(sc);drawFlag(sc,W/2-center)}
+    drawBanner(sc);
+    for(const p of fx){cx.fillStyle=p.c;cx.fillRect(p.x,p.y,1.6,1.6)}
+    cx.restore();
+  }
+  function draw(sc){
+    if(!sc||![roster,stands,set,strides,contact].every(img=>img.naturalWidth))return false;
+    if(sc.returnScene){
+      sc.returnScene.banner=sc.banner;sc.returnScene.flag=sc.flag;
+      normalPlay(sc.returnScene);
+    }else if(sc.los!=null&&sc.type!=='kick'&&!sc.punting)normalPlay(sc);
+    else special(sc);
+    return true;
+  }
+  return {draw,play};
 })();
