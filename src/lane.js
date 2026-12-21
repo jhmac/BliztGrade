@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const RULES = require('../public/lane/rules.js');
 const SIM = require('./lane-sim');
-const { tok, limiter } = require('./util');
+const { tok, limiter, wrap } = require('./util');
 
 const MAX_MATCHES = 300;          // whole server, so a flood can't eat the CPU
 const TICKET_MS = 5 * 60 * 1000;
@@ -11,7 +11,7 @@ const TICKET_MS = 5 * 60 * 1000;
 module.exports = function lane(ctx) {
   const { app, io, QB, STARTER } = ctx;
   const matches = new Map();      // match id -> { m, sock, key, user, pausedAt }
-  const tickets = new Map();      // ticket -> { user, until }
+  const tickets = new Map();      // ticket -> { user, until, src }
   const startLimit = limiter(30, 3600e3);
 
   // Which subjects a player can pick: the built-in list, plus any study pack they name by id
@@ -33,21 +33,40 @@ module.exports = function lane(ctx) {
 
   /* ---- sign-in: the page trades its signed-in session for a short ticket the socket can use ---- */
   app.get('/api/lane/info', (req, res) => res.json({ name: RULES.GAME_NAME, subjects: subjects(), worlds: Object.keys(RULES.WORLDS).map(k => ({ id: k, name: RULES.WORLDS[k].name })), heroes: Object.keys(RULES.HEROES).map(k => ({ id: k, ...RULES.HEROES[k] })), bots: Object.keys(RULES.BOT).map(k => ({ id: k, name: RULES.BOT[k].name })) }));
-  app.post('/api/lane/ticket', (req, res) => {
+  app.post('/api/lane/ticket', wrap(async (req, res) => {
     let user = 'guest';
     if (ctx.authMode === 'clerk') { user = ctx.userOf(req); if (!user) return ctx.bad(res, 'Sign in to play.', 401); }
     if (!startLimit(user === 'guest' ? 'ip:' + req.ip : user)) return ctx.bad(res, 'That\'s a lot of battles this hour. Take a break and try again soon.', 429);
-    const t = tok(12); tickets.set(t, { user, until: Date.now() + TICKET_MS });
+    // A league battle: the server fixes the subject and the rival, and the result counts for this week
+    let src = null;
+    if (req.body && req.body.league) {
+      if (!ctx.seasons) return ctx.bad(res, 'Not available', 404);
+      src = await ctx.seasons.source('lane', req.body.league);
+      if (src.error) return ctx.bad(res, src.error);
+    }
+    const t = tok(12); tickets.set(t, { user, until: Date.now() + TICKET_MS, src });
     res.json({ ticket: t });
-  });
+  }));
   setInterval(() => { const now = Date.now(); for (const [k, v] of tickets) if (v.until < now) tickets.delete(k); }, 60e3).unref();
 
   const nsp = io.of('/lane');
   const emitOut = (M) => {
     const m = M.m;
+    if (M.src) track(M);
     for (const o of m.out) if (M.sock) M.sock.emit('lane:' + o.ev, o.data);
     m.out = [];
   };
+  // League battles: remember which question each prompt was, report every graded answer, then the final score
+  function track(M) {
+    for (const o of M.m.out) {
+      if (o.side !== 'a') continue;
+      if (o.ev === 'q') { const Q = M.m.p.a.q; if (Q && Q.q && Q.qid === o.data.qid) M.asked.set(Q.qid, Q.q); }
+      else if (o.ev === 'result') {
+        const q = M.asked.get(o.data.qid); M.asked.delete(o.data.qid);
+        if (q && !o.data.timeout) M.src.record(q, o.data.ok).catch(e => console.error('lane record', e.message));
+      } else if (o.ev === 'end' && M.src.finish) o.data.league = M.src.finish({ points: o.data.trophies, right: o.data.you.right });
+    }
+  }
   function end(id) { const M = matches.get(id); if (!M) return; matches.delete(id); if (M.sock) M.sock.data.match = null; }
 
   nsp.on('connection', sock => {
@@ -59,15 +78,17 @@ module.exports = function lane(ctx) {
       if (!T || T.until < Date.now()) return ack({ ok: false, err: 'Your sign-in ticket ran out. Refresh the page.' });
       tickets.delete(String(msg.ticket));
       if (matches.size >= MAX_MATCHES) return ack({ ok: false, err: 'The arena is full right now. Try again in a minute.' });
-      const subject = (await subjectOk(msg.subject)) ? msg.subject : 'math';
-      const level = RULES.BOT[msg.bot] ? msg.bot : 'normal';
-      const scene = ['deploy', 'overtime', 'lowend', 'victory', 'review'].includes(msg.scene) ? msg.scene : null;
+      const src = T.src;
+      const subject = src ? null : (await subjectOk(msg.subject)) ? msg.subject : 'math';
+      const level = !T.src && RULES.BOT[msg.bot] ? msg.bot : 'normal'; // everyone in a league faces the same rival
+      const scene = !T.src && ['deploy', 'overtime', 'lowend', 'victory', 'review'].includes(msg.scene) ? msg.scene : null;
       if (sock.data.match) end(sock.data.match);
       const id = tok(8), key = tok(16);
-      const m = SIM.createMatch({ id, scene, makeQuestion: makeQuestion(subject), sides: { a: { kind: 'human', name: 'You', deck: Array.isArray(msg.deck) ? msg.deck.slice(0, 8).map(String) : null, hero: String(msg.hero || '') }, b: { kind: 'bot', level } } });
-      const M = { m, sock, key, user: T.user, subject, last: Date.now(), pausedAt: null };
+      const m = SIM.createMatch({ id, scene, makeQuestion: src ? (side, tier) => src.make(tier) : makeQuestion(subject), sides: { a: { kind: 'human', name: 'You', deck: Array.isArray(msg.deck) ? msg.deck.slice(0, 8).map(String) : null, hero: String(msg.hero || '') }, b: { kind: 'bot', level } } });
+      const M = { m, sock, key, user: T.user, subject, src, asked: new Map(), last: Date.now(), pausedAt: null };
+      const subjectName = src ? src.title : QB.SUBJECTS[subject].name;
       matches.set(id, M); sock.data.match = id;
-      ack({ ok: true, id, key, you: 'a', deck: m.p.a.deck, hero: m.p.a.hero, foeHero: m.p.b.hero, foe: m.p.b.name, subject: QB.SUBJECTS[subject].name, rules: RULES.GAME_NAME });
+      ack({ ok: true, id, key, you: 'a', deck: m.p.a.deck, hero: m.p.a.hero, foeHero: m.p.b.hero, foe: m.p.b.name, subject: subjectName, rules: RULES.GAME_NAME });
       if (scene === 'review') {
         // A finished match with a few real missed questions, for checking the review screen
         for (let i = 0; i < 3; i++) { const q = makeQuestion(subject)('a', 'med'); const r = require('./answer').reveal(q); m.p.a.missed.push({ prompt: q.prompt, show: SIM.showOf(q), ...r }); }
@@ -104,7 +125,7 @@ module.exports = function lane(ctx) {
       if (!M || !crypto.timingSafeEqual(Buffer.from(String(msg.key || '').padEnd(32).slice(0, 32)), Buffer.from(M.key))) return ack({ ok: false });
       if (M.sock && M.sock !== sock) M.sock.data.match = null;
       M.sock = sock; M.pausedAt = null; M.last = Date.now(); sock.data.match = M.m.id;
-      ack({ ok: true, foe: M.m.p.b.name, subject: QB.SUBJECTS[M.subject].name, q: M.m.p.a.q && M.m.p.a.q.q ? { qid: M.m.p.a.q.qid, lim: M.m.p.a.q.lim, left: M.m.p.a.q.lim - (M.m.time - M.m.p.a.q.at), q: QB.pub(M.m.p.a.q.q) } : null });
+      ack({ ok: true, foe: M.m.p.b.name, subject: M.src ? M.src.title : QB.SUBJECTS[M.subject].name, q: M.m.p.a.q && M.m.p.a.q.q ? { qid: M.m.p.a.q.qid, lim: M.m.p.a.q.lim, left: M.m.p.a.q.lim - (M.m.time - M.m.p.a.q.at), q: QB.pub(M.m.p.a.q.q) } : null });
     });
     sock.on('disconnect', () => { const M = matches.get(sock.data.match); if (M && M.sock === sock) { M.sock = null; M.pausedAt = Date.now(); } });
   });

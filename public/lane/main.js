@@ -2,6 +2,7 @@
 import { W, H, LANE_Y, CASTLE_Y, X, TEAM, unitPos, buildBackground, drawWaterfall, drawWeather, drawSpire, drawCastle, drawUnit, drawCardIcon, drawCompanion, drawPowerIcon, star4, WORLDS } from './art.js';
 import { sfxx, wake, musicStart, musicStop, duck, setSound, setMusic, SND } from './sound.js';
 import { SPRITES, loadArt } from './sprites.js';
+import * as league from './league.js';
 
 const R = window.LANE_RULES;
 const box = $('#box'), cv = $('#cv'), ctx = cv.getContext('2d');
@@ -460,6 +461,7 @@ async function lobby() {
     dx.appendChild(b);
   }
   syncDeck();
+  league.lobby();
   if (SCENE && !S.sceneRan) { S.sceneRan = true; start(); }
 }
 const escHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -471,7 +473,7 @@ async function start() {
   wake(); $('#lerr').textContent = ''; $('#goB').disabled = true;
   try {
     const head = typeof authHeader === 'function' ? await authHeader() : {};
-    const r = await fetch('/api/lane/ticket', { method: 'POST', headers: { 'content-type': 'application/json', ...head }, body: '{}' });
+    const r = await fetch('/api/lane/ticket', { method: 'POST', headers: { 'content-type': 'application/json', ...head }, body: JSON.stringify(league.ticketBody()) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Could not start a battle.');
     const res = await new Promise(ok => sock.emit('lane:start', { ticket: j.ticket, subject: S.setup.subject, bot: S.setup.bot, scene: SCENE, deck: S.setup.deck, hero: S.setup.hero }, ok));
@@ -549,7 +551,7 @@ function showEnd(r) {
     const title = { win: 'Victory!', loss: 'Defeat', draw: 'Draw!' }[r.result];
     $('#endT').innerHTML = `<span class="star">✦</span> ${title} <span class="star">✦</span>`;
     const why = r.reason === 'castle' ? (r.result === 'win' ? 'You knocked down the castle!' : 'Your castle fell. Rematch?') : r.result === 'draw' ? 'Even after overtime. So close!' : `Time! Tower damage: you ${r.you.damage}%, ${escHtml(r.foe.name)} ${r.foe.damage}%.`;
-    $('#endSub').innerHTML = `${why}<br><b style="color:var(--gold)">+${r.trophies} practice trophies</b> <span style="opacity:.75">(practice rounds aren't saved yet)</span>`;
+    $('#endSub').innerHTML = `${why}<br><b style="color:var(--gold)">+${r.trophies} ${r.league ? 'league' : 'practice'} trophies</b> <span style="opacity:.75">(${league.endNote(r)})</span>`;
     $('#endStats').innerHTML = [[r.you.right, 'right answers'], [r.you.best, 'best streak'], [r.you.deployed, 'units sent'], [`${r.you.damage}%`, 'tower damage']].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
     $('#revB').textContent = r.review.length ? `Review (${r.review.length})` : 'Review';
     $('#revB').disabled = !r.review.length;
