@@ -1,0 +1,322 @@
+{
+  "worlds": {
+    "bloomhaven": {
+      "background": "worlds/bloomhaven.webp"
+    },
+    "glassjungle": {
+      "background": "worlds/glassjungle.webp"
+    },
+    "goldenmonsoon": {
+      "background": "worlds/goldenmonsoon.webp"
+    },
+    "sunspire": {
+      "background": "worlds/sunspire.webp"
+    }
+  },
+  "units": {
+    "beetle": {
+      "frame": [
+        160,
+        144
+      ],
+      "anchor": [
+        80,
+        134
+      ],
+      "scale": 0.5,
+      "anims": {
+        "idle": {
+          "row": 0,
+          "frames": 4,
+          "fps": 5
+        },
+        "walk": {
+          "row": 1,
+          "frames": 6,
+          "fps": 10
+        },
+        "attack": {
+          "row": 2,
+          "frames": 4
+        }
+      },
+      "attackMs": 320,
+      "a": "units/beetle-a.webp",
+      "b": "units/beetle-b.webp"
+    },
+    "archer": {
+      "frame": [
+        160,
+        144
+      ],
+      "anchor": [
+        80,
+        134
+      ],
+      "scale": 0.5,
+      "anims": {
+        "idle": {
+          "row": 0,
+          "frames": 4,
+          "fps": 5
+        },
+        "walk": {
+          "row": 1,
+          "frames": 6,
+          "fps": 10
+        },
+        "attack": {
+          "row": 2,
+          "frames": 4
+        }
+      },
+      "attackMs": 320,
+      "a": "units/archer-a.webp",
+      "b": "units/archer-b.webp"
+    },
+    "rex": {
+      "frame": [
+        160,
+        144
+      ],
+      "anchor": [
+        80,
+        134
+      ],
+      "scale": 0.5,
+      "anims": {
+        "idle": {
+          "row": 0,
+          "frames": 4,
+          "fps": 5
+        },
+        "walk": {
+          "row": 1,
+          "frames": 6,
+          "fps": 10
+        },
+        "attack": {
+          "row": 2,
+          "frames": 4
+        }
+      },
+      "attackMs": 320,
+      "a": "units/rex-a.webp",
+      "b": "units/rex-b.webp"
+    },
+    "elder": {
+      "frame": [
+        288,
+        256
+      ],
+      "anchor": [
+        144,
+        246
+      ],
+      "scale": 0.5,
+      "anims": {
+        "idle": {
+          "row": 0,
+          "frames": 4,
+          "fps": 5
+        },
+        "walk": {
+          "row": 1,
+          "frames": 6,
+          "fps": 10
+        },
+        "attack": {
+          "row": 2,
+          "frames": 4
+        }
+      },
+      "attackMs": 320,
+      "a": "units/elder-a.webp",
+      "b": "units/elder-b.webp"
+    },
+    "koi": {
+      "frame": [
+        160,
+        144
+      ],
+      "anchor": [
+        80,
+        134
+      ],
+      "scale": 0.5,
+      "anims": {
+        "idle": {
+          "row": 0,
+          "frames": 4,
+          "fps": 5
+        },
+        "walk": {
+          "row": 1,
+          "frames": 6,
+          "fps": 10
+        },
+        "attack": {
+          "row": 2,
+          "frames": 4
+        }
+      },
+      "attackMs": 320,
+      "a": "units/koi-a.webp",
+      "b": "units/koi-b.webp"
+    },
+    "mender": {
+      "frame": [
+        160,
+        144
+      ],
+      "anchor": [
+        80,
+        134
+      ],
+      "scale": 0.5,
+      "anims": {
+        "idle": {
+          "row": 0,
+          "frames": 4,
+          "fps": 5
+        },
+        "walk": {
+          "row": 1,
+          "frames": 6,
+          "fps": 10
+        },
+        "attack": {
+          "row": 2,
+          "frames": 4
+        }
+      },
+      "attackMs": 320,
+      "a": "units/mender-a.webp",
+      "b": "units/mender-b.webp"
+    }
+  },
+  "castles": {
+    "a": {
+      "image": "castles/living.webp",
+      "ruin": "castles/living-ruin.webp",
+      "anchor": [
+        220,
+        453
+      ],
+      "scale": 0.5
+    },
+    "b": {
+      "image": "castles/clockwork.webp",
+      "ruin": "castles/clockwork-ruin.webp",
+      "anchor": [
+        220,
+        453
+      ],
+      "scale": 0.5
+    }
+  },
+  "spires": {
+    "a": {
+      "image": "spires/spire-a.webp",
+      "ruin": "spires/spire-a-ruin.webp",
+      "anchor": [
+        70,
+        289
+      ],
+      "scale": 0.5
+    },
+    "b": {
+      "image": "spires/spire-b.webp",
+      "ruin": "spires/spire-b-ruin.webp",
+      "anchor": [
+        70,
+        289
+      ],
+      "scale": 0.5
+    }
+  },
+  "companions": {
+    "a": {
+      "frame": [
+        160,
+        160
+      ],
+      "anchor": [
+        80,
+        150
+      ],
+      "scale": 0.5,
+      "anims": {
+        "idle": {
+          "row": 0,
+          "frames": 4,
+          "fps": 5
+        },
+        "happy": {
+          "row": 1,
+          "frames": 6,
+          "fps": 10
+        },
+        "sad": {
+          "row": 2,
+          "frames": 4,
+          "fps": 5
+        },
+        "cheer": {
+          "row": 3,
+          "frames": 6,
+          "fps": 10
+        }
+      },
+      "sheet": "companions/lumuff.webp"
+    },
+    "b": {
+      "frame": [
+        160,
+        160
+      ],
+      "anchor": [
+        80,
+        150
+      ],
+      "scale": 0.5,
+      "anims": {
+        "idle": {
+          "row": 0,
+          "frames": 4,
+          "fps": 5
+        },
+        "happy": {
+          "row": 1,
+          "frames": 6,
+          "fps": 10
+        },
+        "sad": {
+          "row": 2,
+          "frames": 4,
+          "fps": 5
+        },
+        "cheer": {
+          "row": 3,
+          "frames": 6,
+          "fps": 10
+        }
+      },
+      "sheet": "companions/tock.webp"
+    }
+  },
+  "heroes": {
+    "kaia": {
+      "portrait": "heroes/kaia.webp"
+    },
+    "bramble": {
+      "portrait": "heroes/bramble.webp"
+    },
+    "zephyr": {
+      "portrait": "heroes/zephyr.webp"
+    },
+    "sol": {
+      "portrait": "heroes/sol.webp"
+    }
+  }
+}

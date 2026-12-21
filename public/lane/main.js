@@ -287,7 +287,14 @@ function draw(now, dt) {
   if (S.shake > 0.3 && !reduce) { c.translate((Math.random() - 0.5) * S.shake, (Math.random() - 0.5) * S.shake); }
   S.shake *= Math.pow(0.002, dt / 1000);
   c.drawImage(BG, 0, 0, W, H);
+  c.save();
+  if (SPRITES.background(S.setup.world)) {
+    c.beginPath();
+    for (const [top, height] of [[82,120],[310,70],[485,35]]) c.rect(574,top,135,height);
+    c.clip();
+  }
   drawWaterfall(c, now, reduce);
+  c.restore();
   drawWeather(c, now, S.setup.world, reduce);
   // bridges glow when it's time to pick one
   if (S.pane === 'd' && S.window) {
@@ -316,8 +323,16 @@ function draw(now, dt) {
     if (it.comp) { const M = it.M, k = Math.min(1, (now - M.at) / 1200); if (k >= 1) M.mood = 'idle'; drawCompanion(c, it.comp, it.comp === 'a' ? 186 : W - 186, 478, now, reduce && M.mood !== 'idle' ? 'idle' : M.mood, k, 1); continue; }
     if (it.s) { const s = it.s; if (s.kind === 'castle') drawCastle(c, s.side, s.x, s.y, s.hp / s.max, s.dead, s.awake, now, s.hitAt); else drawSpire(c, s.side, s.x, s.y, s.hp / s.max, s.dead, now, s.hitAt); continue; }
     const u = it.u;
+    if (SPRITES.img['unit:' + u.type + ':' + u.side]) {
+      c.save(); c.translate(u.sx,u.sy+2);
+      c.fillStyle = TEAM[u.side].main; c.strokeStyle='#fff'; c.lineWidth=1.5;
+      c.beginPath();
+      if (u.side === 'a') c.ellipse(0,0,14,5,0,0,Math.PI*2);
+      else { c.moveTo(-16,0); c.lineTo(0,-6); c.lineTo(16,0); c.lineTo(0,6); c.closePath(); }
+      c.fill(); c.stroke(); c.restore();
+    }
     drawUnit(c, u.type, u.side, u.sx, u.sy, { t: now + u.seed, walk: u.moving ? 1 : 0, atk: now - u.atk, hit: now - u.hit, born: now - u.born, f: u.side === 'a' ? 1 : -1 });
-    if (u.hp < u.max) { const w = u.type === 'elder' ? 46 : 30, top = { beetle: 34, archer: 62, rex: 58, elder: 116 }[u.type]; bar(c, u.side, u.sx, u.sy - top, w, u.hp / u.max); }
+    if (u.hp < u.max) { const w = u.type === 'elder' ? 46 : 30, top = { beetle: 34, archer: 62, rex: 61, elder: 116, koi: 84, mender: 49 }[u.type]; bar(c, u.side, u.sx, u.sy - top, w, u.hp / u.max); }
   }
   // projectiles
   S.shots = S.shots.filter(p => now - p.t0 < p.d);
@@ -430,14 +445,20 @@ async function lobby() {
   chips($('#bots'), INFO.bots, S.setup.bot, 'bot');
   if (!R.WORLDS[S.setup.world]) S.setup.world = 'bloomhaven';
   chips($('#worlds'), Object.keys(R.WORLDS).map(id => ({ id, name: R.WORLDS[id].name })), S.setup.world, 'world');
-  for (const b of $('#worlds').children) b.addEventListener('click', () => { BG = null; });
+  for (const b of $('#worlds').children) {
+    const image = SPRITES.background(b.dataset.id);
+    if (image) b.style.backgroundImage = 'linear-gradient(0deg,#061333ed,transparent),url(' + image.src + ')';
+    b.addEventListener('click', () => { BG = null; });
+  }
   // heroes
   if (!R.HEROES[S.setup.hero]) S.setup.hero = 'kaia';
   const hx = $('#heroes'); hx.innerHTML = '';
   for (const [id, h] of Object.entries(R.HEROES)) {
     const b = document.createElement('button'); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(id === S.setup.hero));
     b.innerHTML = `<canvas width="80" height="80"></canvas><span><b>${escHtml(h.name)} · ${escHtml(h.powerName)}</b><small>${escHtml(h.tip)}</small></span>`;
-    drawPowerIcon(b.querySelector('canvas').getContext('2d'), h.power, 40, 40, 28, true);
+    const portrait = SPRITES.portrait(id);
+    if (portrait) b.querySelector('canvas').getContext('2d').drawImage(portrait,0,0,80,80);
+    else drawPowerIcon(b.querySelector('canvas').getContext('2d'), h.power, 40, 40, 28, true);
     b.onclick = () => { S.setup.hero = id; store('kr-hero', id); for (const o of hx.children) o.setAttribute('aria-checked', String(o === b)); };
     hx.appendChild(b);
   }
@@ -512,7 +533,7 @@ function paintHero(lit) {
   const cv2 = heroB.querySelector('canvas'), c = cv2.getContext('2d');
   c.clearRect(0, 0, 88, 88);
   const img = SPRITES.portrait(S.hero);
-  if (img) { c.globalAlpha = lit ? 1 : 0.55; c.drawImage(img, 0, 0, 88, 88); c.globalAlpha = 1; }
+  if (img) { c.globalAlpha = lit ? 1 : 0.84; c.drawImage(img, 0, 0, 88, 88); c.globalAlpha = 1; }
   else drawPowerIcon(c, S.power, 44, 44, 30, lit);
 }
 function syncHero(h) {
@@ -566,5 +587,10 @@ $('#revB').onclick = revealReview;
 $('#againB').onclick = () => start();
 $('#backB').onclick = () => backToLobby();
 
-loadArt().then(() => { BG = null; });
+loadArt().then(() => {
+  BG = null;
+  for (const b of document.querySelectorAll('[data-unit]')) drawCardIcon(b.querySelector('canvas'), b.dataset.unit);
+  if (S.phase === 'lobby' && INFO) lobby();
+  else if (S.hero) paintHero(heroB.classList.contains('ready'));
+});
 lobby();

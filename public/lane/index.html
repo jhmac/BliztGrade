@@ -60,22 +60,23 @@
           <div id="subj" class="chips" role="radiogroup" aria-label="Study subject"></div>
           <div class="lab">Practice rival</div>
           <div id="bots" class="chips" role="radiogroup" aria-label="Practice rival"></div>
+          <div class="lab">Choose your arena</div>
+          <div id="worlds" class="chips" role="radiogroup" aria-label="World"></div>
         </div>
         <div>
           <div class="lab">Your hero</div>
           <div id="heroes" class="heroes" role="radiogroup" aria-label="Hero"></div>
           <div class="lab">Your 4 units <span class="hint" id="deckN"></span></div>
           <div id="deck" class="deckpick" role="group" aria-label="Pick 4 units"></div>
-          <div class="lab">World <span class="hint">(just the look)</span></div>
-          <div id="worlds" class="chips" role="radiogroup" aria-label="World"></div>
+
         </div>
       </div>
       <div class="row"><button class="big go" id="goB">Battle!</button></div>
-      <ul class="how">
+      <details><summary>How to play</summary><ul class="how">
         <li><b>Right answer</b> = energy. Fast and right = a bonus.</li>
         <li><b>Then tap a bridge</b> to send a unit. Or save your energy for a big one.</li>
         <li><b>Wrong answer</b> = a 2 second pause and the right answer. Slow and right always beats fast and wrong.</li>
-      </ul>
+      </ul></details>
     </div>
     <div class="row small"><a href="/" class="lnk">← Football</a><button class="lnk" id="motionB" aria-pressed="false">Reduce motion: off</button><button class="lnk" id="soundB" aria-pressed="true">Sound: on</button><button class="lnk" id="musicB" aria-pressed="true">Music: on</button></div>
     <p class="err" id="lerr" aria-live="polite"></p>

@@ -47,8 +47,16 @@ SPRITES.draw = (c, type, side, s) => {
   else frame(c, img, spec, s.walk ? 'walk' : 'idle', s.t);
   return true;
 };
+// Footprints for the painted pieces. Ground contact stays fixed during hops.
+function footprint(c, x, y, w, h) {
+  c.save(); c.translate(x,y); c.scale(w,h);
+  const shade = c.createRadialGradient(0,0,0,0,0,1);
+  shade.addColorStop(0,'#10102ec7'); shade.addColorStop(.7,'#10102e75'); shade.addColorStop(1,'#10102e00');
+  c.fillStyle=shade; c.fillRect(-1,-1,2,2); c.restore();
+}
 SPRITES.companion = (c, side, x, y, t, mood, k) => {
   const img = SPRITES.img['companion:' + side]; if (!img) return false;
+  footprint(c,x,y,31,7);
   c.save(); c.translate(x, y); if (side === 'b') c.scale(-1, 1);
   frame(c, img, SPRITES.man.companions[side], mood === 'spin' ? 'cheer' : mood, t, null);
   c.restore(); return true;
@@ -57,6 +65,7 @@ SPRITES.building = (c, kind, side, x, y, dead) => {
   const img = SPRITES.img[`${kind}${dead ? '-ruin' : ''}:${side}`]; if (!img) return false;
   const spec = (SPRITES.man[kind === 'castle' ? 'castles' : 'spires'] || {})[side] || {};
   const sc = spec.scale || 1, [ax, ay] = spec.anchor || [img.width / 2, img.height];
+  footprint(c,x,y-3,img.width*sc*.6,kind==='castle'?19:9);
   c.drawImage(img, x - ax * sc, y - ay * sc, img.width * sc, img.height * sc);
   return true;
 };

@@ -361,6 +361,7 @@ export function drawUnit(c, type, side, x, y, s) {
   c.translate(lunge * s.f, drop - bob);
   c.scale(sx * s.f, sy);
   const hit = s.hit < 140;
+  if (hit && SPRITES.img['unit:' + type + ':' + side]) c.filter = 'brightness(1.8)';
   if (SPRITES.draw && SPRITES.draw(c, type, side, s)) { c.restore(); return; }
   ({ beetle, archer, rex, elder, koi, mender })[type](c, side, s, hit);
   c.restore();
@@ -542,6 +543,15 @@ export function drawCardIcon(cv, type) {
   cv.width = 92 * d; cv.height = 92 * d; c.scale(d, d);
   const g = c.createRadialGradient(46, 46, 6, 46, 46, 50); g.addColorStop(0, '#5a7fd0'); g.addColorStop(1, '#1d2a4a');
   c.fillStyle = g; c.fillRect(0, 0, 92, 92);
+  const sprite = SPRITES.img['unit:' + type + ':a'];
+  if (sprite) {
+    const [fw,fh] = SPRITES.man.units[type].frame;
+    const zoom = {beetle:2.45, archer:1.25, rex:1.3, elder:.69, koi:1.9, mender:1.78}[type];
+    const k = zoom * SPRITES.man.units[type].scale;
+    c.drawImage(sprite,0,0,fw,fh,46-fw*k/2,85-(fh-10)*k,fw*k,fh*k);
+    star4(c,82,11,7,'#ffda60','#704211',1);
+    return;
+  }
   const sc = { beetle: 1.6, archer: 1.35, rex: 1.05, elder: 0.72, koi: 1.25, mender: 1.6 }[type];
   c.save(); c.translate(type === 'rex' ? 50 : 44, type === 'koi' ? 112 : 84); c.scale(sc, sc);
   drawUnit(c, type, 'a', 0, 0, { t: 0, walk: 0, atk: 999, hit: 999, born: 999, f: 1 });
