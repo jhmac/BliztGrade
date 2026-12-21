@@ -62,13 +62,80 @@ SPRITES.companion = (c, side, x, y, t, mood, k) => {
   frame(c, img, SPRITES.man.companions[side], mood === 'spin' ? 'cheer' : mood, mood === 'idle' ? t : k * 1200, null);
   c.restore(); return true;
 };
+function courtyard(c,x,y,side){
+  c.save();c.translate(x,y);if(side==='b')c.scale(-1,1);
+  const warm=side==='b';
+  const path=[[-150,-113],[77,-113],[129,-93],[145,-51],[145,32],[110,72],[62,85],[-85,85],[-150,61]];
+  function layer(d,color){
+    c.beginPath();for(const [a,b] of path)c.lineTo(a,b+d);
+    c.closePath();c.fillStyle=c.strokeStyle=color;c.lineWidth=16;c.lineJoin='round';c.stroke();c.fill();
+  }
+  c.shadowColor='#1e152b99';c.shadowBlur=14;c.shadowOffsetY=8;
+  layer(17,'#382f37');c.shadowColor='transparent';
+  layer(13,warm?'#a65c38':'#776354');layer(6,'#524049');layer(2,'#ffdfa1');layer(0,'#826047');
+  c.clip();
+  for(let j=-9;j<7;j++)for(let i=-5;i<6;i++){
+    const a=i*30+(j%2)*15,b=j*15;
+    c.fillStyle=(warm?['#cf915c','#d99b66','#e0a972','#d9a371']:['#d0b384','#dfc494','#d6b982','#e1cba5'])[(i*i+j*j+j+32)%4];
+    c.beginPath();c.roundRect(a,b,29.5,14.6,2);c.fill();
+    c.fillStyle='#fff0ba80';c.fillRect(a+2,b,25,1.3);
+  }
+  const g=c.createLinearGradient(0,-44,0,90);
+  g.addColorStop(0,'#47273756');g.addColorStop(.52,'#5c303538');g.addColorStop(.8,'#ffedb122');g.addColorStop(1,'#75453355');
+  c.fillStyle=g;c.fillRect(-160,-120,320,220);
+  c.restore();
+}
+// Build into the terrain. The lower course overlaps the painted cut edge.
+function masonry(c,x,y,side,castle,front){
+  c.save();c.translate(x,y);
+  if(!castle)c.scale(.29,.46);
+  const warm=side==='b';
+  function block(x,y,w,h,fill,r=2){
+    c.fillStyle=fill;c.beginPath();c.roundRect(x,y,w,h,r);c.fill();
+  }
+  if(!front){
+    if(castle)courtyard(c,0,0,side);
+    footprint(c,0,17,167,46);
+    block(-122,-25,244,51,'#3f3543',17);
+    block(-122,-31,244,47,warm?'#bd815a':'#a49488',17);
+    for(let i=-5;i<5;i++)for(let j=0;j<2;j++)block(i*23,-24+j*17,22,16,warm?'#e4ac71':'#e4d0aa');
+    footprint(c,0,0,132,18);
+  }else{
+    block(-116,-2,232,23,'#483139',6);
+    for(let j=0;j<2;j++)for(let i=0;i<12;i++){
+      const xx=-114+19*i+(j?2:0);
+      block(xx,j*9,18,8,(warm?['#ab6942','#89503b','#bd7b48']:['#98867a','#776c70','#ab9883'])[(i+j*2)%3]);
+      block(xx,j*9,18,2,warm?'#eeb168':'#e6d5b3');
+    }
+    block(-119,-4,238,5,'#604137');block(-119,-5,238,3,'#ffe1a4');
+    if(castle){
+      const gate=warm?-20:20;
+      for(let j=0;j<6;j++){
+        const r=18+2*j;
+        block(gate-r,j*5-4,2*r,7,'#55383a');
+        block(gate-r,j*5-5,2*r,4,warm?'#d59255':'#c6ad94');
+        block(gate-r,j*5-5,2*r,1.4,'#ffe1aa');
+      }
+      for(const d of [-1,1])for(let j=0;j<26;j++){
+        const a=d*(66+j*2),b=16+Math.cos(j*.63)*5;
+        footprint(c,a,b+4,12,6);
+        for(const [dy,r,col] of [[0,7,'#234735'],[-3,6,'#508236'],[-6,4,'#aabc45']]){
+          c.fillStyle=col;c.beginPath();c.arc(a,b+dy,r,0,Math.PI*2);c.fill();
+        }
+        if(j%3===0)block(a-2,b-9,5,5,warm?'#ffad37':'#ffaaba',3);
+      }
+    }
+  }
+  c.restore();
+}
 SPRITES.building = (c, kind, side, x, y, dead) => {
   const img = SPRITES.img[`${kind}${dead ? '-ruin' : ''}:${side}`]; if (!img) return false;
   const spec = (SPRITES.man[kind === 'castle' ? 'castles' : 'spires'] || {})[side] || {};
   const sc = spec.scale || 1, [ax, ay] = spec.anchor || [img.width / 2, img.height];
-  footprint(c,x,y-3,img.width*sc*.6,kind==='castle'?19:9);
+  masonry(c,x,y,side,kind==='castle',false);
   const sy = kind === 'spire' ? sc * .59 : sc;
   c.drawImage(img, x - ax * sc, y - ay * sy, img.width * sc, img.height * sy);
+  masonry(c,x,y,side,kind==='castle',true);
   return true;
 };
 SPRITES.portrait = hero => SPRITES.img['hero:' + hero] || null;

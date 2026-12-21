@@ -183,3 +183,4 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 .lane.sprint{background:linear-gradient(#99621a,#633511);color:#ffea94}
 .lane.sprint::after{content:"+25%";display:block;font-size:17px}
 .lanes .save{width:128px;font-size:18px}
+#banner.notice{top:76px;left:50%;right:auto;transform:translateX(-50%);font:700 17px system-ui;color:#fff3c3;-webkit-text-stroke:0;text-shadow:none;padding:6px 18px;background:#101d3bea;border:1px solid #ffce65;border-radius:24px;opacity:1;white-space:nowrap}

@@ -40,7 +40,7 @@ const syncSettings = () => {
   for (const b of [$('#soundB'), $('#soundB2')]) { b.textContent = `Sound: ${SND.on ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(SND.on)); }
   for (const b of [$('#musicB'), $('#musicB2')]) { b.textContent = `Music: ${SND.music ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(SND.music)); }
 };
-for (const id of ['#motionB', '#motionB2']) $(id).onclick = () => { reduce = !reduce; store('kr-reduce', reduce); syncSettings(); };
+for (const id of ['#motionB', '#motionB2']) $(id).onclick = () => { reduce = !reduce; camera.on=!reduce;syncCamera(); store('kr-reduce', reduce); syncSettings(); };
 for (const id of ['#soundB', '#soundB2']) $(id).onclick = () => { setSound(!SND.on); syncSettings(); };
 for (const id of ['#musicB', '#musicB2']) $(id).onclick = () => { setMusic(!SND.music); syncSettings(); };
 syncSettings();
@@ -185,8 +185,8 @@ cv.addEventListener('pointerdown', e => {
   if (S.pane !== 'd' || !S.window) return;
   const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) * H / r.height;
   if (y > 520) return;
-  const x = Math.max(10,Math.min(90,((e.clientX-r.left)*W/r.width-120)/10.4));
-  const distance = lane => Math.abs(y - point(S.setup.world,lane,x,deckTime).y);
+  const x = Math.max(10,Math.min(90,(camera.x+((e.clientX-r.left)*W/r.width-640)/camera.z-120)/10.4));
+  const distance = lane => Math.abs(camera.y+(y-290)/camera.z - point(S.setup.world,lane,x,deckTime).y);
   deployTo(R.LANES.slice().sort((a,b)=>distance(a)-distance(b))[0]);
 });
 addEventListener('keydown', e => {
@@ -221,8 +221,18 @@ function portal(x, y, side) {
 }
 function dust(x, y, n = 10, col = 'rgba(230,220,200,.8)') { for (let i = 0; i < (reduce ? n / 2 : n); i++) add({ k: 'dust', x: x + (Math.random() - 0.5) * 40, y: y + (Math.random() - 0.5) * 10, vx: (Math.random() - 0.5) * 60, vy: -20 - Math.random() * 40, g: 0, life: 0, max: 700 + Math.random() * 500, s: 8 + Math.random() * 12, col }); }
 let toastT = 0;
-function toast(msg) { const b = $('#banner'); b.style.fontSize = '40px'; b.textContent = msg; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => { b.style.fontSize = ''; }, 1100); }
-function bigBanner(msg) { const b = $('#banner'); b.style.fontSize = ''; b.textContent = msg; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); }
+function toast(msg) {
+  const b=$('#banner');
+  b.className='notice';b.textContent=msg;
+  clearTimeout(toastT);toastT=setTimeout(()=>{b.className=''},1500);
+}
+function bigBanner(msg) {
+  const b=$('#banner');
+  clearTimeout(toastT);b.textContent=msg;b.className='';
+  void b.offsetWidth;b.className='on';
+  toastT=setTimeout(()=>{b.className=''},1080);
+}
+
 
 /* ---------- applying server snapshots ---------- */
 function posOfId(id) {
@@ -245,7 +255,7 @@ function applySnap(sn, now) {
       if(!slot && !reduce) setTimeout(() => { dust(p.x, p.y + 12, 6); if (!reduce) S.shake = Math.max(S.shake, type === 'elder' ? 6 : 3); }, 220);
     }
     u.running=running;u.mark=mark;
-    u.prevRow=u.offset; u.row=row; u.px = u.cur ?? u.x; u.tx = x; u.t0 = now; u.hp = hp; u.moving = moving;
+    u.prevRow=u.row; u.row=row; u.px = u.tx; u.tx = x; u.t0 = now; u.hp = hp; u.moving = moving;
   }
 
   for (const [id, hp, awake] of sn.s) { const s = S.structs.get(id); if (s) { s.hp = hp; s.awake = !!awake; if (hp <= 0) s.dead = true; } }
@@ -320,32 +330,69 @@ function later(id, now, crit, sound) {
 /* ---------- drawing ---------- */
 
 const fallen = [], blasts = [];
-const camera={on:false,x:640,y:290,z:1};
-$('#focusB').onclick=()=>{
-  camera.on=!camera.on;
-  $('#focusB').setAttribute('aria-pressed',String(camera.on));
-  $('#focusB').textContent=camera.on?'Full map':'Zoom in';
-};
-function track(c,now,dt,choosing) {
-  // Keep deployment at 1:1 so the full field and all tap targets stay visible.
-  if(!camera.on || choosing || S.window || S.phase!=='live') {
-    camera.z=1; camera.x=640; camera.y=290; camera.id=null;
-    return;
+const camera={on:!reduce,x:640,y:290,z:1};
+function syncCamera(){
+  const b=$('#focusB');
+  b.setAttribute('aria-pressed',String(camera.on));
+  b.textContent=camera.on?'Full map':'Follow';
+  b.title=camera.on?'See all three routes':'Travel with the front line';
+}
+syncCamera();
+$('#focusB').onclick=()=>{camera.on=!camera.on;syncCamera()};
+const bound=(n,a,b)=>Math.max(a,Math.min(n,b));
+function track(c,now,dt){
+  const cam=camera, units=[...S.units.values()];
+  let x=640,y=290,zoom=1;
+  if(cam.on && S.phase==='live' && units.length){
+    // Stay with the current push through reinforcements. Reconsider when
+    // another route is under siege, or the tracked squad is wiped out.
+    const groups=R.LANES.map(lane=>{
+      const team=units.filter(u=>u.lane===lane);
+      const allies=team.filter(u=>u.side==='a'), foes=team.filter(u=>u.side==='b');
+      const front=allies.length?Math.max(...allies.map(u=>u.sx)):Math.min(...foes.map(u=>u.sx));
+      const engaged=team.some(u=>now-u.atk<850||now-u.hit<720);
+      const threat=foes.some(u=>u.sx<260);
+      const score=team.length?Math.min(5,team.length*.5)+(allies.length?5:0)+(engaged?4:0)+(threat?12:0)+(cam.lane===lane?7:0):-100;
+      return {lane,front,team,score,engaged,dir:allies.length?1:-1};
+    }).sort((a,b)=>b.score-a.score);
+    const g=groups[0];
+    cam.lane=g.lane;
+    const pack=g.team.filter(u=>Math.abs(u.sx-g.front)<146);
+    const mean=key=>pack.reduce((n,u)=>n+u[key],0)/pack.length;
+    const gate=bound((Math.abs(g.front-640)-300)/120,0,1);
+    x=.6*g.front+.4*mean('sx')+g.dir*(g.engaged?26:86);
+    y=(mean('sy')-33)*(1-gate)+gate*291;
+    zoom=(g.engaged?2.36:2.08)*(1-gate)+1.31*gate;
+    cam.until=now+900;
+  }else if(cam.on && S.phase==='live' && now<cam.until){
+    x=cam.x;y=cam.y;zoom=cam.z;
   }
-  let focus=S.units.get(camera.id);
-  if(!focus || now-camera.at>1800){
-    const units=[...S.units.values()];
-    const score=u=>(now-u.atk<1100?6:0)+(now-u.hit<900?3:0)+(u===focus?2:0)-Math.abs(u.sx-640)/520;
-    focus=units.sort((a,b)=>score(b)-score(a))[0];
-    camera.id=focus?.id; camera.at=now;
+  const smooth=reduce?1:1-Math.exp(-dt/380);
+  cam.z+=(zoom-cam.z)*(reduce?1:1-Math.exp(-dt/515));
+  const z=cam.z;
+  cam.x=bound(cam.x+(x-cam.x)*smooth,640/z,1280-640/z);
+  cam.y=bound(cam.y+(y-cam.y)*smooth,290/z,720-430/z);
+  c.translate(640,290);c.scale(z,z);c.translate(-cam.x,-cam.y);
+}
+// A stable overview keeps attacks on other roads visible in follow mode.
+function navigatorStrip(c){
+  if(camera.z<1.15)return;
+  c.save();c.translate(511,461);
+  c.fillStyle='#101c36e6';c.strokeStyle='#ffde87';c.lineWidth=1.6;
+  c.beginPath();c.roundRect(0,0,258,50,15);c.fill();c.stroke();
+  for(const [i,l] of R.LANES.entries()){
+    const y=12+i*13;
+    c.fillStyle=l===camera.lane?'#ffe29496':'#acbed460';c.fillRect(15,y-1,228,2);
+    for(const u of S.units.values())if(u.lane===l){
+      const x=15+228*u.tx/100;
+      if(u.side==='a'){c.fillStyle='#69cdff';c.beginPath();c.arc(x,y,4,0,Math.PI*2);c.fill()}
+      else{c.save();c.translate(x,y);c.rotate(.7854);c.fillStyle='#ff932e';c.fillRect(-3,-3,6,6);c.restore()}
+    }
   }
-  const k=reduce?1:1-Math.exp(-dt/460);
-  camera.z+=((focus?1.94:1)-camera.z)*k;
-  const z=camera.z;
-  const x=Math.max(640/z,Math.min(1280-640/z,focus?.sx??640));
-  const y=Math.max(290/z,Math.min(720-430/z,(focus?.sy??314)-24));
-  camera.x+=(x-camera.x)*k;camera.y+=(y-camera.y)*k;
-  c.translate(640,290);c.scale(z,z);c.translate(-camera.x,-camera.y);
+  c.strokeStyle='#fff';c.lineWidth=1;
+  const w=228/camera.z;
+  c.strokeRect(15+228*camera.x/1280-w/2,5,w,40);
+  c.restore();
 }
 function flash(kind,x,y,at){
   if(!Number.isFinite(x+y))return;
@@ -358,7 +405,7 @@ function draw(now, dt) {
   const c = ctx;
   c.save();
   const choosing=S.pane==='d' && S.window;
-  track(c,now,dt,choosing);
+  track(c,now,dt);
   if (S.shake > 0.3 && !reduce) { c.translate((Math.random() - 0.5) * S.shake, (Math.random() - 0.5) * S.shake); }
   S.shake *= Math.pow(0.002, dt / 1000);
   if(BG)c.drawImage(BG,0,0,W,H);
@@ -473,7 +520,7 @@ function draw(now, dt) {
     if(k>=1)blasts.splice(i,1);
     else impact(c,f.kind,f.x,f.y,k,reduce);
   }
-  if(choosing)markings(c,world,fast,deckTime,true);
+  if(choosing)markings(c,world,fast,deckTime,true,camera);
   // particles
   const f = dt / 1000;
   S.fx = S.fx.filter(p => (p.life += dt) < p.max);
@@ -496,6 +543,7 @@ function draw(now, dt) {
     c.globalAlpha = 1;
   }
   c.restore();
+  navigatorStrip(c);
 }
 const easeOut = k => 1 - (1 - k) * (1 - k);
 function bar(c, side, x, y, w, frac) {
@@ -525,7 +573,11 @@ function hud(now) {
 let lastT = performance.now();
 function frame(now) {
   const dt = Math.min(100, now - lastT); lastT = now;
-  while (S.queue.length && S.queue[0].due <= now) applySnap(S.queue.shift().sn, now);
+  while (S.queue.length && S.queue[0].due <= now) {
+    const {sn,due}=S.queue.shift();
+    applySnap(sn,now);
+    for(const u of S.units.values())u.t0=due;
+  }
   if(S.phase!=='lobby' || now-(S.lobbyFrame||-1000)>120){
     draw(now,dt);
     if(S.phase==='lobby')S.lobbyFrame=now;
@@ -659,9 +711,11 @@ async function start() {
   $('#goB').disabled = false;
 }
 function resetBattle() {
+  Object.assign(camera,{x:640,y:290,z:1,lane:null,until:0});
   S.comp = { a: { mood: 'idle', at: 0 }, b: { mood: 'idle', at: 0 } };
   S.units.clear(); fallen.length = blasts.length = 0; S.fx = []; S.shots = []; S.queue = []; S.snap = null; S.window = false; S.q = null; S.cdShown = null; lastE = -1;
   for (const [id, s] of STRUCTS) S.structs.set(id, { ...s, id, hp: s.max, awake: false, dead: false, hitAt: 0 });
+  for(const s of S.structs.values())if(s.lane)s.y=point(S.setup.world,s.lane,s.side==='a'?18:82).y-8;
   $('#ot').hidden = true; syncEnergy(R.ENERGY_START); syncCards();
 }
 function backToLobby() { sock.emit('lane:leave'); musicStop(); duck(false); S.match = null; resetBattle(); lobby(); }

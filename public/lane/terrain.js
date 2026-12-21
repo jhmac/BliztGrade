@@ -8,20 +8,36 @@ const themes={
 };
 const TAU=Math.PI*2;
 const ease=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
+// Sample the painted trails in a 520-wide reference space. The center span
+// joins the two banks. The approaches and building sites never bob.
+const trails={
+  bloomhaven:[
+    [49,148,88,110,125,91,156,96,195,91,220,69,300,68,355,104,395,91,432,110,471,148],
+    [49,148,86,139,125,141,154,127,194,126,260,146,320,119,357,136,395,141,434,139,471,148],
+    [49,148,90,169,125,186,155,175,195,165,255,192,320,159,358,182,395,189,431,167,471,148]],
+  glassjungle:[
+    [49,148,86,109,125,92,155,66,195,71,260,64,310,82,360,56,395,91,433,108,471,148],
+    [49,148,86,138,125,141,155,121,195,108,260,147,325,111,360,112,395,141,434,138,471,148],
+    [49,148,94,171,125,187,154,163,195,154,260,192,325,160,360,153,395,188,436,167,471,148]],
+  goldenmonsoon:[
+    [49,148,90,106,125,92,157,92,195,59,260,58,322,49,358,100,395,92,430,106,471,148],
+    [49,148,90,140,158,141,196,121,260,105,310,101,359,149,395,141,431,139,471,148],
+    [49,148,90,176,125,188,157,188,195,172,260,172,320,163,359,195,395,188,432,176,471,148]],
+  sunspire:[
+    [49,148,87,110,125,92,155,68,195,78,260,59,320,97,360,60,395,92,433,109,471,148],
+    [49,148,90,141,125,141,154,104,195,119,260,139,325,125,360,97,395,141,435,141,471,148],
+    [49,148,86,170,125,188,155,166,195,157,260,190,325,168,360,156,395,188,434,170,471,148]]
+};
 export function point(world,lane,x,ms=0){
-  const i=routes.indexOf(lane), z=Math.max(0,Math.min(x,100-x));
-  const shore=[225,344,459][i], t=ms*.001;
-  const gate=[269,340,411][i];
-  const profile={
-    bloomhaven:[148,305,449],glassjungle:[140,290,442],
-    goldenmonsoon:[152,309,453],sunspire:[144,296,451]
-  }[world]||[148,305,449];
-  const swing=world==='glassjungle'?Math.cos(t*1.18):Math.sin(t*.96);
-  const lift=i===1?26*swing:13*Math.sin(t*1.3+i);
-  const bend=(i===1?0:Math.sin((x-50)*.157)*[14,0,-12][i])*ease((z-21)/12);
-  const y=z<10?360+(gate-360)*ease(z/10):z<18?gate+(shore-gate)*ease((z-10)/8):
-    shore+(profile[i]-shore)*ease((z-18)/19)+lift*ease((z-23)/17)+bend;
-  return {x:120+10.4*x,y};
+  const i=routes.indexOf(lane), path=(trails[world]||trails.bloomhaven)[i];
+  const px=120+10.4*x, u=px*520/1280;
+  let j=2;
+  while(j<path.length-2 && path[j]<u)j+=2;
+  const f=(u-path[j-2])/(path[j]-path[j-2]);
+  const road=path[j-1]+(path[j+1]-path[j-1])*(.55*f+.45*ease(f));
+  const mix=ease((65-Math.abs(u-260))/44);
+  const span=[68,128,186][i]+1.4*Math.sin(ms*.0013+i);
+  return {x:px,y:(road+(span-road)*mix)*1280/520};
 }
 export function trace(c,w,l,a=0,b=100,t=0){
   c.beginPath();
@@ -111,12 +127,12 @@ function post(c,x,y,p,w,t){
 function deck(c,w,l,ms,p){
   const [,,,ink,rim,face,gold,gem]=p;
   const pts=[];
-  const n=36;
+  const n=16;
   for(let j=0;j<=n;j++){
-    const step=18+64*j/n;
+    const step=37+26*j/n;
     const {x,y}=point(w,l,step,ms);
     const q=ease((Math.min(step,100-step)-18)/19);
-    const h=21+q*(l==='center'?35:28);
+    const h=24+q*13;
     pts.push({x,y,h});
   }
   const top=pts.map(v=>[v.x,v.y-v.h]),low=pts.map(v=>[v.x,v.y+v.h]);
@@ -126,7 +142,7 @@ function deck(c,w,l,ms,p){
   c.translate(0,-10);poly(c,edge,ink,ink,8);
   c.translate(0,-6);poly(c,edge,rim,ink,3);
   c.translate(0,-8);poly(c,edge,face,ink,6);poly(c,edge,null,gold,3);
-  const sheen=c.createLinearGradient(310,0,970,0);
+  const sheen=c.createLinearGradient(505,0,775,0);
   for(const [at,col] of [[0,'#36113088'],[.22,'#fff58d2b'],[.39,'#69293a42'],[.58,'#fff9be50'],[.79,'#54214350'],[1,'#35144077']])sheen.addColorStop(at,col);
   poly(c,edge,sheen);
   for(let j=1;j<=n;j++){
@@ -145,11 +161,11 @@ function deck(c,w,l,ms,p){
     for(const yy of [y+6,a-6])oval(c,x+8,yy,2.2,1.7,ink);
   }
   for(const sign of [-1,1]){
-    for(let j=2;j<=34;j+=8){
-      const a=pts[j],b=pts[j+8];
-      if(l==='center' && Math.abs(a.x-640)<130)continue;
+    for(let j=1;j<=15;j+=7){
+      const a=pts[j],b=pts[j+7];
+      if(l==='center' && Math.abs(a.x-640)<89)continue;
       const y=a.y+a.h*sign;
-      if(b && (l!=='center'||Math.abs(b.x-640)>=130)){
+      if(b && (l!=='center'||Math.abs(b.x-640)>=89)){
         c.beginPath();c.moveTo(a.x,y-14);c.quadraticCurveTo((a.x+b.x)/2,(y+b.y+sign*b.h)*.5+9,b.x,b.y+sign*b.h-14);
         c.lineWidth=4;c.strokeStyle=ink;c.stroke();c.lineWidth=1.6;c.strokeStyle=gold;c.stroke();
       }
@@ -169,7 +185,7 @@ function deck(c,w,l,ms,p){
 function island(c,w,ms,p){
   const [deep,mid,foam,ink,rim,face,gold,gem]=p;
   const {x,y}=point(w,'center',50,ms);
-  c.save();c.translate(x,y);c.scale(1,.51);
+  c.save();c.translate(x,y);c.scale(.56,.32);
   oval(c,0,34,159,141,'#0d173994');
   oval(c,0,21,153,139,ink);
   c.save();c.rotate(ms*.00023);
@@ -205,13 +221,14 @@ function island(c,w,ms,p){
 }
 function drawCrossings(c,w,ms){
   const p=themes[w]||themes.bloomhaven;
-  gorge(c,w,ms*.001,p);
+  c.save();c.translate(640,0);c.scale(.38,1);c.translate(-640,0);
+  gorge(c,w,ms*.001,p);c.restore();
   for(const l of routes){
     deck(c,w,l,ms,p);
     if(l==='center')island(c,w,ms,p);
   }
 }
-export function markings(c,world,fast,time,select=false) {
+export function markings(c,world,fast,time,select=false,view=null) {
   c.save();
   c.lineCap='round';c.lineJoin='round';
   for(const lane of routes) {
@@ -231,11 +248,12 @@ export function markings(c,world,fast,time,select=false) {
     if(select){
       trace(c,world,lane,10,90,time);
       c.strokeStyle='#fff6a87f';c.lineWidth=35;c.stroke();
-      const p=point(world,lane,50,time);
+      const p=point(world,lane,view?(view.x-120)/10.4:50,time);
+      c.save();c.translate(p.x,p.y);c.scale(1/(view?.z||1),1/(view?.z||1));
       c.fillStyle='#12233bf0';c.strokeStyle=hot?'#ffcb42':'#fffbe6';c.lineWidth=2;
-      c.beginPath();c.roundRect(554,p.y-19,172,38,18);c.fill();c.stroke();
+      c.beginPath();c.roundRect(-86,-19,172,38,18);c.fill();c.stroke();
       c.font='bold 18px system-ui';c.textAlign='center';c.fillStyle=c.strokeStyle;
-      c.fillText(lane.toUpperCase()+(hot?'  +25%':''),640,p.y+6);
+      c.fillText(lane.toUpperCase()+(hot?'  +25%':''),0,6);c.restore();
     }
   }
   c.restore();
