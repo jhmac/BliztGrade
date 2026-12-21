@@ -530,7 +530,7 @@ function step(m, dtMs) {
     if (m.time >= R.COUNTDOWN_SEC * 1000) {
       m.phase = 'live';
       for (const side of ['a', 'b']) ask(m, side);
-      if (m.scene === 'victory') spawn(m, 'a', 'beetle', 'top');
+      if (m.scene === 'victory') spawn(m, 'a', 'rex', 'top'); // tough enough to reach the castle through its arrows
     }
     return;
   }
@@ -561,9 +561,25 @@ function step(m, dtMs) {
   }
 }
 
-// What one player is allowed to see right now. Never contains a correct answer.
+// Every player sees the battle from their own castle: they are side a, on the left, and the rival is on the right.
+// For the player in seat b that means trading sides, mirroring the field and trading tower ids.
+function seatView(m, side) {
+  if (side === 'a') return { side: s => s, x: x => x, id: id => id, event: e => e };
+  const half = m.structs.length / 2, towers = new Set(m.structs.map(s => s.id));
+  const id = n => (!towers.has(n) ? n : n > half ? n - half : n + half);
+  const event = e => {
+    const o = { ...e };
+    if (o.side) o.side = other(o.side);
+    if (o.dir) o.dir = -o.dir;
+    for (const k of ['id', 'from', 'to']) if (k in o) o[k] = id(o[k]);
+    return o;
+  };
+  return { side: other, x: x => 100 - x, id, event };
+}
+
+// What one player is allowed to see right now, from their own side. Never contains a correct answer.
 function snapshot(m, side) {
-  const P = m.p[side];
+  const P = m.p[side], see = seatView(m, side);
   return {
     elapsed:m.time, t: Math.max(0, Math.ceil(m.clock / 1000)), ms: Math.max(0, m.clock), phase: m.phase, ot: m.ot,
     cd: m.phase === 'countdown' ? Math.max(0, m.R.COUNTDOWN_SEC * 1000 - m.time) : 0,
@@ -572,10 +588,10 @@ function snapshot(m, side) {
     lock: P.lockUntil && !P.q ? Math.max(0, P.lockUntil - m.time) : 0,
     streak: P.ans.streak,
     hero: P.hero ? { charged: P.charged, run: P.heroRun, shield: P.shield, double: P.double, warp: Math.max(0, P.warpUntil - m.time) } : null,
-    u: m.units.map(u => [u.id, u.type, u.side, m.R.LANES.indexOf(u.lane), Math.round(u.x * 100) / 100, Math.max(0, Math.round(u.hp)), u.moving ? 1 : 0, u.slot, Math.round(u.row*100)/100, u.run?1:0,u.mark||0]),
+    u: m.units.map(u => [u.id, u.type, see.side(u.side), m.R.LANES.indexOf(u.lane), Math.round(see.x(u.x) * 100) / 100, Math.max(0, Math.round(u.hp)), u.moving ? 1 : 0, u.slot, Math.round(u.row*100)/100, u.run?1:0,u.mark||0]),
     foe: { hero: m.p[other(side)].hero, deck: m.p[other(side)].deck },
-    s: m.structs.map(s => [s.id, Math.max(0, Math.round(s.hp)), s.awake ? 1 : 0]),
-    ev: m.events,
+    s: m.structs.map(s => [see.id(s.id), Math.max(0, Math.round(s.hp)), s.awake ? 1 : 0]),
+    ev: m.events.map(see.event),
   };
 }
 function flushEvents(m) { m.events = []; }

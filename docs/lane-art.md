@@ -18,7 +18,7 @@ The loader is `public/lane/sprites.js`. Test any delivery at `/lane/` (and `/lan
 ```json
 {
   "worlds": {
-    "bloomhaven":    { "background": "worlds/bloomhaven.webp" },
+    "bloomhaven":    { "background": "worlds/bloomhaven.webp", "map": "worlds/bloomhaven-map.webp" },
     "glassjungle":   { "background": "worlds/glassjungle.webp" },
     "goldenmonsoon": { "background": "worlds/goldenmonsoon.webp" },
     "sunspire":      { "background": "worlds/sunspire.webp" }
@@ -62,6 +62,23 @@ Paint the arena **without** castles, spires, units or companions (the game place
 | Bottom bar (covered by the question bar) | y 520 to 720 |
 
 A waterfall or gorge between the bridges looks great; the game animates falling water and weather over it. Worlds: Bloomhaven (blossoms, floating islands, waterfall), Glass Jungle (stained-glass leaves, rainbow waterfall, tree houses), Golden Monsoon (purple dusk, floating pagodas, lanterns, rain), Sunspire Dunes (sand, palms, pyramids, oasis canal). Worlds are looks only; they never change the rules.
+
+### How the camera shows the background
+
+The battle camera (`public/lane/camera.js`) follows the fighting, zooms in up to about 2×, and tilts the painting so the bottom of the screen is nearer than the top. What that means for the art:
+
+- Paint at the full 2560 × 1440. Today's files are 836 × 468 paintings enlarged by software to 2048 × 1147, so they are sharp but short on real detail up close.
+- The game mirrors the painting a little way past the left, right and top edges. Avoid faces, writing or half-cut objects right at those edges.
+- Keep painting from the same angle as now. The tilt is added by the game, so don't add extra perspective.
+
+### The living-world map (one per world)
+
+`public/lane/living-ground.js` makes the painting move. It reads a second picture, listed as `"map"` next to `"background"`, that says what each part of the painting is. The file is two copies of the scene side by side, each the same shape as the background:
+
+- Left half: red = water (ripples and glints), green = leaves and flowers (sway in the wind), blue = height (tall things lean as the camera moves).
+- Right half: white = things that glow (lanterns, crystals, lit windows).
+
+Black means "leave this alone". Soft edges look best. Today's maps were guessed from the colors in each painting, so hand-painted ones will move more precisely. A world with no map, or a device without WebGL, shows the still painting.
 
 ## Units (one sheet per side: `-a` blue, `-b` orange)
 

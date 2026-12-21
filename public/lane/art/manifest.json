@@ -1,16 +1,20 @@
 {
   "worlds": {
     "bloomhaven": {
-      "background": "worlds/bloomhaven.webp"
+      "background": "worlds/bloomhaven.webp",
+      "map": "worlds/bloomhaven-map.webp"
     },
     "glassjungle": {
-      "background": "worlds/glassjungle.webp"
+      "background": "worlds/glassjungle.webp",
+      "map": "worlds/glassjungle-map.webp"
     },
     "goldenmonsoon": {
-      "background": "worlds/goldenmonsoon.webp"
+      "background": "worlds/goldenmonsoon.webp",
+      "map": "worlds/goldenmonsoon-map.webp"
     },
     "sunspire": {
-      "background": "worlds/sunspire.webp"
+      "background": "worlds/sunspire.webp",
+      "map": "worlds/sunspire-map.webp"
     }
   },
   "units": {
