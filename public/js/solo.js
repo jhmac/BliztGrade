@@ -113,11 +113,12 @@ async function ask(mode){if(innerWidth<1000)scrollTo(0,0);const tier={kr:'easy',
    const game=G;game.loading=true;
    P.innerHTML='<p class="lab">Calling the play…</p>';
    try{
-     const result=await api('/api/league/'+LG.code+'/drill',{subject:SEA.subjects[0],mode:'scrimmage',play:mode});
+     const result=await drillApi({subject:SEA.subjects[0],mode:'scrimmage',play:mode});
      if(game!==G)return;
      q=result.q;key=result.key;
    }catch(e){
      if(game!==G)return;
+     if(CLASS){game.loading=false;return show('Play interrupted','Could not get the next question. Check your connection.','Try again',()=>ask(mode))}
      toast('Practice offline. This play won’t earn XP.');
    }
    game.loading=false;
@@ -142,10 +143,10 @@ async function finish(ok,el,timeout){const c=G&&G.cur;if(!c||c.done)return;c.don
    G.grading=true;
    P.querySelectorAll('button').forEach(b=>b.disabled=true);
    try{
-     const result=await api('/api/league/'+LG.code+'/drill',{key:c.key,value});
+     const result=await drillApi({key:c.key,value});
      if(G!==g0)return;
      Object.assign(q,result.solution);ok=result.ok;PRAC.xp+=result.earned;
-     LG.training=result.report; c.earned=result.earned;
+     if(!CLASS)LG.training=result.report; c.earned=result.earned;
    }catch(e){
      if(G!==g0)return;
      G.grading=false; crowdOff();
@@ -159,7 +160,7 @@ async function finish(ok,el,timeout){const c=G&&G.cur;if(!c||c.done)return;c.don
  const picked=q.kind==='mc'&&el?q.choices[+el.dataset.i]:q.kind==='cmp'&&el?esc(el.dataset.v):q.kind==='ord'&&!timeout?G.sel.map(i=>q.items[i].h).join(' &lt; '):null;
  const f=clamp(ms/c.lim,0,1),r=resolve(ok,ok&&ms<(q.kind==='ord'?15000:6000),f,!!timeout);$('#fbx').innerHTML='<p class="lab">Play is live…</p>';
  await r.anim();crowdOff();sfx.whistle();if(G!==g0)return;hud();if(!ok)openWork(q,picked,timeout);
- $('#fbx').innerHTML=`<div class="fb${ok&&!r.flag?'':' bad'}"><h3>${timeout&&!r.flag?'Too slow!':r.h}</h3><p class="out">${r.t}</p><div class="clip"><b>Coach's clipboard ${c.key?'· +'+c.earned+' XP':''}</b>${q.why}</div><button class="btn go" data-a="next" id="nx">${r.btn||'Next play'}</button></div>`;
+ $('#fbx').innerHTML=`<div class="fb${ok&&!r.flag?'':' bad'}"><h3>${timeout&&!r.flag?'Too slow!':r.h}</h3><p class="out">${r.t}</p><div class="clip"><b>Coach's clipboard ${c.key&&!CLASS?'· +'+c.earned+' XP':''}</b>${q.why}</div><button class="btn go" data-a="next" id="nx">${r.btn||'Next play'}</button></div>`;
  G.next=r.next;if(r.flag)G.pens=(G.pens||0)+1;$('#nx').focus({preventScroll:true});if(innerWidth>=1000)$('#nx').scrollIntoView({block:'nearest'})}
 function resolve(ok,fast,f=.5,none=false){const m=G.cur.mode,sc=scene,me=TM[SEA.team],cols=[me.p,me.s,'#ffe14d','#fff'],num=myAv().num;
  const td_=async()=>{ban('TOUCHDOWN!','#ffe14d');sfx.td(SEA.team);boom(cols);refSignal(sc,'td',2600);announce(`Touchdown, ${school(SEA.team)}!`);await wait(1200)};

@@ -14,8 +14,11 @@ module.exports = function lane(ctx) {
   const tickets = new Map();      // ticket -> { user, until }
   const startLimit = limiter(30, 3600e3);
 
+  // School mode: only the class's released assignments, named 'class:<assignment id>' (src/classroom.js gameSource)
+  const school = !!ctx.classGames;
+  const classId = id => { const m = typeof id === 'string' && id.match(/^class:([a-f0-9]{6,16})$/); return m ? m[1] : null; };
   // Which subjects a player can pick: the built-in list, plus any study pack they name by id
-  const subjects = () => STARTER.LIST.filter(id => QB.SUBJECTS[id]).map(id => ({ id, name: QB.SUBJECTS[id].name }));
+  const subjects = () => school ? [] : STARTER.LIST.filter(id => QB.SUBJECTS[id]).map(id => ({ id, name: QB.SUBJECTS[id].name }));
   async function subjectOk(id) {
     if (typeof id !== 'string') return false;
     if (STARTER.isBuiltIn(id)) return !!QB.SUBJECTS[id];
@@ -35,7 +38,7 @@ module.exports = function lane(ctx) {
   app.get('/api/lane/info', (req, res) => res.json({ name: RULES.GAME_NAME, subjects: subjects(), worlds: Object.keys(RULES.WORLDS).map(k => ({ id: k, name: RULES.WORLDS[k].name })), heroes: Object.keys(RULES.HEROES).map(k => ({ id: k, ...RULES.HEROES[k] })), bots: Object.keys(RULES.BOT).map(k => ({ id: k, name: RULES.BOT[k].name })) }));
   app.post('/api/lane/ticket', (req, res) => {
     let user = 'guest';
-    if (ctx.authMode === 'clerk') { user = ctx.userOf(req); if (!user) return ctx.bad(res, 'Sign in to play.', 401); }
+    if (ctx.authMode === 'clerk' || school) { user = ctx.userOf(req); if (!user) return ctx.bad(res, 'Sign in to play.', 401); }
     if (!startLimit(user === 'guest' ? 'ip:' + req.ip : user)) return ctx.bad(res, 'That\'s a lot of battles this hour. Take a break and try again soon.', 429);
     const t = tok(12); tickets.set(t, { user, until: Date.now() + TICKET_MS });
     res.json({ ticket: t });
@@ -45,9 +48,21 @@ module.exports = function lane(ctx) {
   const nsp = io.of('/lane');
   const emitOut = (M) => {
     const m = M.m;
+    if (M.src) track(M);
     for (const o of m.out) if (M.sock) M.sock.emit('lane:' + o.ev, o.data);
     m.out = [];
   };
+  // Class games: remember which class question each prompt was, and send every graded answer to the readiness record
+  function track(M) {
+    for (const o of M.m.out) {
+      if (o.side !== 'a') continue;
+      if (o.ev === 'q') { const Q = M.m.p.a.q; if (Q && Q.q && Q.qid === o.data.qid) M.asked.set(Q.qid, Q.q); }
+      else if (o.ev === 'result') {
+        const q = M.asked.get(o.data.qid); M.asked.delete(o.data.qid);
+        if (q && !o.data.timeout) M.src.record(q, o.data.ok).catch(e => console.error('lane record', e.message));
+      }
+    }
+  }
   function end(id) { const M = matches.get(id); if (!M) return; matches.delete(id); if (M.sock) M.sock.data.match = null; }
 
   nsp.on('connection', sock => {
@@ -59,18 +74,26 @@ module.exports = function lane(ctx) {
       if (!T || T.until < Date.now()) return ack({ ok: false, err: 'Your sign-in ticket ran out. Refresh the page.' });
       tickets.delete(String(msg.ticket));
       if (matches.size >= MAX_MATCHES) return ack({ ok: false, err: 'The arena is full right now. Try again in a minute.' });
-      const subject = (await subjectOk(msg.subject)) ? msg.subject : 'math';
+      let src = null;
+      if (school) {
+        // A school battle always studies one of the student's own open assignments
+        if (!classId(msg.subject)) return ack({ ok: false, err: 'Open this game from your class page.' });
+        try { src = await ctx.classGames.gameSource(T.user, classId(msg.subject), msg.tz); }
+        catch (e) { return ack({ ok: false, err: e.status ? e.message : 'Could not load your class questions. Try again.' }); }
+      }
+      const subject = src ? null : (await subjectOk(msg.subject)) ? msg.subject : 'math';
       const level = RULES.BOT[msg.bot] ? msg.bot : 'normal';
       const scene = ['deploy', 'overtime', 'lowend', 'victory', 'review'].includes(msg.scene) ? msg.scene : null;
       if (sock.data.match) end(sock.data.match);
       const id = tok(8), key = tok(16);
-      const m = SIM.createMatch({ id, scene, makeQuestion: makeQuestion(subject), sides: { a: { kind: 'human', name: 'You', deck: Array.isArray(msg.deck) ? msg.deck.slice(0, 8).map(String) : null, hero: String(msg.hero || '') }, b: { kind: 'bot', level } } });
-      const M = { m, sock, key, user: T.user, subject, last: Date.now(), pausedAt: null };
+      const m = SIM.createMatch({ id, scene, makeQuestion: src ? (side, tier) => src.make(tier) : makeQuestion(subject), sides: { a: { kind: 'human', name: 'You', deck: Array.isArray(msg.deck) ? msg.deck.slice(0, 8).map(String) : null, hero: String(msg.hero || '') }, b: { kind: 'bot', level } } });
+      const M = { m, sock, key, user: T.user, subject, src, asked: new Map(), last: Date.now(), pausedAt: null };
+      const subjectName = src ? src.title : QB.SUBJECTS[subject].name;
       matches.set(id, M); sock.data.match = id;
-      ack({ ok: true, id, key, you: 'a', deck: m.p.a.deck, hero: m.p.a.hero, foeHero: m.p.b.hero, foe: m.p.b.name, subject: QB.SUBJECTS[subject].name, rules: RULES.GAME_NAME });
+      ack({ ok: true, id, key, you: 'a', deck: m.p.a.deck, hero: m.p.a.hero, foeHero: m.p.b.hero, foe: m.p.b.name, subject: subjectName, rules: RULES.GAME_NAME });
       if (scene === 'review') {
         // A finished match with a few real missed questions, for checking the review screen
-        for (let i = 0; i < 3; i++) { const q = makeQuestion(subject)('a', 'med'); const r = require('./answer').reveal(q); m.p.a.missed.push({ prompt: q.prompt, show: SIM.showOf(q), ...r }); }
+        for (let i = 0; i < 3; i++) { const q = m.makeQuestion('a', 'med'); const r = require('./answer').reveal(q); m.p.a.missed.push({ prompt: q.prompt, show: SIM.showOf(q), ...r }); }
         SIM.finish(m, 'b', 'castle'); emitOut(M); end(id);
       }
     });
@@ -104,7 +127,7 @@ module.exports = function lane(ctx) {
       if (!M || !crypto.timingSafeEqual(Buffer.from(String(msg.key || '').padEnd(32).slice(0, 32)), Buffer.from(M.key))) return ack({ ok: false });
       if (M.sock && M.sock !== sock) M.sock.data.match = null;
       M.sock = sock; M.pausedAt = null; M.last = Date.now(); sock.data.match = M.m.id;
-      ack({ ok: true, foe: M.m.p.b.name, subject: QB.SUBJECTS[M.subject].name, q: M.m.p.a.q && M.m.p.a.q.q ? { qid: M.m.p.a.q.qid, lim: M.m.p.a.q.lim, left: M.m.p.a.q.lim - (M.m.time - M.m.p.a.q.at), q: QB.pub(M.m.p.a.q.q) } : null });
+      ack({ ok: true, foe: M.m.p.b.name, subject: M.src ? M.src.title : QB.SUBJECTS[M.subject].name, q: M.m.p.a.q && M.m.p.a.q.q ? { qid: M.m.p.a.q.qid, lim: M.m.p.a.q.lim, left: M.m.p.a.q.lim - (M.m.time - M.m.p.a.q.at), q: QB.pub(M.m.p.a.q.q) } : null });
     });
     sock.on('disconnect', () => { const M = matches.get(sock.data.match); if (M && M.sock === sock) { M.sock = null; M.pausedAt = Date.now(); } });
   });

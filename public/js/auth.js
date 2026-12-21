@@ -8,7 +8,7 @@ AUTH.ready=(async()=>{try{const c=await fetch('/api/config').then(r=>r.json());A
   await window.Clerk.load({ui:{ClerkUI:window.__internal_ClerkUICtor},appearance:{variables:{colorPrimary:'#ffd21f',colorText:'#111'}}});AUTH.clerk=window.Clerk;AUTH.was=signedIn();
   AUTH.clerk.addListener(()=>{if(typeof onAuthChange==='function')onAuthChange()})}catch(e){console.warn('Clerk did not load',e)}})();
 // The top bar's account button: LOG IN, or the signed-in commissioner's account
-function syncAcct(){const b=$('#acctB');if(!b)return;b.hidden=AUTH.mode!=='clerk';b.textContent=signedIn()?'ACCOUNT':'LOG IN';b.setAttribute('aria-label',signedIn()?`Account (${userEmail()})`:'Log in')}
+function syncAcct(){const b=$('#acctB');if(!b)return;b.hidden=AUTH.mode!=='clerk'||(typeof CLASS!=='undefined'&&!!CLASS);b.textContent=signedIn()?'ACCOUNT':'LOG IN';b.setAttribute('aria-label',signedIn()?`Account (${userEmail()})`:'Log in')}
 AUTH.ready.then(syncAcct);
 const signedIn=()=>!!(AUTH.clerk&&AUTH.clerk.user);
 const userEmail=()=>signedIn()?(AUTH.clerk.user.primaryEmailAddress||{}).emailAddress||'':'';

@@ -24,7 +24,7 @@ Object.assign(ACT,{pb:openPb,ann:()=>{annToggle();syncSwitches()},annq:()=>{annT
 syncSwitches();
 // HOME from anywhere. A solo game is saved and can be resumed; leaving a live league game needs a second tap.
 let homeArm=0;
-function goHome(b){if(typeof HG!=='undefined'&&HG&&!HG.spec&&HG.st&&Date.now()-homeArm>4000){homeArm=Date.now();b.textContent='TAP AGAIN TO LEAVE';toast('Leaving pauses your live game. You have 5 minutes to come back before it counts as a forfeit.',4000);setTimeout(()=>{b.innerHTML='&#8962; HOME'},4000);return}
+function goHome(b){if(CLASS){location.href='/';return}if(typeof HG!=='undefined'&&HG&&!HG.spec&&HG.st&&Date.now()-homeArm>4000){homeArm=Date.now();b.textContent='TAP AGAIN TO LEAVE';toast('Leaving pauses your live game. You have 5 minutes to come back before it counts as a forfeit.',4000);setTimeout(()=>{b.innerHTML='&#8962; HOME'},4000);return}
  homeArm=0;b.innerHTML='&#8962; HOME';if(typeof leaveGame==='function')leaveGame();if(PRAC){SEA=PRAC.saved;savedG=PRAC.savedG;PRAC=null}else if(G&&G.phase!=='over'){persist();savedG=G}
  crowdOff();if('speechSynthesis' in window)speechSynthesis.cancel();const wk=$('#wk');if(wk)wk.hidden=true;homeScreen()}
 ACT.home=(v,b)=>goHome(b);
@@ -54,4 +54,4 @@ document.fonts&&document.fonts.load('8px "Press Start 2P"');
 
 // Open the right screen: an invite link, a "play on another device" link, or the start screen
 {const q=new URLSearchParams(location.search);P.innerHTML='<p class="lab">Loading…</p>';
- AUTH.ready.then(()=>{if(gated()){PENDING_JOIN=(q.get('join')||'').toUpperCase();return gateScreen()}if(q.get('claim'))claim(q.get('claim'));else if(q.get('join'))lgJoin(q.get('join'));else homeScreen()})}
+ if(q.get('class'))classGame(q.get('class'));else AUTH.ready.then(()=>{if(gated()){PENDING_JOIN=(q.get('join')||'').toUpperCase();return gateScreen()}if(q.get('claim'))claim(q.get('claim'));else if(q.get('join'))lgJoin(q.get('join'));else homeScreen()})}
