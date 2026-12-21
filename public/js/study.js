@@ -16,19 +16,20 @@ function timePicker(){
 function studyBoard(players,busy){
   const t=studyChoice();
   if(!t)return '';
-  return `<section class="card coach"><div class="camp"><strong>Study & play</strong><b>Level ${t.level} · ${t.xp} XP</b></div>
+  const me=ME_PROG;
+  return `<section class="card coach"><div class="camp"><strong>Study & play</strong><b>Level ${me.lv} · ${me.xp} XP</b></div>
   <div class="row">${LG.training.map((x,i)=>`<button class="tog" data-a="studyTopic" data-v="${i}" aria-pressed="${x===t}">${esc(x.name)}</button>`).join('')}</div>
-  <progress value="${t.xp%100}" max="100"></progress><span class="note">${100-t.xp%100} XP to level ${t.level+1}</span>
+  <progress value="${me.into}" max="${me.need}"></progress><span class="note">${me.left} XP to level ${me.lv+1}</span>
   ${timePicker()}
   <div class="row"><button class="btn go" data-a="studyCPU">Play computer</button><button class="btn dk" data-a="studyDrill">Timed quiz</button></div>
   <div class="lab">Online now · ${esc(t.name)}</div>
   ${players.map(p=>{
-    const level=p.levels?.[t.subject];
+    const level=p.level;
     return `<div class="onl" style="flex-wrap:wrap"><span class="ondot"></span>${avImg(p.team,p.av,'av xs')}<b>${esc(p.name)}</b>
-    <span class="tag">${level?'Level '+level:'Online'}</span>${level>t.level?'<b style="color:var(--hi)">+5 bonus</b>':''}
+    <span class="tag">${level?'Level '+level:'Online'}</span>${level>me.lv?'<b style="color:var(--hi)">+5 bonus</b>':''}
     ${busy(p.id)||busy(LG.me)?'<span class="note">Busy</span>':`<button class="btn dk sm" data-a="lg-chal" data-v="${p.id}">Challenge</button>`}</div>`;
   }).join('')||'<p class="note">No teammates online yet. Practice now to build your level.</p>'}
-  <p class="note">Earn 10 XP per new correct answer, plus 5 against a higher level. Every 100 XP earns a level. Only online league members see your level. Challenges are optional and leave standings unchanged.</p></section>`;
+  <p class="note">Earn 10 XP per new correct answer, plus 5 against a higher level. All your XP counts toward one level. Only online league members see your level. Challenges are optional and leave standings unchanged.</p></section>`;
 }
 function setMinutes(m){
   if(!Number.isInteger(m)||m<1||m>60)return false;

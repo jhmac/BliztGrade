@@ -6,6 +6,8 @@ const fixture = (n=4)=>({
   code:'TEST',settings:{subjects:['math'],playoff:2}, games:[],
   players:Array.from({length:n},(_,i)=>({id:String(i+1),name:'Player '+i}))
 });
+// Stands in for src/progress.js. awards collects what each player was paid.
+const noXp=(levels={},awards={})=>({levels:async()=>levels,idOf:(L,p)=>p.id,award:async(id,a)=>{awards[id]=a}});
 function rate(p,n,correct,subject='math'){
   for(let i=0;i<n;i++)training.record(p,{subject,cat:'bench',prompt:String(i)},i<correct,'med');
 }
@@ -63,26 +65,39 @@ test('re-pair once at week boundary and respect open rooms',()=>{
     assert.equal(after.includes(preferred),!open);
   }
 });
-test('practice levels and playing up reward distinct correct answers only',()=>{
-  const l=fixture(), p=l.players[0];
-  rate(p,10,10);
-  assert.equal(training.level(p,'math'),2);
-  const q={subject:'math',cat:'bench',prompt:'bonus'};
-  assert.equal(training.record(p,q,true,'easy',false,true),15);
-  assert.equal(training.record(p,q,true,'easy',false,true),0);
-  assert.equal(training.record(p,{...q,prompt:'miss'},false,'hard',false,true),0);
-  assert.equal(training.record(p,q,true,'hard',true,true),0);
-  assert.equal(training.report(l,p)[0].xp,115);
-  assert.equal(training.level(p,'pack:other'),1);
+test('only new answers count, and a drill pays XP for right ones',()=>{
+  const l=fixture(), p=l.players[0], q={subject:'math',cat:'bench',prompt:'bonus'};
+  assert.equal(training.record(p,q,true,'easy'),true);
+  assert.equal(training.record(p,q,true,'easy'),false,'a recent repeat');
+  assert.equal(training.record(p,{...q,prompt:'miss'},false,'hard'),true);
+  assert.equal(training.record(p,{...q,prompt:'miss'},true,'hard',true),false,'a retry');
+  const drill=(mode,right)=>{
+    const {key}=training.issue(l,p,'math',mode);
+    // A wrong answer is saved with its solution, so a retry can be answered right
+    return training.answer(l,p,key,right?p.learning.math.misses[0].q.ans:null).earned;
+  };
+  p.learning.math.misses=[];
+  assert.equal(drill('warm',false),0);
+  assert.equal(drill('retry',true),0,'retries never pay');
+  const make=QB.make;
+  QB.make=()=>({kind:'mc',subject:'math',cat:'bench',prompt:'fresh',choices:['1','2'],ans:0});
+  try{
+    const pay=()=>training.answer(l,p,training.issue(l,p,'math','warm').key,0).earned;
+    assert.deepEqual([pay(),pay()],[10,0]);
+  }finally{QB.make=make}
+  assert.equal(p.learning.math.xp,undefined,'XP is not kept in the league');
 });
 test('only members see online levels, challenge is optional, validated and outside standings',()=>{
   const l=fixture(),p=l.players[0];
   rate(p,10,10);
   const lg=require('../src/league')({QB,online:()=>new Set(['1','2']),game:{isLive:()=>false,liveInfo:()=>null},store:{set:async()=>{}}});
-  const pub=lg.view(l,null,false),member=lg.view(l,l.players[1],false);
-  assert.equal(pub.players[0].levels,undefined);
-  assert.deepEqual(member.players[0].levels,{math:2});
-  assert.equal(member.players[2].levels,undefined);
+  const xp={progress:{lv:3},levels:{1:2,2:3}};
+  const pub=lg.view(l,null,false),member=lg.view(l,l.players[1],false,xp);
+  assert.equal(pub.players[0].level,undefined);
+  assert.equal(pub.progress,null);
+  assert.equal(member.players[0].level,2);
+  assert.equal(member.progress.lv,3);
+  assert.equal(member.players[2].level,undefined);
   assert.equal(member.players[0].learning,undefined);
   for(const m of [0,61,1.5,'15'])assert.equal(lg.challenge(l,'1','2',m)[0],null);
   assert.equal(lg.challenge(l,'1','3',7)[0],null);
@@ -109,7 +124,7 @@ test('time expires between plays and finalizes without another play',t=>{
   L.settings.clock=30;
   const events=[];
   const ctx={io:{on(){},to(){return {emit:event=>events.push(event)}}},
-    emitLeague(){},leagues:{save(){},maybePlayoffs(){},addCats(){}}};
+    emitLeague(){},progress:noXp(),leagues:{save(){},maybePlayoffs(){},addCats(){}}};
   const game=require('../src/game')(ctx);
   const room={L,g,pick:{},sock:{a:'a',b:'b'},spec:new Set()};
   game.start(room);
@@ -129,7 +144,7 @@ test('the last live question can finish after the deadline',t=>{
   // Stretch the first question past the deadline to isolate this boundary.
   L.settings.clock=60;
   const ctx={io:{on(){},to(){return {emit(){}}}},
-    emitLeague(){},leagues:{save(){},maybePlayoffs(){},addCats(){}}};
+    emitLeague(){},progress:noXp(),leagues:{save(){},maybePlayoffs(){},addCats(){}}};
   const game=require('../src/game')(ctx);
   const room={L,g,pick:{},sock:{a:'a',b:'b'},spec:new Set()};
   game.start(room);
@@ -141,4 +156,22 @@ test('the last live question can finish after the deadline',t=>{
   t.mock.timers.tick(3500);
   assert.equal(g.status,'final');
   assert.equal(g.recap.plays,1);
+});
+test('a timed challenge pays each player once, with the underdog bonus, and a forfeit pays answers only',async()=>{
+  for(const forfeit of [false,true]){
+    const L=fixture(2),awards={},finals=[];
+    const g={kind:'exh',id:'x',minutes:1,subject:'math',status:'scheduled',a:'1',b:'2'};
+    const ctx={io:{on(){},to(){return {emit:(e,m)=>e==='final'&&finals.push(m)}}},emitLeague(){},progress:noXp({1:2,2:5},awards),
+      leagues:{save(){},maybePlayoffs(){},addCats(){}}};
+    const game=require('../src/game')(ctx), room={L,g,pick:{},sock:{},spec:new Set()};
+    game.start(room);
+    await new Promise(r=>setImmediate(r));
+    Object.assign(room.st.stats.a,{r:4,t:5}); Object.assign(room.st.stats.b,{r:4,t:5});
+    room.st.score.a=7;
+    game.finish(room,forfeit?'1':undefined);
+    // Varsity: 4 right = 50 XP, plus 5 each for the lower level player, plus 25 to finish and 25 to win
+    assert.deepEqual(finals[0].xp,forfeit?{a:70,b:50}:{a:120,b:75});
+    assert.deepEqual([awards[1].xp,awards[2].xp],[finals[0].xp.a,finals[0].xp.b]);
+    assert.equal(awards[1].game===null,forfeit);
+  }
 });

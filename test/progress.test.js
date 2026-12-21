@@ -57,3 +57,52 @@ test('on the live site, progress needs a signed-in account', async t => {
   const S = await startServer({ RENDER: '1' }); t.after(S.stop);
   assert.strictEqual((await S.api('/api/me/progress')).status, 401);
 });
+
+// The progress module on its own, with leagues saved by the old version (study XP kept per league and subject)
+function progressWith(saved, leagues) {
+  const data = JSON.parse(JSON.stringify(saved));
+  const store = { get: async k => (data[k] ? JSON.parse(JSON.stringify(data[k])) : null), set: async (k, v) => { data[k] = JSON.parse(JSON.stringify(v)); } };
+  const ctx = { store, online: () => new Set(), game: {}, packs: { load: async () => {} }, QB: require('../public/questions') };
+  for (const L of leagues) data['league:' + L.code] = L;
+  ctx.leagues = require('../src/league')(ctx);
+  return { data, progress: require('../src/progress')(ctx) };
+}
+const league = (code, players, more = {}) => ({ code, players, games: [], packs: [], packMeta: [], settings: { subjects: ['math'] }, ...more });
+const learned = (...xps) => Object.fromEntries(xps.map((xp, i) => ['s' + i, { xp, topics: {}, misses: [], history: [], rank: -1, score: 0 }]));
+
+test('old league study XP joins the account once, from every league, even with games ending together', async () => {
+  const { data, progress } = progressWith(
+    { 'prog:kid': { xp: 200, games: 3, wins: 1, right: 9, total: 12, streak: 2, best: 4, last: '2026-12-20' }, 'user:kid': { codes: ['AAAAA', 'BBBBB', 'GONE1'] }, 'owner:kid': { codes: ['BBBBB'] } },
+    [league('AAAAA', [{ id: 'p1', user: 'kid', learning: learned(100, 40) }, { id: 'p2', user: 'pal', learning: learned(999) }]),
+      league('BBBBB', [{ id: 'p3', learning: learned(60) }], { owner: 'kid', ownerPlayer: 'p3' })]);
+  await Promise.all([progress.award('kid', { xp: 10 }), progress.get('kid'), progress.award('kid', { xp: 50, game: { right: 2, total: 3, won: true } })]);
+  const p = await progress.get('kid');
+  assert.strictEqual(p.xp, 200 + 100 + 40 + 60 + 10 + 50);
+  assert.deepStrictEqual([p.games, p.wins, p.right, p.best], [4, 2, 11, 4], 'only the finished game counts as a game');
+  assert.strictEqual(data['league:AAAAA'].players[0].learning.s0.xp, 100, 'the old numbers are left alone');
+});
+
+test('a league player with no account keeps XP too, and a new player starts at zero', async () => {
+  const { data, progress } = progressWith({}, [league('CCCCC', [{ id: 'p1', learning: learned(150) }, { id: 'p2' }])]);
+  const L = data['league:CCCCC'];
+  assert.deepStrictEqual(await progress.levels(L, L.players), { p1: 2, p2: 1 });
+  assert.strictEqual((await progress.get('CCCCC:p1')).xp, 150);
+  assert.strictEqual(await progress.get('nobody'), null);
+});
+
+test('league drills raise the one level the league page shows', async t => {
+  const S = await startServer(); t.after(S.stop);
+  const { code, token } = (await S.api('/api/league', { player: 'Ace', team: 'MSST' })).body, me = { 'x-player-token': token };
+  const drill = body => S.api(`/api/league/${code}/drill`, { subject: 'math', ...body }, me);
+  assert.strictEqual((await S.api(`/api/league/${code}`, null, me)).body.progress.xp, 0);
+  let earned = 0;
+  for (let i = 0; i < 40 && !earned; i++) {
+    const { key, q } = (await drill({ mode: 'warm' })).body;
+    const r = (await drill({ key, value: q.kind === 'mc' ? 0 : q.kind === 'cmp' ? '<' : q.items.map((_, k) => k) })).body;
+    earned = r.earned;
+    if (earned) assert.strictEqual(r.progress.xp, 10);
+  }
+  assert.strictEqual(earned, 10);
+  assert.strictEqual((await S.api(`/api/league/${code}`, null, me)).body.progress.xp, 10);
+  assert.strictEqual((await S.api(`/api/league/${code}`)).body.progress, null, 'private to the player');
+});

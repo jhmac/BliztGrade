@@ -43,7 +43,7 @@ module.exports = function routes(ctx) {
   async function remember(key, code) { const c = ((await store.get(key)) || {}).codes || []; if (!c.includes(code)) { c.push(code); await store.set(key, { codes: c.slice(-60) }); } }
   app.get('/api/my-leagues', wrap(async (req, res) => {
     const uid = ctx.userOf(req); if (!uid) return bad(res, 'Sign in first', 401);
-    const out = [], codes = [...new Set([...(((await store.get('owner:' + uid)) || {}).codes || []), ...(((await store.get('user:' + uid)) || {}).codes || [])])];
+    const out = [], codes = await lg.codesOf(uid);
     for (const code of codes) {
       const L = await lg.get(code); if (!L) continue;
       const own = L.owner === uid, p = L.players.find(x => x.user === uid) || (own ? L.players.find(x => x.id === L.ownerPlayer) : null);
@@ -57,16 +57,16 @@ module.exports = function routes(ctx) {
   // with a plain look, so other kids' standings still add up. Their account is unlinked from every league.
   app.post('/api/me/delete', wrap(async (req, res) => {
     const uid = ctx.userOf(req); if (!uid) return bad(res, 'Sign in first', 401);
-    const codes = [...new Set([...(((await store.get('owner:' + uid)) || {}).codes || []), ...(((await store.get('user:' + uid)) || {}).codes || [])])];
+    const codes = await lg.codesOf(uid);
     let removed = 0, anonymized = 0;
     for (const code of codes) {
       const L = await lg.get(code); if (!L) continue;
-      for (const p of L.players.filter(x => x.user === uid || (L.owner === uid && x.id === L.ownerPlayer))) {
+      for (const p of L.players.filter(x => lg.accountOf(L, x) === uid)) {
         const live = L.games.some(g => (g.a === p.id || g.b === p.id) && ctx.game.isLive(g.id));
         if (!L.locked && !live && p.id !== L.ownerPlayer) {
           L.players = L.players.filter(x => x !== p); L.games = L.games.filter(g => g.a !== p.id && g.b !== p.id); removed++;
         } else {
-          p.name = 'Former player'; p.user = null; p.token = tok(); p.av = cleanAvatar({}); delete p.cats; delete p.practice; anonymized++;
+          p.name = 'Former player'; p.user = null; p.token = tok(); p.av = cleanAvatar({}); delete p.cats; delete p.practice; delete p.learning; anonymized++;
         }
       }
       if (L.owner === uid) { L.owner = null; L.admin = tok(); }
@@ -87,7 +87,7 @@ module.exports = function routes(ctx) {
     if (!limits.progress(uid)) return bad(res, 'Slow down! Try again later.', 429);
     const b = req.body || {}, total = Math.max(0, Math.min(150, Math.floor(+b.total || 0))), right = Math.max(0, Math.min(total, Math.floor(+b.right || 0)));
     if (!total) return bad(res, 'No questions answered');
-    const r = await ctx.progress.award(uid, { right, total, won: b.won === true, diff: b.diff, day: b.day });
+    const r = await ctx.progress.award(uid, { xp: PROG.xpFor({ right, won: b.won === true, diff: b.diff }), game: { right, total, won: b.won === true, day: b.day } });
     res.json({ gained: r.gained, levelUp: r.levelUp, ...ctx.progress.view(r.p) });
   }));
   app.post('/api/league/:code/join', load(), wrap(async (req, res) => {
@@ -109,10 +109,12 @@ module.exports = function routes(ctx) {
     L.players.push(p); changed(L); if (uid) await remember('user:' + uid, L.code);
     res.json({ code: L.code, playerId: p.id, token: p.token });
   }));
-  app.get('/api/league/:code', load(), (req, res) => {
-    lg.tick(req.L);
-    res.set('Cache-Control', 'no-store').json(lg.view(req.L, req.me, req.admin));
-  });
+  app.get('/api/league/:code', load(), wrap(async (req, res) => {
+    const { L, me } = req, online = ctx.online(L.code);
+    lg.tick(L);
+    const xp = me ? { progress: ctx.progress.view(await ctx.progress.get(ctx.progress.idOf(L, me))), levels: await ctx.progress.levels(L, L.players.filter(p => online.has(p.id))) } : {};
+    res.set('Cache-Control', 'no-store').json(lg.view(L, me, req.admin, xp));
+  }));
   // Change your own nickname or avatar
   app.post('/api/league/:code/me', load('player'), (req, res) => {
     const L = req.L, p = req.me, b = req.body || {};
@@ -175,14 +177,18 @@ module.exports = function routes(ctx) {
 
   /* ---- players ---- */
   const training = require('./training');
-  app.post('/api/league/:code/drill', load('player'), (req,res) => {
+  app.post('/api/league/:code/drill', load('player'), wrap(async (req,res) => {
     const {subject,mode,key,value} = req.body || {};
     const result = key ? training.answer(req.L,req.me,key,value)
       : training.issue(req.L,req.me,subject,mode,req.body.play);
     if (!result) return bad(res,'Round unavailable. Open the training center again.');
     if (key) lg.save(req.L);
+    if (result.earned) {
+      try { result.progress = ctx.progress.view((await ctx.progress.award(ctx.progress.idOf(req.L,req.me),{xp:result.earned})).p); }
+      catch(e) { console.error('progress',e.message); result.earned = 0; } // the answer is graded either way
+    }
     res.set('Cache-Control','no-store').json(result);
-  });
+  }));
   app.post('/api/league/:code/practice', load('player'), (req, res) => {
     const p = req.me; p.practice = p.practice || { games: 0 }; p.practice.games++;
     lg.addCats(p, req.body.cats); lg.save(req.L); res.json({ ok: true });

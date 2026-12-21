@@ -23,7 +23,7 @@ function trainingCard(){
     try{
       const fresh=await api('/api/league/'+LME.code);
       if(SCR!=='training'||id!==version)return;
-      LG=fresh;
+      setLeague(fresh);
       subject=studyChoice()?.subject;
       menu();
     }catch(e){if(SCR==='training')show(esc(e.message)+back)}
@@ -36,7 +36,7 @@ function trainingCard(){
     show(`<div class="row">${back}</div><h2>Training Center</h2>
     <div class="row">${LG.training.map((x,i)=>`<button class="tog" data-a="trSubject" data-v="${i}" aria-pressed="${x===t}">${esc(x.name)}</button>`).join('')}</div>
     <section class="card coach">
-    <b>Level ${t.level} · ${t.xp} XP</b><div class="lab">Coach report · Only you</div>
+    <b>Level ${ME_PROG.lv} · ${ME_PROG.xp} XP</b><div class="lab">Coach report · Only you</div>
     <div class="camp"><strong>${t.title}</strong><b>${t.count?t.score+'% mastery':'Ready to place'}</b></div>
     <progress max="100" value="${t.score}"></progress>
     <p>${t.next?`Next up · ${t.next} — ${t.target}% or better with ${t.need} scored questions`:'Top division reached!'}</p>
@@ -88,6 +88,7 @@ function trainingCard(){
       if(!active(r))return;
       const {ok,correct,why}=result,old=info().rank,q=r.q;
       LG.training=result.report;
+      if(result.progress)ME_PROG=result.progress;
       r.xp+=result.earned;r.n++; r.right+=Number(ok); r.key=null;r.busy=false;
       const promoted=info().rank>old;
       if(promoted)boom(['#ffe14d','#fff','#3ddc84']);
@@ -98,7 +99,7 @@ function trainingCard(){
         if(v===correct||v===value){b.style.opacity=1;b.style.borderColor=v===correct?'var(--good)':'var(--bad)'}
       });
       const done=(r.until&&Date.now()>=r.until)||r.n>=r.total||r.mode==='retry'&&!info().misses;
-      $('#trFeedback').innerHTML=`<div class="card coach"><b>${ok?'Correct!':'Review the answer'} · ${solution}</b><p>${why||''}</p><b>+${result.earned} XP · Level ${info().level}</b>
+      $('#trFeedback').innerHTML=`<div class="card coach"><b>${ok?'Correct!':'Review the answer'} · ${solution}</b><p>${why||''}</p><b>+${result.earned} XP · Level ${ME_PROG.lv}</b>
       ${promoted?`<strong>Welcome to ${info().title}!</strong>`:''}
       <div class="row"><button class="btn go" data-a="trNext">${done?'See results':'Next question'}</button>${done?'':'<button class="btn dk sm" data-a="trFinish">End drill</button>'}</div></div>`;
       $('#trFeedback').scrollIntoView({block:'nearest'});
@@ -107,7 +108,7 @@ function trainingCard(){
   function finish(){
     const r=run;run=null;
     show(`<h2>Practice report</h2><div class="big">${r.right} / ${r.n}</div>
-    <b>+${r.xp} XP · Level ${info().level}</b><p>${esc(info().name)} · ${info().title} · ${info().misses} to review</p>
+    <b>+${r.xp} XP · Level ${ME_PROG.lv}</b><p>${esc(info().name)} · ${info().title} · ${info().misses} to review</p>
     <div class="row">${info().misses?'<button class="btn go" data-a="trStart" data-v="retry">Review misses</button>':''}${exit}${back}</div>`);
   }
   setInterval(()=>{

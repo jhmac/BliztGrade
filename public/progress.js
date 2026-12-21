@@ -20,9 +20,15 @@
   const clockFor = (secs, diff) => Math.max(6, secs + diffOf(diff).secs);
 
   /* ---------- player levels ----------
-     XP for a finished game: 10 per right answer (times the question level's bonus), 25 for finishing, 25 more for a win. */
-  function xpFor({ right = 0, won = false, diff } = {}) {
-    return Math.round(Math.max(0, right) * 10 * diffOf(diff).xp) + 25 + (won ? 25 : 0);
+     One XP total per player, from every game and drill:
+     - a right answer in a drill or practice: ANSWER_XP (repeats and retries earn nothing, see src/training.js)
+     - a game: ANSWER_XP per right answer times the question level's bonus, 25 for finishing, 25 more for a win.
+       A timed challenge against a higher level player adds UNDERDOG_XP per right answer.
+       A game cut short by a forfeit pays for the answers only. */
+  const ANSWER_XP = 10, UNDERDOG_XP = 5;
+  function xpFor({ right = 0, won = false, diff, underdog = false, finished = true } = {}) {
+    right = Math.max(0, right);
+    return Math.round(right * ANSWER_XP * diffOf(diff).xp) + (underdog ? right * UNDERDOG_XP : 0) + (finished ? 25 + (won ? 25 : 0) : 0);
   }
   const TITLES = ['Walk-On', 'Practice Squad', 'Scout Team', 'Second String', 'Starter', 'Team Captain', 'All-Conference', 'All-American', 'Heisman Finalist', 'Hall of Famer'];
   // Level n starts at 150 * n * (n - 1) / 2 XP: 0, 150, 450, 900, 1500… Each level takes 150 XP more than the last.
@@ -36,18 +42,24 @@
 
   /* ---------- study streak: days in a row with at least one finished game ---------- */
   const dayNum = day => Math.round(Date.parse(day + 'T12:00:00Z') / 864e5);
-  function addGame(p, { xp, day, right = 0, total = 0, won = false }) {
+  // Both return { p: a new record, gained, levelUp }
+  function addXp(p, xp) {
     p = Object.assign({ xp: 0, games: 0, wins: 0, right: 0, total: 0, streak: 0, best: 0, last: null }, p || {});
     const before = levelOf(p.xp).lv;
-    p.xp += xp; p.games++; p.right += right; p.total += total; if (won) p.wins++;
+    p.xp += xp;
+    return { p, gained: xp, levelUp: levelOf(p.xp).lv > before };
+  }
+  function addGame(old, { xp, day, right = 0, total = 0, won = false }) {
+    const r = addXp(old, xp), p = r.p;
+    p.games++; p.right += right; p.total += total; if (won) p.wins++;
     if (day && p.last !== day) {
       p.streak = p.last && dayNum(day) - dayNum(p.last) === 1 ? p.streak + 1 : 1;
       p.best = Math.max(p.best, p.streak); p.last = day;
     }
-    return { p, gained: xp, levelUp: levelOf(p.xp).lv > before };
+    return r;
   }
   // A streak only counts while it's still alive: played today or yesterday
   const liveStreak = (p, today) => (p && p.last && dayNum(today) - dayNum(p.last) <= 1 ? p.streak : 0);
 
-  return { DIFF, diffOf, tierFor, clockFor, xpFor, levelOf, startOf, addGame, liveStreak, TITLES };
+  return { DIFF, diffOf, tierFor, clockFor, ANSWER_XP, xpFor, levelOf, startOf, addXp, addGame, liveStreak, TITLES };
 });
