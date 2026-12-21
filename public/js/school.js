@@ -7,6 +7,7 @@ function onAuthChange(){
   if(account===next)return;
   account=next;sequence++;current=null;
   $('#exit').hidden=!next;
+  if(typeof weekRefresh==='function')weekRefresh();
   if(next)return request('view');
   board.innerHTML=`<h1>Play for your class</h1><p>Use the school account your teacher invited.</p>
   ${AUTH.clerk?button('School sign-in','signin'):'School sign-in unavailable. Please contact your teacher.'}`;
@@ -23,6 +24,7 @@ async function request(action,extra={}){
     if(!response.ok)throw Error(result.error||'Contact your teacher.');
     current=result;
     render();
+    if(action==='accept'&&typeof weekRefresh==='function')weekRefresh(); // just joined: show this week's work
   }catch(e){
     if(id===sequence){current=null;board.innerHTML=`<p>${escapeText(e.message)}</p>${button('Refresh','view')}`}
   }
