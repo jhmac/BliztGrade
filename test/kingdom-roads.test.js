@@ -114,11 +114,14 @@ test('both reserves get past the opposing front and turn to strike',()=>{
   }
 });
 
-test('animated crossings stay separate and anchored at all six spires',async()=>{
+test('each landscape has separate routes, stable spire sites and distinct terrain',async()=>{
   const {point}=await import('../public/lane/terrain.js');
+  const layouts=new Set();
   for(const world of Object.keys(R.WORLDS)){
+    layouts.add(R.LANES.flatMap(l=>[20,40,60,80].map(x=>Math.round(point(world,l,x).y))).join(','));
     for(const lane of R.LANES){
-      assert.notEqual(point(world,lane,50,0).y,point(world,lane,50,950).y);
+      const floats=(world==='bloomhaven' && lane==='center')||(world==='glassjungle' && lane==='bottom');
+      assert.equal(point(world,lane,50,0).y!==point(world,lane,50,950).y,floats);
       for(const x of [18,82])assert.equal(point(world,lane,x,0).y,point(world,lane,x,950).y);
     }
     for(let t=0;t<24000;t+=250)for(let x=18;x<=82;x+=2){
@@ -126,4 +129,5 @@ test('animated crossings stay separate and anchored at all six spires',async()=>
       assert.ok(mid-top>70 && bot-mid>70);
     }
   }
+  assert.equal(layouts.size,Object.keys(R.WORLDS).length);
 });

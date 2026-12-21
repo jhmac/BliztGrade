@@ -184,3 +184,7 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 .lane.sprint::after{content:"+25%";display:block;font-size:17px}
 .lanes .save{width:128px;font-size:18px}
 #banner.notice{top:76px;left:50%;right:auto;transform:translateX(-50%);font:700 17px system-ui;color:#fff3c3;-webkit-text-stroke:0;text-shadow:none;padding:6px 18px;background:#101d3bea;border:1px solid #ffce65;border-radius:24px;opacity:1;white-space:nowrap}
+
+#worlds button{min-height:98px;padding:44px 2px 5px;background-position:center}
+#worlds small{display:block;font:600 12px system-ui;color:#ffe09b;margin-top:4px}
+#focusB[aria-pressed=true]{color:#92ffdd;border-color:#65e5c3;background:#112b39ec}

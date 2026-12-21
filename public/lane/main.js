@@ -40,7 +40,7 @@ const syncSettings = () => {
   for (const b of [$('#soundB'), $('#soundB2')]) { b.textContent = `Sound: ${SND.on ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(SND.on)); }
   for (const b of [$('#musicB'), $('#musicB2')]) { b.textContent = `Music: ${SND.music ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(SND.music)); }
 };
-for (const id of ['#motionB', '#motionB2']) $(id).onclick = () => { reduce = !reduce; camera.on=!reduce;syncCamera(); store('kr-reduce', reduce); syncSettings(); };
+for (const id of ['#motionB', '#motionB2']) $(id).onclick = () => { reduce = !reduce; syncCamera(); store('kr-reduce', reduce); syncSettings(); };
 for (const id of ['#soundB', '#soundB2']) $(id).onclick = () => { setSound(!SND.on); syncSettings(); };
 for (const id of ['#musicB', '#musicB2']) $(id).onclick = () => { setMusic(!SND.music); syncSettings(); };
 syncSettings();
@@ -330,12 +330,12 @@ function later(id, now, crit, sound) {
 /* ---------- drawing ---------- */
 
 const fallen = [], blasts = [];
-const camera={on:!reduce,x:640,y:290,z:1};
+const camera={on:true,x:640,y:290,z:1};
 function syncCamera(){
   const b=$('#focusB');
   b.setAttribute('aria-pressed',String(camera.on));
-  b.textContent=camera.on?'Full map':'Follow';
-  b.title=camera.on?'See all three routes':'Travel with the front line';
+  b.textContent=camera.on?'◉ Live':'▦ Map';
+  b.title=camera.on?'Following the battle • Switch to full map':'Full map • Follow the battle';
 }
 syncCamera();
 $('#focusB').onclick=()=>{camera.on=!camera.on;syncCamera()};
@@ -352,23 +352,38 @@ function track(c,now,dt){
       const front=allies.length?Math.max(...allies.map(u=>u.sx)):Math.min(...foes.map(u=>u.sx));
       const engaged=team.some(u=>now-u.atk<850||now-u.hit<720);
       const threat=foes.some(u=>u.sx<260);
-      const score=team.length?Math.min(5,team.length*.5)+(allies.length?5:0)+(engaged?4:0)+(threat?12:0)+(cam.lane===lane?7:0):-100;
+      const score=team.length?Math.min(4,team.length*.42)+(allies.length?3:0)+(engaged?8:0)+(threat?14:0)+(cam.lane===lane?4:0):-100;
       return {lane,front,team,score,engaged,dir:allies.length?1:-1};
     }).sort((a,b)=>b.score-a.score);
     const g=groups[0];
     cam.lane=g.lane;
     const pack=g.team.filter(u=>Math.abs(u.sx-g.front)<146);
     const mean=key=>pack.reduce((n,u)=>n+u[key],0)/pack.length;
-    const gate=bound((Math.abs(g.front-640)-300)/120,0,1);
-    x=.6*g.front+.4*mean('sx')+g.dir*(g.engaged?26:86);
-    y=(mean('sy')-33)*(1-gate)+gate*291;
-    zoom=(g.engaged?2.36:2.08)*(1-gate)+1.31*gate;
-    cam.until=now+900;
-  }else if(cam.on && S.phase==='live' && now<cam.until){
-    x=cam.x;y=cam.y;zoom=cam.z;
+    const gate=bound((Math.abs(g.front-640)-355)/106,0,1);
+    const ahead=point(S.setup.world,g.lane,bound((g.front-120)/10.4+g.dir*7,0,100),deckTime);
+    const keep=S.structs.get(g.front>640?8:4);
+    x=.75*g.front+.25*mean('sx')+g.dir*(g.engaged?18:82);
+    y=(mean('sy')*.74+ahead.y*.26-29)*(1-gate)+(keep.y-69)*gate;
+    zoom=(g.engaged?2.42:2.15)*(1-gate)+1.55*gate;
+    cam.until=now+1600;
+  }else if(cam.on && S.phase==='live'){
+    if(now<cam.until){x=cam.x;y=cam.y;zoom=cam.z}
+    else {
+      const elapsed=S.snap?.elapsed||0;
+      const pan=reduce?0:bound(elapsed/6200,0,1);
+      x=385+235*pan;y=S.structs.get(4).y-54;zoom=1.76;
+    }
   }
-  const smooth=reduce?1:1-Math.exp(-dt/380);
-  cam.z+=(zoom-cam.z)*(reduce?1:1-Math.exp(-dt/515));
+  // Reduced motion keeps a fixed scale and changes framing only at
+  // scene boundaries. Full map is always an explicit player choice.
+  if(reduce && cam.on && S.phase==='live'){
+    zoom=1.55;
+    if(cam.z===zoom && Math.abs(x-cam.x)<245 && Math.abs(y-cam.y)<93){
+      x=cam.x;y=cam.y;
+    }
+  }
+  const smooth=reduce?1:1-Math.exp(-dt/285);
+  cam.z+=(zoom-cam.z)*(reduce?1:1-Math.exp(-dt/430));
   const z=cam.z;
   cam.x=bound(cam.x+(x-cam.x)*smooth,640/z,1280-640/z);
   cam.y=bound(cam.y+(y-cam.y)*smooth,290/z,720-430/z);
@@ -381,17 +396,19 @@ function navigatorStrip(c){
   c.fillStyle='#101c36e6';c.strokeStyle='#ffde87';c.lineWidth=1.6;
   c.beginPath();c.roundRect(0,0,258,50,15);c.fill();c.stroke();
   for(const [i,l] of R.LANES.entries()){
-    const y=12+i*13;
-    c.fillStyle=l===camera.lane?'#ffe29496':'#acbed460';c.fillRect(15,y-1,228,2);
+    const project=y=>3+y*.092;
+    c.beginPath();
+    for(let d=0;d<=100;d+=2)c.lineTo(15+2.28*d,project(point(S.setup.world,l,d,deckTime).y));
+    c.strokeStyle=l===camera.lane?'#ffe294':'#acbed4a0';c.lineWidth=1.5;c.stroke();
     for(const u of S.units.values())if(u.lane===l){
-      const x=15+228*u.tx/100;
+      const x=15+228*u.tx/100,y=project(u.sy);
       if(u.side==='a'){c.fillStyle='#69cdff';c.beginPath();c.arc(x,y,4,0,Math.PI*2);c.fill()}
       else{c.save();c.translate(x,y);c.rotate(.7854);c.fillStyle='#ff932e';c.fillRect(-3,-3,6,6);c.restore()}
     }
   }
   c.strokeStyle='#fff';c.lineWidth=1;
-  const w=228/camera.z;
-  c.strokeRect(15+228*camera.x/1280-w/2,5,w,40);
+  const w=228*1280/1040/camera.z;
+  c.strokeRect(15+228*(camera.x-120)/1040-w/2,5,w,40);
   c.restore();
 }
 function flash(kind,x,y,at){
@@ -408,14 +425,24 @@ function draw(now, dt) {
   track(c,now,dt);
   if (S.shake > 0.3 && !reduce) { c.translate((Math.random() - 0.5) * S.shake, (Math.random() - 0.5) * S.shake); }
   S.shake *= Math.pow(0.002, dt / 1000);
-  if(BG)c.drawImage(BG,0,0,W,H);
+  if(BG){
+    c.fillStyle='#111c38';c.fillRect(0,0,W,52);
+    c.drawImage(BG,0,50,W,501);
+    c.fillStyle='#101d38';c.fillRect(0,550,W,170);
+    const mist=c.createLinearGradient(0,50,0,90);
+    mist.addColorStop(0,'#111c38');mist.addColorStop(1,'#111c3800');
+    c.fillStyle=mist;c.fillRect(0,50,W,40);
+    const shade=c.createLinearGradient(0,500,0,550);
+    shade.addColorStop(0,'#08132a00');shade.addColorStop(1,'#101d38');
+    c.fillStyle=shade;c.fillRect(0,480,W,240);
+  }
   else {
     c.fillStyle='#476850';c.fillRect(0,0,W,H);
     for(const lane of R.LANES){trace(c,world,lane);c.lineWidth=45;c.strokeStyle='#dfbb80';c.stroke()}
   }
   deckTime=reduce?0:S.snap?(S.snap.elapsed||0)+Math.min(50,Math.max(0,now-S.arrival)):now;
   field(c,world,deckTime);
-  drawWeather(c,now,world,reduce);
+  drawWeather(c,reduce?0:now,world,reduce);
   markings(c,world,fast,deckTime);
   // structures and units, back to front
   const items = [];
@@ -426,9 +453,12 @@ function draw(now, dt) {
     const p=unitPos(u.cur,u.lane);
     u.offset=u.prevRow+(u.row-u.prevRow)*k;
     const breadth=Math.max(.5,Math.min(1,(Math.min(u.cur,100-u.cur)-15)/20));
-    u.sx=p.x; u.sy=p.y+10+u.offset*9.4*breadth;
+    u.sx=p.x; u.sy=p.y+10+u.offset*(world==='glassjungle'||world==='bloomhaven'?5.6:8.6)*breadth;
     const jump=Math.min(1,(now-(u.jump??-10000))/(u.airMs||650));
     u.lift=reduce?0:4*jump*(1-jump)*55;
+    if(!reduce && u.moving && u.type!=='koi' && u.cur>25 && u.cur<75 && world==='bloomhaven' && u.lane==='center'){
+      u.lift+=12*Math.sin((u.sx-644)*Math.PI/76)**2;
+    }
     if(jump===1 && u.jump!=null){dust(u.sx,u.sy,3);u.jump=null}
     u.pitch=u.lift?Math.sin(2*Math.PI*jump)*-.46:0;
     // Advance the stride by screen distance, including the sloped approaches.
@@ -448,7 +478,7 @@ function draw(now, dt) {
     }
     items.push({ y: u.sy, u });
   }
-  for (const side of ['a', 'b']) { const M = S.comp[side]; items.push({ y: 478, comp: side, M }); }
+  for (const side of ['a', 'b']) { const M = S.comp[side]; items.push({ y:S.structs.get(side==='a'?4:8).y+53,comp:side,M }); }
   for(let i=fallen.length-1;i>=0;i--){
     const u=fallen[i];
     if(now-u.fall>=640) fallen.splice(i,1);
@@ -456,8 +486,12 @@ function draw(now, dt) {
   }
   items.sort((a, b) => a.y - b.y);
   for (const it of items) {
-    if (it.comp) { const M = it.M, k = Math.min(1, (now - M.at) / 1200); if (k >= 1) M.mood = 'idle'; drawCompanion(c, it.comp, it.comp === 'a' ? 186 : W - 186, 478, now, reduce && M.mood !== 'idle' ? 'idle' : M.mood, k, 1); continue; }
-    if (it.s) { const s = it.s; if (s.kind === 'castle') drawCastle(c, s.side, s.x, s.y, s.hp / s.max, s.dead, s.awake, now, s.hitAt); else drawSpire(c, s.side, s.x, s.y, s.hp / s.max, s.dead, now, s.hitAt); continue; }
+    if (it.comp) { const M = it.M, k = Math.min(1, (now - M.at) / 1200); if (k >= 1) M.mood = 'idle'; drawCompanion(c, it.comp, it.comp === 'a' ? 169 : W - 169, it.y, now, reduce && M.mood !== 'idle' ? 'idle' : M.mood, k, 1); continue; }
+    if (it.s) { const s = it.s;
+      c.save();c.translate(s.x,s.y);
+      const scale=s.kind==='castle'?.78:.76;
+      c.scale(scale,scale);c.translate(-s.x,-s.y);
+      if (s.kind === 'castle') drawCastle(c, s.side, s.x, s.y, s.hp / s.max, s.dead, s.awake, now, s.hitAt); else drawSpire(c, s.side, s.x, s.y, s.hp / s.max, s.dead, now, s.hitAt); c.restore();continue; }
     const u = it.u;
     const size=({elder:.67,archer:.78,beetle:.85,rex:.86,koi:.85,mender:.88})[u.type]||1;
     if(u.gone){
@@ -600,7 +634,8 @@ requestAnimationFrame(frame);
 window.__LANES__ = {
   get state() {
     return {
-      phase: S.phase, energy: S.energy, window: S.window, pane: S.pane, fps: S.fps, clock: S.snap && S.snap.t,
+      phase: S.phase, energy: S.energy, window: S.window, pane: S.pane,
+      camera:{following:camera.on,x:camera.x,y:camera.y,zoom:camera.z}, world:S.setup.world, fps: S.fps, clock: S.snap && S.snap.t,
       qid: S.q && S.q.qid, units: [...S.units.values()].map(u => ({ id: u.id, type: u.type, side: u.side, lane: u.lane, x: u.tx, hp: u.hp })),
       towers: [...S.structs.values()].map(s => ({ id: s.id, side: s.side, kind: s.kind, lane: s.lane, hp: s.hp })),
       result: S.result || null,
@@ -649,6 +684,9 @@ async function lobby() {
   for (const b of $('#worlds').children) {
     const image = SPRITES.background(b.dataset.id);
     if (image) b.style.backgroundImage = 'linear-gradient(0deg,#061333ed,transparent),url(' + image.src + ')';
+    const label=document.createElement('small');
+    label.textContent=({bloomhaven:'Lotus pond',glassjungle:'Sky stairs',goldenmonsoon:'Phoenix court',sunspire:'Canyon run'})[b.dataset.id];
+    b.append(label);
     b.title = 'Speed boost on ' + R.WORLDS[b.dataset.id].fast.join(' and ');
   }
   // heroes
@@ -711,11 +749,14 @@ async function start() {
   $('#goB').disabled = false;
 }
 function resetBattle() {
-  Object.assign(camera,{x:640,y:290,z:1,lane:null,until:0});
+  Object.assign(camera,{on:true,x:640,y:290,z:1,lane:null,until:0});syncCamera();
   S.comp = { a: { mood: 'idle', at: 0 }, b: { mood: 'idle', at: 0 } };
   S.units.clear(); fallen.length = blasts.length = 0; S.fx = []; S.shots = []; S.queue = []; S.snap = null; S.window = false; S.q = null; S.cdShown = null; lastE = -1;
   for (const [id, s] of STRUCTS) S.structs.set(id, { ...s, id, hp: s.max, awake: false, dead: false, hitAt: 0 });
-  for(const s of S.structs.values())if(s.lane)s.y=point(S.setup.world,s.lane,s.side==='a'?18:82).y-8;
+  for(const s of S.structs.values()){
+    if(s.lane)s.y=point(S.setup.world,s.lane,s.side==='a'?18:82).y-4;
+    else s.y=point(S.setup.world,'center',s.side==='a'?0:100).y+54;
+  }
   $('#ot').hidden = true; syncEnergy(R.ENERGY_START); syncCards();
 }
 function backToLobby() { sock.emit('lane:leave'); musicStop(); duck(false); S.match = null; resetBattle(); lobby(); }
@@ -789,6 +830,12 @@ function showEnd(r) {
 function revealReview() { $('#review').hidden = false; $('#review').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); }
 $('#revB').onclick = revealReview;
 $('#againB').onclick = () => start();
+function nextArena(){
+  const maps=Object.keys(R.WORLDS);
+  S.setup.world=maps[(maps.indexOf(S.setup.world)+1)%maps.length];
+  store('kr-world',S.setup.world);
+}
+$('#nextArena').onclick=()=>{nextArena();start()};
 $('#backB').onclick = () => backToLobby();
 
 loadArt().then(() => {

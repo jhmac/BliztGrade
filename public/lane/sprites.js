@@ -4,7 +4,7 @@
 export const SPRITES = { ready: false, img: {}, man: null };
 
 const BASE = '/lane/art/';
-const loadImg = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = BASE + src + (src.startsWith('worlds/') ? '?roads=1' : ''); });
+const loadImg = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = BASE + src + (src.startsWith('worlds/') ? '?atlas=2' : ''); });
 
 export async function loadArt() {
   let man = null;
