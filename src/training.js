@@ -1,20 +1,19 @@
 const QB = require('../public/questions');
+const PROG = require('../public/progress.js');
 const { tok } = require('./util');
 const { createHash } = require('crypto');
 const levels = ['Rookie','Bronze','Silver','Gold','Platinum','Diamond','Champion','Legend'];
 const thresholds = [0,40,55,70,80,90,95,99];
 const minimum = [5,5,5,10,15,20,25,30];
 const pending = new WeakMap();
-// Visible level represents accumulated practice, independent of private mastery.
-const xpOf = (p,subject) => p.learning?.[subject]?.xp || 0;
-const level = (p,subject) => 1 + Math.floor(xpOf(p,subject)/100);
+// This file tracks private mastery per subject. XP and levels live in src/progress.js.
 function profile(p, subject) {
   const d = p.learning?.[subject] || {};
   const topics = Object.entries(d.topics || {}).map(([id, bits]) => ({
     id, name: QB.CAT[id] || 'Review', right: bits.filter(Boolean).length, total: bits.length
   })).sort((a,b) => a.right/a.total - b.right/b.total);
   const rank = d.rank ?? -1;
-  return { subject, xp:xpOf(p,subject), level:level(p,subject), name: QB.SUBJECTS[subject].name, topics, misses: d.misses?.length || 0,
+  return { subject, name: QB.SUBJECTS[subject].name, topics, misses: d.misses?.length || 0,
     score: d.score ?? 0, count: d.history?.length || 0, rank, title: levels[rank] || 'Placement',
     next: levels[rank+1], target: thresholds[rank+1], need: minimum[rank+1] };
 }
@@ -23,25 +22,24 @@ function report(L,p) {
 }
 // Ignore answer speed, game outcome and repeat attempts at the same prompt.
 // Keep a bounded window and protect earned badges when practicing harder material.
-function record(p,q,ok,tier,review=false,bonus=false) {
+// Returns whether the answer counted (not a retry or a recent repeat).
+function record(p,q,ok,tier,review=false) {
   const book = p.learning ||= {};
   const d = book[q.subject] ||= { history:[], topics:{}, misses:[], rank:-1, score:0 };
   const id = createHash('sha256').update(JSON.stringify([q.cat,q.prompt,q.show,q.a?.h,q.b?.h,
     q.items?.map(i=>i.h).sort()])).digest('hex').slice(0,20);
   d.misses = d.misses.filter(m => m.id !== id);
   if (!ok) d.misses = [...d.misses,{id,q}].slice(-10);
-  if (review) return 0;
+  if (review) return false;
   const repeat = d.recent?.includes(id);
   d.recent = [...(d.recent || []),id].slice(-Math.min(10,Math.max(1,(QB.SUBJECTS[q.subject]?.count || 11)-1)));
-  if (repeat) return 0;
-  const earned = ok ? (bonus ? 15 : 10) : 0;
-  d.xp = (d.xp || 0) + earned;
+  if (repeat) return false;
   d.topics[q.cat] = [...(d.topics[q.cat] || []),!!ok].slice(-12);
   d.history = [...d.history,{id,ok:!!ok,weight:tier==='hard'?1.2:tier==='easy'?0.8:1}].slice(-30);
   const sum = xs => xs.reduce((a,x)=>a+x.weight,0);
   d.score = Math.round(100*sum(d.history.filter(x=>x.ok))/sum(d.history));
   while (d.history.length >= minimum[d.rank+1] && d.score >= thresholds[d.rank+1]) d.rank++;
-  return earned;
+  return true;
 }
 function issue(L,p,subject,mode,play) {
   const info = report(L,p).find(i=>i.subject===subject);
@@ -66,7 +64,7 @@ function answer(L,p,key,value) {
   if (!item || item.key!==key || !L.settings.subjects.includes(item.q.subject)) return null;
   pending.delete(p);
   const {q,tier,review} = item, ok = QB.check(q,value);
-  const earned = record(p,q,ok,tier,review);
+  const earned = record(p,q,ok,tier,review) && ok ? PROG.ANSWER_XP : 0;
   p.learning[q.subject].last = q.cat;
   return {ok,earned,solution:item.scrimmage?q:undefined,why:q.why,correct:q.ans,report:report(L,p)};
 }
@@ -109,4 +107,4 @@ function pair(L,week,prior) {
   }
   return solve((1<<ids.length)-1).pairs.map(([a,b])=>week%2?[b,a]:[a,b]);
 }
-module.exports = {level,report,issue,answer,record,pair};
+module.exports = {report,issue,answer,record,pair};

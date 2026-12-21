@@ -32,7 +32,6 @@ function sk(){if(sock)return sock;if(typeof io!=='function')return null;sock=io(
  sock.on('answered',m=>{if(!HG||m.side===HG.side)return;const h=$('#h2s');if(h)h.insertAdjacentHTML('beforeend',` <b>${pname(HG.g[m.side])} locked in!</b>`)});
  sock.on('blitz',on=>{if(HG&&HG.st){HG.st.blitz=on;if(HG.st.phase==='call')HG.spec?watchPhase():h2Phase()}});
  sock.on('result',r=>{if(HG)h2Result(r)});
- sock.on('study-xp',xp=>{if(HG)HG.xp=xp});
  sock.on('final',f=>{if(HG)h2Final(f)});
  sock.on('forfeit',f=>{if(HG&&['lobby','h2h'].includes(SCR))lobbyDone(f.status,f.w,f.why)});
  sock.on('paused',()=>{if(!HG)return;HG.paused=true;if(HG.cur)HG.cur.done=1;crowdOff();showPause()});
@@ -98,13 +97,15 @@ async function claim(s){const[code,pid,token,admin]=String(s).split('.');history
 
 /* ---------- the league page ---------- */
 async function lgOpen(code){const m=MY.find(x=>x.code===code);if(!m)return lgHome();LME=m;stopLeague();HG=null;G=null;
- try{LG=await api(`/api/league/${code}`)}catch(e){P.innerHTML=`<h2>League not found</h2><p class="sub">${esc(e.message)}</p><button class="btn dk" data-a="lg-home">Back</button>`;return}
+ try{setLeague(await api(`/api/league/${code}`))}catch(e){P.innerHTML=`<h2>League not found</h2><p class="sub">${esc(e.message)}</p><button class="btn dk" data-a="lg-home">Back</button>`;return}
  if(!LG.me){P.innerHTML=`<h2>${esc(LG.name)}</h2><p class="sub">This device isn't signed in to this league anymore.</p><button class="btn dk" data-a="lg-forget" data-v="${code}">Remove it</button>`;return}
  ensurePacks((LG.packs||[]).map(p=>p.id)).then(()=>{for(const p of LG.packs||[])if(!MYPACKS.some(x=>x.id===p.id)){MYPACKS.push({id:p.id,subject:p.subject,title:p.title,count:p.count});savePacks()}if(SCR==='hub'&&!editing())renderHub()});
  const s=sk();s&&s.emit('watch-league',{code,token:m.token});
  SCR='hub';scrollTo(0,0);hud();$('#hA').style.background=$('#hB').style.background='';attract();renderHub();
  lgTimer=setInterval(()=>{if(SCR==='hub'&&!editing())refreshHub()},30000)}
-async function refreshLG(){if(!LME)return;try{LG=await api(`/api/league/${LME.code}`)}catch(e){}}
+// A league answer also carries your own XP and level
+function setLeague(v){LG=v;if(v.progress)ME_PROG=v.progress}
+async function refreshLG(){if(!LME)return;try{setLeague(await api(`/api/league/${LME.code}`))}catch(e){}}
 async function refreshHub(){await refreshLG();if(SCR==='hub'&&!editing())renderHub()}
 const stTxt=g=>g.status==='final'?`${g.sa}–${g.sb}`:g.status==='forfeit'?`${pname(g.w)} wins (forfeit)`:g.status==='double'?'No-show both':g.status==='live'?`<b class="live">LIVE</b> <span id="live-${g.id}">${g.live?g.live.score.a+'–'+g.live.score.b:''}</span>`:fmt(g.at);
 const isDone=g=>['final','forfeit','double'].includes(g.status);
@@ -339,11 +340,11 @@ async function h2Result(r){const s=HG.st;if(!s)return;const g0=HG,c=HG.cur&&HG.c
  if($('#fbx'))$('#fbx').innerHTML=html;else P.innerHTML=reveal+html;{const nx=$('#nx');if(nx&&innerWidth>=1000)nx.scrollIntoView({block:'nearest'})}
  const mine=!spec&&r[HG.side];if(q&&mine&&!mine.ok){const pk=c&&c.ans!=null?(q.kind==='mc'?q.choices[c.ans]:q.kind==='cmp'?esc(c.ans):c.ans.map(i=>q.items[i].h).join(' &lt; ')):null;openWork(q,pk,!c||c.none)}}
 async function incAnim(sc){const d=sc.d,w=sc.wr[0],px=sc.x0+d*96,py=MID-34;tw(w,px-d*6,py,550);throwBall(sc,px+d*14,py+6,600,28);await wait(620);w.down=1;await wait(500)}
-function h2Final(f){$('#wk').hidden=true;const xp=HG.xp,draw=f.status==='final'&&!f.w,g=HG.g,spec=HG.spec,win=f.w===LG.me,R0=f.recap;if(!spec&&f.xp)leagueXp(f.xp[g.a===LG.me?'a':'b']);SCR='done';HG=null;crowdOff();
+function h2Final(f){$('#wk').hidden=true;const draw=f.status==='final'&&!f.w,g=HG.g,spec=HG.spec,win=f.w===LG.me,R0=f.recap,xp=!spec&&f.xp?f.xp[g.a===LG.me?'a':'b']:null;leagueXp(xp);SCR='done';HG=null;crowdOff();
  if(!spec&&!draw){if(win){boom(['#ffe14d','#fff',TM[pl(LG.me).team].p]);sfx.td(pl(LG.me).team)}else{sfx.whistle('long');sfx.bad()}}say(draw?'TIE GAME':spec?`FINAL: ${pname(f.w).toUpperCase()} WINS.`:win?'YOU WIN!':`${pname(f.w).toUpperCase()} WINS.`);
  const mySide=g.a===LG.me?'a':'b',sa=f.sa,sb=f.sb;
  P.innerHTML=`<h2>${draw?'Tie game':spec?'Final':f.status==='forfeit'?(win?'You win by forfeit':'Forfeit'):win?'Victory!':'Tough loss'}</h2>${f.status==='final'?`<div class="big">${spec||mySide==='a'?sa:sb}–${spec||mySide==='a'?sb:sa}</div>`:''}
- ${xp!=null?`<p class="lab">+${xp} XP · ${studyLabel(g)}</p>`:''}
+ ${g.minutes&&xp!=null?`<p class="lab">+${xp} XP · ${studyLabel(g)}</p>`:''}
  ${R0?recapHTML(Object.assign({},g,{recap:R0})):''}
  <div class="row"><button class="btn go" data-a="lg-back">Back to league</button>${spec?'':'<button class="btn dk" data-a="train">Coach report & drills</button><button class="btn dk" data-a="lg-prac"  data-v="">Practice vs computer</button>'}</div>`;refreshLG()}
 

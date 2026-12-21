@@ -53,9 +53,9 @@ module.exports = function game(ctx) {
     if (r.g.minutes) {
       const s=r.st;
       s.until=Date.now()+r.g.minutes*60000;
-      s.xp={a:0,b:0};
-      const levels=['a','b'].map(side=>training.level(r.L.players.find(p=>p.id===r.g[side]),r.g.subject));
-      s.bonus={a:levels[0]<levels[1],b:levels[1]<levels[0]};
+      // Levels at kickoff decide who earns the underdog bonus. They load long before the game ends.
+      ctx.progress.levels(r.L,r.L.players.filter(p=>[r.g.a,r.g.b].includes(p.id)))
+        .then(levels=>{s.levels=levels}).catch(e=>console.error('progress',e.message));
       // Allow the last question to finish. Never start another after the deadline.
       r.deadline=setTimeout(()=>{
         if (r.st===s && (r.paused || s.phase!=='q')) finish(r);
@@ -130,13 +130,10 @@ module.exports = function game(ctx) {
     const s = r.st; if (!s || s.phase !== 'q') return; clearTimeout(r.timer); s.phase = 'result';
     const lim = s.lim * 1000, off = s.off, def = other(off), none = { ok: false, ms: lim, none: true };
     const O = s.ans[off] || none, D = s.ans[def] || none;
-    if (r.g.kind !== 'exh' || s.xp) {
+    if (r.g.kind !== 'exh' || s.until) {
       for (const side of ['a','b']) {
         const player = r.L.players.find(p=>p.id===r.g[side]);
-        if (player) {
-          const earned=training.record(player,s.q,!!s.ans[side]?.ok,s.tier,false,s.bonus?.[side]);
-          if (s.xp) s.xp[side]+=earned;
-        }
+        if (player) training.record(player,s.q,!!s.ans[side]?.ok,s.tier);
       }
       ctx.leagues.save(r.L);
     }
@@ -257,16 +254,13 @@ module.exports = function game(ctx) {
       for (const side of ['a', 'b']) { const p = L.players.find(x => x.id === g[side]); if (p) ctx.leagues.addCats(p, s.stats[side].cats); }
     }
     if (g.kind === 'exh') g.challenge = 'played';
-    if (s?.xp) for (const side of ['a','b']) {
-      if (r.sock[side]) io.to(r.sock[side]).emit('study-xp',s.xp[side]);
-    }
-    // XP for a played game (not a forfeit), for each player's account
-    const xp = {};
-    if (s && !forfeitTo) for (const side of ['a', 'b']) {
-      const st = s.stats[side], won = g.w === g[side], diff = L.settings.diff;
-      xp[side] = PROG.xpFor({ right: st.r, won, diff });
-      const p = L.players.find(x => x.id === g[side]);
-      if (p && p.user && ctx.progress) ctx.progress.award(p.user, { right: st.r, total: st.t, won, diff }).catch(e => console.error('progress', e.message));
+    // XP for each player. A forfeit pays for the answers given, but isn't a finished game.
+    const xp = {}, finished = !forfeitTo;
+    if (s) for (const side of ['a', 'b']) {
+      const p = L.players.find(x => x.id === g[side]); if (!p) continue;
+      const st = s.stats[side], won = g.w === g[side], lv = s.levels || {};
+      xp[side] = PROG.xpFor({ right: st.r, won, diff: L.settings.diff, underdog: lv[g[side]] < lv[g[other(side)]], finished });
+      if (finished || xp[side]) ctx.progress.award(ctx.progress.idOf(L, p), { xp: xp[side], game: finished ? { right: st.r, total: st.t, won } : null }).catch(e => console.error('progress', e.message));
     }
     io.to(g.id).emit('final', { status: g.status, sa: g.sa, sb: g.sb, w: g.w, recap: g.recap || null, xp });
     r.st = null; close(r);
@@ -395,5 +389,5 @@ module.exports = function game(ctx) {
     }
   }, 20000).unref();
 
-  return { room, isLive, liveInfo, start, close, rooms };
+  return { room, isLive, liveInfo, start, finish, close, rooms };
 };

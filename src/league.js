@@ -197,15 +197,24 @@ module.exports = function leagues(ctx) {
     }
   }
 
-  // What a client sees: never tokens or the commissioner key
-  function view(L, me, isAdmin) {
+  // The account behind a league player, if there is one. The commissioner's player may only be linked through the league.
+  const accountOf = (L, p) => p.user || (p.id === L.ownerPlayer && L.owner) || null;
+  // Codes of every league an account created or plays in
+  async function codesOf(uid) {
+    const lists = await Promise.all(['owner:', 'user:'].map(k => store.get(k + uid)));
+    return [...new Set(lists.flatMap(x => (x && x.codes) || []))];
+  }
+
+  // What a client sees: never tokens or the commissioner key.
+  // progress is the viewer's own XP and level; levels is { player id: level } (see src/progress.js)
+  function view(L, me, isAdmin, { progress = null, levels = {} } = {}) {
     const online = ctx.online(L.code);
     return {
       code: L.code, name: L.name, created: L.created, settings: L.settings, locked: !!L.locked, champion: L.champion || null,
-      training: me ? training.report(L,me) : [], balanced: !!(L.locked && L.balanced),
+      training: me ? training.report(L,me) : [], progress, balanced: !!(L.locked && L.balanced),
       bracket: L.bracket || bracketSize(L),
       players: L.players.map(p => ({ id: p.id, name: p.name, team: p.team, av: p.av,
-        levels: me && online.has(p.id) ? Object.fromEntries(L.settings.subjects.map(s=>[s,training.level(p,s)])) : undefined,
+        level: me && online.has(p.id) ? levels[p.id] : undefined,
         cats: p===me ? p.cats || {} : {}, practice: p===me ? p.practice || { games: 0 } : {}, online: online.has(p.id) })),
       games: L.games.map(g => {
         const live = ctx.game.liveInfo(g.id);
@@ -215,5 +224,5 @@ module.exports = function leagues(ctx) {
     };
   }
 
-  return { get, create, save, flushAll, all, byToken, standings, makeSchedule, resetSchedule, maybePlayoffs, tick, challenge, addCats, view, bracketSize, done, NO_SHOW, STAGES };
+  return { get, create, save, flushAll, all, byToken, standings, makeSchedule, resetSchedule, maybePlayoffs, tick, challenge, addCats, accountOf, codesOf, view, bracketSize, done, NO_SHOW, STAGES };
 };

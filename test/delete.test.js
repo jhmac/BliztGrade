@@ -15,7 +15,7 @@ test('delete my data removes or anonymizes the player and unlinks the account', 
     tokenOf: req => req.get('x-player-token') || '', authMode: 'clerk', userOf: req => req.get('x-test-user') || null,
     emitLeague: () => {}, limits: { create: limiter(99, 1e6), join: limiter(99, 1e6), build: limiter(99, 1e6), save: limiter(99, 1e6), buildUser: limiter(99, 1e6), challenge: limiter(99, 1e6) },
   };
-  ctx.packs = require('../src/packs')(ctx); ctx.leagues = require('../src/league')(ctx); ctx.game = require('../src/game')(ctx); require('../src/routes')(ctx);
+  ctx.progress = require('../src/progress')(ctx); ctx.packs = require('../src/packs')(ctx); ctx.leagues = require('../src/league')(ctx); ctx.game = require('../src/game')(ctx); require('../src/routes')(ctx);
   await new Promise(r => server.listen(0, r)); t.after(() => { io.close(); server.close(); });
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = async (p, body, user, extra = {}) => { const r = await fetch(base + p, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...(user ? { 'x-test-user': user } : {}), ...extra }, body: body && JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
