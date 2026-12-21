@@ -34,7 +34,8 @@ function frame(c, img, spec, anim, t, progress) {
   const n = Math.max(1, A.frames | 0);
   const f = progress != null ? Math.min(n - 1, Math.floor(progress * n)) : Math.floor(t / 1000 * (A.fps || 8)) % n;
   const sc = spec.scale || 1, [ax, ay] = spec.anchor || [fw / 2, fh];
-  c.drawImage(img, f * fw, (A.row | 0) * fh, fw, fh, -ax * sc, -ay * sc, fw * sc, fh * sc);
+  const cols = spec.columns || n;
+  c.drawImage(img, (f % cols) * fw, ((A.row | 0) + Math.floor(f / cols)) * fh, fw, fh, -ax * sc, -ay * sc, fw * sc, fh * sc);
 }
 
 // Called by art.js. Each returns true if it drew painted art (so the code art is skipped).
@@ -44,7 +45,7 @@ SPRITES.draw = (c, type, side, s) => {
   const spec = SPRITES.man.units[type];
   const attackMs = spec.attackMs || 300;
   if (s.atk < attackMs) frame(c, img, spec, 'attack', s.t, s.atk / attackMs);
-  else frame(c, img, spec, s.walk ? 'walk' : 'idle', s.t);
+  else frame(c, img, spec, s.walk ? 'walk' : 'idle', s.t, s.walk && spec.stride && s.travel != null ? (s.travel / spec.stride) % 1 : null);
   return true;
 };
 // Footprints for the painted pieces. Ground contact stays fixed during hops.
@@ -58,7 +59,7 @@ SPRITES.companion = (c, side, x, y, t, mood, k) => {
   const img = SPRITES.img['companion:' + side]; if (!img) return false;
   footprint(c,x,y,31,7);
   c.save(); c.translate(x, y); if (side === 'b') c.scale(-1, 1);
-  frame(c, img, SPRITES.man.companions[side], mood === 'spin' ? 'cheer' : mood, t, null);
+  frame(c, img, SPRITES.man.companions[side], mood === 'spin' ? 'cheer' : mood, mood === 'idle' ? t : k * 1200, null);
   c.restore(); return true;
 };
 SPRITES.building = (c, kind, side, x, y, dead) => {

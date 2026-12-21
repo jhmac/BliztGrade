@@ -244,12 +244,18 @@ function onEvent(e, now) {
   if (e.k === 'deploy' && e.side === 'b') { const p = unitPos(100 - R.SPAWN_AT, e.lane); portal(p.x, p.y + 10, 'b'); sfxx.whoosh(); }
   else if (e.k === 'shot') {
     const a = posOfId(e.from), b = posOfId(e.to); if (!a || !b) return;
-    S.shots.push({ x0: a.x, y0: a.y, x1: b.x, y1: b.y, t0: now, d: e.tower ? 260 : 220, tower: !!e.tower, side: (S.units.get(e.from) || S.structs.get(e.from) || {}).side, to: e.to });
+    const shooter = S.units.get(e.from), dir = Math.sign(b.x - a.x);
+    const windup = (SPRITES.man?.units?.[shooter?.type]?.attackMs || 0) * .43;
+    if (shooter) shooter.face = dir;
+    S.shots.push({ x0: a.x + (windup ? 20 * dir : 0), y0: a.y, x1: b.x, y1: b.y, t0: now + windup, d: e.tower ? 260 : 220, tower: !!e.tower, side: (S.units.get(e.from) || S.structs.get(e.from) || {}).side, to: e.to });
     const u = S.units.get(e.from); if (u) u.atk = now;
-    if (e.tower) sfxx.zap(); else sfxx.shot();
+    if (e.tower) sfxx.zap();
   } else if (e.k === 'hit') {
     const u = S.units.get(e.from); if (u && !e.splash) u.atk = now;
-    later(e.to, now, !!e.crit, e.splash ? 0 : 1);
+    const target = posOfId(e.to);
+    if (u && target && !e.splash) u.face = Math.sign(target.x - u.sx);
+    const delay = (SPRITES.man?.units?.[u?.type]?.attackMs || 0) * .46;
+    impacts.push({ at: now + delay, e });
   } else if (e.k === 'die') { const u = S.units.get(e.id); if (u) { u.gone = true; poof(u); } }
   else if (e.k === 'down') {
     const s = S.structs.get(e.id); if (!s) return;
@@ -280,7 +286,14 @@ function later(id, now, crit, sound) {
 
 /* ---------- drawing ---------- */
 let BG = null;
+const impacts = [];
 function draw(now, dt) {
+  for (let i = impacts.length - 1; i >= 0; --i) {
+    const { at, e } = impacts[i];
+    if (now < at) continue;
+    later(e.to, now, !!e.crit, e.splash ? 0 : 1);
+    impacts.splice(i, 1);
+  }
   if (!BG || BG.world !== S.setup.world) { const img = SPRITES.background(S.setup.world); BG = img || buildBackground(S.setup.world); BG.world = S.setup.world; }
   const c = ctx;
   c.save();
@@ -315,6 +328,11 @@ function draw(now, dt) {
     u.cur = u.px + (u.tx - u.px) * k;
     const p = unitPos(u.cur, u.lane), off = R.UNITS[u.type].count > 1 ? (u.slot - 1) * 11 : ((u.id % 3) - 1) * 6;
     u.sx = p.x + (u.slot ? (u.slot % 2 ? 6 : -6) : 0); u.sy = p.y + 10 + off;
+    // Advance the stride by screen distance, including the sloped approaches.
+    const dx = u.sx - (u.lastX ?? u.sx), dy = u.sy - (u.lastY ?? u.sy);
+    u.travel = (u.travel ?? u.seed * .06) + Math.hypot(dx, dy);
+    u.lastX = u.sx; u.lastY = u.sy;
+    if (u.moving && Math.abs(dx) > .01) u.face = Math.sign(dx);
     items.push({ y: u.sy, u });
   }
   for (const side of ['a', 'b']) { const M = S.comp[side]; items.push({ y: 478, comp: side, M }); }
@@ -331,12 +349,14 @@ function draw(now, dt) {
       else { c.moveTo(-16,0); c.lineTo(0,-6); c.lineTo(16,0); c.lineTo(0,6); c.closePath(); }
       c.fill(); c.stroke(); c.restore();
     }
-    drawUnit(c, u.type, u.side, u.sx, u.sy, { t: now + u.seed, walk: u.moving ? 1 : 0, atk: now - u.atk, hit: now - u.hit, born: now - u.born, f: u.side === 'a' ? 1 : -1 });
+    drawUnit(c, u.type, u.side, u.sx, u.sy, { t: now + u.seed, travel: u.travel, walk: u.moving ? 1 : 0, atk: now - u.atk, hit: now - u.hit, born: now - u.born, f: u.face || (u.side === 'a' ? 1 : -1) });
     if (u.hp < u.max) { const w = u.type === 'elder' ? 46 : 30, top = { beetle: 34, archer: 62, rex: 61, elder: 116, koi: 84, mender: 49 }[u.type]; bar(c, u.side, u.sx, u.sy - top, w, u.hp / u.max); }
   }
   // projectiles
   S.shots = S.shots.filter(p => now - p.t0 < p.d);
   for (const p of S.shots) {
+    if (now < p.t0) continue;
+    if (!p.tower && !p.released) { sfxx.shot(); p.released = true; }
     const k = (now - p.t0) / p.d, x = p.x0 + (p.x1 - p.x0) * k, y = p.y0 + (p.y1 - p.y0) * k - Math.sin(k * Math.PI) * (p.tower ? 10 : 30);
     if (p.tower) { c.fillStyle = p.side === 'a' ? '#bfe0ff' : '#ffd9a8'; c.beginPath(); c.arc(x, y, 6, 0, Math.PI * 2); c.fill(); c.fillStyle = TEAM[p.side || 'a'].main; c.beginPath(); c.arc(x, y, 3.5, 0, Math.PI * 2); c.fill(); }
     else { const ang = Math.atan2(p.y1 - p.y0 - Math.cos(k * Math.PI) * 30 * Math.PI, p.x1 - p.x0); c.save(); c.translate(x, y); c.rotate(ang); c.strokeStyle = '#d8ffe0'; c.lineWidth = 3; c.beginPath(); c.moveTo(-12, 0); c.lineTo(4, 0); c.stroke(); c.fillStyle = '#5fd47a'; c.beginPath(); c.moveTo(8, 0); c.lineTo(2, -4); c.lineTo(2, 4); c.fill(); c.restore(); }
@@ -510,7 +530,7 @@ async function start() {
 }
 function resetBattle() {
   S.comp = { a: { mood: 'idle', at: 0 }, b: { mood: 'idle', at: 0 } };
-  S.units.clear(); S.fx = []; S.shots = []; S.queue = []; S.snap = null; S.window = false; S.q = null; S.cdShown = null; lastE = -1;
+  S.units.clear(); impacts.length = 0; S.fx = []; S.shots = []; S.queue = []; S.snap = null; S.window = false; S.q = null; S.cdShown = null; lastE = -1;
   for (const [id, s] of STRUCTS) S.structs.set(id, { ...s, id, hp: s.max, awake: false, dead: false, hitAt: 0 });
   $('#ot').hidden = true; syncEnergy(R.ENERGY_START); syncCards();
 }

@@ -16,183 +16,201 @@
   "units": {
     "beetle": {
       "frame": [
-        160,
-        144
+        114,
+        94
       ],
       "anchor": [
-        80,
-        134
+        57,
+        84
       ],
       "scale": 0.5,
       "anims": {
         "idle": {
           "row": 0,
-          "frames": 4,
-          "fps": 5
-        },
-        "walk": {
-          "row": 1,
-          "frames": 6,
+          "frames": 16,
           "fps": 10
         },
-        "attack": {
+        "walk": {
           "row": 2,
-          "frames": 4
+          "frames": 16,
+          "fps": 48
+        },
+        "attack": {
+          "row": 4,
+          "frames": 16,
+          "fps": 44.44
         }
       },
-      "attackMs": 320,
+      "attackMs": 360,
       "a": "units/beetle-a.webp",
-      "b": "units/beetle-b.webp"
+      "b": "units/beetle-b.webp",
+      "columns": 8,
+      "stride": 26
     },
     "archer": {
       "frame": [
-        160,
-        144
+        196,
+        156
       ],
       "anchor": [
-        80,
-        134
+        98,
+        146
       ],
       "scale": 0.5,
       "anims": {
         "idle": {
           "row": 0,
-          "frames": 4,
-          "fps": 5
-        },
-        "walk": {
-          "row": 1,
-          "frames": 6,
+          "frames": 16,
           "fps": 10
         },
-        "attack": {
+        "walk": {
           "row": 2,
-          "frames": 4
+          "frames": 16,
+          "fps": 25.44
+        },
+        "attack": {
+          "row": 4,
+          "frames": 16,
+          "fps": 31.37
         }
       },
-      "attackMs": 320,
+      "attackMs": 510,
       "a": "units/archer-a.webp",
-      "b": "units/archer-b.webp"
+      "b": "units/archer-b.webp",
+      "columns": 8,
+      "stride": 39
     },
     "rex": {
       "frame": [
-        160,
-        144
+        196,
+        160
       ],
       "anchor": [
-        80,
-        134
+        98,
+        150
       ],
       "scale": 0.5,
       "anims": {
         "idle": {
           "row": 0,
-          "frames": 4,
-          "fps": 5
-        },
-        "walk": {
-          "row": 1,
-          "frames": 6,
+          "frames": 16,
           "fps": 10
         },
-        "attack": {
+        "walk": {
           "row": 2,
-          "frames": 4
+          "frames": 16,
+          "fps": 30.18
+        },
+        "attack": {
+          "row": 4,
+          "frames": 16,
+          "fps": 34.41
         }
       },
-      "attackMs": 320,
+      "attackMs": 465,
       "a": "units/rex-a.webp",
-      "b": "units/rex-b.webp"
+      "b": "units/rex-b.webp",
+      "columns": 8,
+      "stride": 44
     },
     "elder": {
       "frame": [
-        288,
-        256
+        352,
+        274
       ],
       "anchor": [
-        144,
-        246
+        176,
+        264
       ],
       "scale": 0.5,
       "anims": {
         "idle": {
           "row": 0,
-          "frames": 4,
-          "fps": 5
-        },
-        "walk": {
-          "row": 1,
-          "frames": 6,
+          "frames": 16,
           "fps": 10
         },
-        "attack": {
+        "walk": {
           "row": 2,
-          "frames": 4
+          "frames": 16,
+          "fps": 17.23
+        },
+        "attack": {
+          "row": 4,
+          "frames": 16,
+          "fps": 24.43
         }
       },
-      "attackMs": 320,
+      "attackMs": 655,
       "a": "units/elder-a.webp",
-      "b": "units/elder-b.webp"
+      "b": "units/elder-b.webp",
+      "columns": 8,
+      "stride": 39
     },
     "koi": {
       "frame": [
-        160,
-        144
+        132,
+        126
       ],
       "anchor": [
-        80,
-        134
+        66,
+        116
       ],
       "scale": 0.5,
       "anims": {
         "idle": {
           "row": 0,
-          "frames": 4,
-          "fps": 5
-        },
-        "walk": {
-          "row": 1,
-          "frames": 6,
+          "frames": 16,
           "fps": 10
         },
-        "attack": {
+        "walk": {
           "row": 2,
-          "frames": 4
+          "frames": 16,
+          "fps": 24.33
+        },
+        "attack": {
+          "row": 4,
+          "frames": 16,
+          "fps": 36.78
         }
       },
-      "attackMs": 320,
+      "attackMs": 435,
       "a": "units/koi-a.webp",
-      "b": "units/koi-b.webp"
+      "b": "units/koi-b.webp",
+      "columns": 8,
+      "stride": 48
     },
     "mender": {
       "frame": [
-        160,
-        144
+        154,
+        148
       ],
       "anchor": [
-        80,
-        134
+        77,
+        138
       ],
       "scale": 0.5,
       "anims": {
         "idle": {
           "row": 0,
-          "frames": 4,
-          "fps": 5
-        },
-        "walk": {
-          "row": 1,
-          "frames": 6,
+          "frames": 16,
           "fps": 10
         },
-        "attack": {
+        "walk": {
           "row": 2,
-          "frames": 4
+          "frames": 16,
+          "fps": 33.78
+        },
+        "attack": {
+          "row": 4,
+          "frames": 16,
+          "fps": 28.83
         }
       },
-      "attackMs": 320,
+      "attackMs": 555,
       "a": "units/mender-a.webp",
-      "b": "units/mender-b.webp"
+      "b": "units/mender-b.webp",
+      "columns": 8,
+      "stride": 27
     }
   },
   "castles": {
@@ -238,71 +256,73 @@
   "companions": {
     "a": {
       "frame": [
-        160,
-        160
+        170,
+        174
       ],
       "anchor": [
-        80,
-        150
+        85,
+        164
       ],
       "scale": 0.5,
       "anims": {
         "idle": {
           "row": 0,
-          "frames": 4,
-          "fps": 5
+          "frames": 16,
+          "fps": 13
         },
         "happy": {
-          "row": 1,
-          "frames": 6,
-          "fps": 10
+          "row": 2,
+          "frames": 16,
+          "fps": 21
         },
         "sad": {
-          "row": 2,
-          "frames": 4,
-          "fps": 5
+          "row": 4,
+          "frames": 16,
+          "fps": 10
         },
         "cheer": {
-          "row": 3,
-          "frames": 6,
-          "fps": 10
+          "row": 6,
+          "frames": 16,
+          "fps": 25
         }
       },
-      "sheet": "companions/lumuff.webp"
+      "sheet": "companions/lumuff.webp",
+      "columns": 8
     },
     "b": {
       "frame": [
-        160,
-        160
+        168,
+        176
       ],
       "anchor": [
-        80,
-        150
+        84,
+        166
       ],
       "scale": 0.5,
       "anims": {
         "idle": {
           "row": 0,
-          "frames": 4,
-          "fps": 5
+          "frames": 16,
+          "fps": 13
         },
         "happy": {
-          "row": 1,
-          "frames": 6,
-          "fps": 10
+          "row": 2,
+          "frames": 16,
+          "fps": 21
         },
         "sad": {
-          "row": 2,
-          "frames": 4,
-          "fps": 5
+          "row": 4,
+          "frames": 16,
+          "fps": 10
         },
         "cheer": {
-          "row": 3,
-          "frames": 6,
-          "fps": 10
+          "row": 6,
+          "frames": 16,
+          "fps": 25
         }
       },
-      "sheet": "companions/tock.webp"
+      "sheet": "companions/tock.webp",
+      "columns": 8
     }
   },
   "heroes": {

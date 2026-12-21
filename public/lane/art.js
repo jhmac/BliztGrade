@@ -349,12 +349,13 @@ export function drawUnit(c, type, side, x, y, s) {
   let drop = 0, sx = 1, sy = 1;
   if (s.born < 220) { const k = s.born / 220; drop = -110 * (1 - k * k); sx = 0.85; sy = 1.15; }
   else if (s.born < 520) { const k = (s.born - 220) / 300, e = Math.sin(k * Math.PI * 2.2) * Math.exp(-k * 3.2); sx = 1 + 0.32 * e; sy = 1 - 0.32 * e; }
-  // walking bounce
+  // Painted strides already include weight transfer and reach.
+  const rig = SPRITES.man?.units?.[type]?.stride && SPRITES.img['unit:' + type + ':' + side];
   const ph = s.t / (type === 'elder' ? 260 : type === 'beetle' ? 90 : 140);
-  const bob = s.walk ? Math.abs(Math.sin(ph)) * (type === 'elder' ? 3 : 4) : 0;
-  if (s.walk && s.born >= 520) { sy *= 1 + 0.05 * Math.sin(ph * 2); sx *= 1 - 0.04 * Math.sin(ph * 2); }
+  const bob = !rig && s.walk ? Math.abs(Math.sin(ph)) * (type === 'elder' ? 3 : 4) : 0;
+  if (!rig && s.walk && s.born >= 520) { sy *= 1 + 0.05 * Math.sin(ph * 2); sx *= 1 - 0.04 * Math.sin(ph * 2); }
   // attack lunge
-  const lunge = s.atk < 200 ? Math.sin(s.atk / 200 * Math.PI) * (type === 'archer' ? -3 : 9) : 0;
+  const lunge = !rig && s.atk < 200 ? Math.sin(s.atk / 200 * Math.PI) * (type === 'archer' ? -3 : 9) : 0;
   // shadow
   c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(0, 2, ({ beetle: 16, archer: 14, rex: 28, elder: 34, koi: 20, mender: 14 }[type] || 16) * (drop < -20 || type === 'koi' ? 0.6 : 1), 6, 0, 0, Math.PI * 2); c.fill();
   if (type === 'koi') drop -= 38 + Math.sin(s.t / 300) * 5; // flyers glide above the bridge
