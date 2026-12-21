@@ -13,7 +13,7 @@
 <body>
 <div id="fit">
 <div id="box" class="lobby">
-  <canvas id="cv" width="1280" height="720" aria-label="Battlefield: two bridges between your castle on the left and the rival's castle on the right"></canvas>
+  <canvas id="cv" width="1280" height="720" aria-label="Battlefield: three routes between your castle on the left and the rival's castle on the right"></canvas>
 
   <!-- Top: you, the clock, the rival -->
   <header id="hud" aria-label="Score">
@@ -35,8 +35,8 @@
         <div class="qtime"><i id="qbar"></i></div>
       </div>
       <div id="dv" class="pane" hidden>
-        <div class="dhead"><b id="dmsg">Right! Pick a unit, then a bridge.</b><span id="dgain"></span></div>
-        <div class="lanes"><button class="lane" data-lane="top">▲ Top bridge</button><button class="lane" data-lane="bottom">▼ Bottom bridge</button><button id="saveB" class="save">Save energy ▸</button></div>
+        <div class="dhead"><b id="dmsg">Right! Pick a unit, then a route.</b><span id="dgain"></span></div>
+        <div class="lanes"><button class="lane" data-lane="top">▲ Top</button><button class="lane" data-lane="center">◆ Center</button><button class="lane" data-lane="bottom">▼ Bottom</button><button id="saveB" class="save">Save energy ▸</button></div>
         <div class="qtime win"><i id="wbar"></i></div>
       </div>
       <div id="lv" class="pane" hidden aria-live="assertive">
@@ -51,7 +51,7 @@
   <!-- Before the battle -->
   <section id="lobby" class="sheet wide">
     <h1><span class="star" aria-hidden="true">✦</span> <span id="title">Kingdom Riot</span> <span class="star" aria-hidden="true">✦</span></h1>
-    <p class="tag">Answer right to power your castle. Send units over the bridges. Knock down the rival's castle.</p>
+    <p class="tag">Answer right to power your castle. Follow the gold arrows for a 25% speed boost. Knock down the rival's castle.</p>
     <div id="signin" hidden><p>Sign in with your Blitz Grade account to play.</p><button class="big go" id="signB">Sign in</button></div>
     <div id="setup">
       <div class="cols">
@@ -74,7 +74,7 @@
       <div class="row"><button class="big go" id="goB">Battle!</button></div>
       <details><summary>How to play</summary><ul class="how">
         <li><b>Right answer</b> = energy. Fast and right = a bonus.</li>
-        <li><b>Then tap a bridge</b> to send a unit. Or save your energy for a big one.</li>
+        <li><b>Then tap a route</b> to send a unit. Gold arrows give both teams 25% more speed on that stretch. Use ↑, C or ↓ to choose a route.</li>
         <li><b>Wrong answer</b> = a 2 second pause and the right answer. Slow and right always beats fast and wrong.</li>
       </ul></details>
     </div>

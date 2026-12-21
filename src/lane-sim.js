@@ -23,7 +23,7 @@ function createMatch(opts = {}) {
   const R = opts.rules || RULES;
   const rng = opts.rng || Math.random;
   const m = {
-    R, rng, id: opts.id || 'm', scene: opts.scene || null,
+    R, rng, world: typeof opts.world === 'string' && Object.hasOwn(R.WORLDS, opts.world) ? opts.world : R.WORLD, id: opts.id || 'm', scene: opts.scene || null,
     time: 0,                      // ms since the match was created
     phase: 'countdown',           // countdown -> live -> (overtime) -> over
     clock: R.MATCH_SEC * 1000,    // ms left on the match clock
@@ -176,7 +176,7 @@ function deploy(m, side, type, lane) {
   const R = m.R, P = m.p[side], U = R.UNITS[type];
   if (m.over || m.phase === 'countdown') return { ok: false, err: 'Not yet' };
   if (!U || !P.deck.includes(type)) return { ok: false, err: 'That unit isn\'t in your deck' };
-  if (!R.LANES.includes(lane)) return { ok: false, err: 'Pick a bridge' };
+  if (!R.LANES.includes(lane)) return { ok: false, err: 'Pick a route' };
   if (!P.window || m.time > P.window.until) return { ok: false, err: 'Answer a question first' };
   if (P.energy + 1e-9 < U.cost) return { ok: false, err: 'Not enough energy' };
   if (m.units.filter(u => u.side === side).length + U.count > R.MAX_UNITS_PER_SIDE) return { ok: false, err: 'Too many units on the field' };
@@ -266,7 +266,7 @@ function healer(m, u, U, dt) {
   const front = m.units.some(f => f !== u && f.side === u.side && f.lane === u.lane && !m.R.UNITS[f.type].heal && (f.x - u.x) * dir > 0 && (f.x - u.x) * dir <= U.keepBack);
   const danger = m.units.some(e => e.side !== u.side && e.lane === u.lane && Math.abs(e.x - u.x) <= 4) || m.structs.some(s => s.side !== u.side && !s.dead && (s.lane === u.lane || !s.lane) && Math.abs(s.x - u.x) <= 6);
   u.moving = !front && !danger;
-  if (u.moving) u.x = Math.max(0, Math.min(100, u.x + dir * U.speed * dt));
+  if (u.moving) u.x = Math.max(0, Math.min(100, u.x + dir * U.speed * dt * pace(m, u)));
 }
 
 function structAttack(m, s, dt) {
@@ -284,6 +284,11 @@ function structAttack(m, s, dt) {
   evt(m, { k: 'shot', from: s.id, to: best.id, dmg, tower: 1 });
 }
 
+function pace(m, u) {
+  const [start, end] = m.R.SPRINT;
+  return u.x >= start && u.x <= end && m.R.WORLDS[m.world].fast.includes(u.lane) ? 1.25 : 1;
+}
+
 function combat(m, dt) {
   const R = m.R;
   for (const u of m.units) {
@@ -299,7 +304,7 @@ function combat(m, dt) {
       u.moving = true;
       // walk toward the target if we have one, otherwise down the lane
       const dir = tg ? Math.sign(tg.t.x - u.x) || dirOf(u.side) : dirOf(u.side);
-      u.x += dir * U.speed * dt;
+      u.x += dir * U.speed * dt * pace(m, u);
       u.x = Math.max(0, Math.min(100, u.x));
     }
   }
@@ -417,7 +422,7 @@ function step(m, dtMs) {
   }
   if (m.lowend) {
     for (const side of ['a', 'b']) {
-      while (m.units.filter(u => u.side === side).length < R.MAX_UNITS_PER_SIDE - 3) { const t = m.p[side].deck[m.nextId % 4], lane = R.LANES[m.nextId % 2]; for (let i = 0; i < R.UNITS[t].count; i++) spawn(m, side, t, lane, i, R.UNITS[t].count); }
+      while (m.units.filter(u => u.side === side).length < R.MAX_UNITS_PER_SIDE - 3) { const t = m.p[side].deck[m.nextId % 4], lane = R.LANES[m.units.length % R.LANES.length]; for (let i = 0; i < R.UNITS[t].count; i++) spawn(m, side, t, lane, i, R.UNITS[t].count); }
     }
     for (const s of m.structs) s.hp = s.max; // keep the field busy
   }
@@ -442,7 +447,7 @@ function snapshot(m, side) {
     lock: P.lockUntil && !P.q ? Math.max(0, P.lockUntil - m.time) : 0,
     streak: P.ans.streak,
     hero: P.hero ? { charged: P.charged, run: P.heroRun, shield: P.shield, double: P.double, warp: Math.max(0, P.warpUntil - m.time) } : null,
-    u: m.units.map(u => [u.id, u.type, u.side, u.lane === 'top' ? 0 : 1, Math.round(u.x * 100) / 100, Math.max(0, Math.round(u.hp)), u.moving ? 1 : 0, u.slot]),
+    u: m.units.map(u => [u.id, u.type, u.side, m.R.LANES.indexOf(u.lane), Math.round(u.x * 100) / 100, Math.max(0, Math.round(u.hp)), u.moving ? 1 : 0, u.slot]),
     foe: { hero: m.p[other(side)].hero, deck: m.p[other(side)].deck },
     s: m.structs.map(s => [s.id, Math.max(0, Math.round(s.hp)), s.awake ? 1 : 0]),
     ev: m.events,

@@ -4,7 +4,7 @@
 export const SPRITES = { ready: false, img: {}, man: null };
 
 const BASE = '/lane/art/';
-const loadImg = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = BASE + src; });
+const loadImg = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = BASE + src + (src.startsWith('worlds/') ? '?roads=1' : ''); });
 
 export async function loadArt() {
   let man = null;
@@ -67,7 +67,8 @@ SPRITES.building = (c, kind, side, x, y, dead) => {
   const spec = (SPRITES.man[kind === 'castle' ? 'castles' : 'spires'] || {})[side] || {};
   const sc = spec.scale || 1, [ax, ay] = spec.anchor || [img.width / 2, img.height];
   footprint(c,x,y-3,img.width*sc*.6,kind==='castle'?19:9);
-  c.drawImage(img, x - ax * sc, y - ay * sc, img.width * sc, img.height * sc);
+  const sy = kind === 'spire' ? sc * .59 : sc;
+  c.drawImage(img, x - ax * sc, y - ay * sy, img.width * sc, img.height * sy);
   return true;
 };
 SPRITES.portrait = hero => SPRITES.img['hero:' + hero] || null;

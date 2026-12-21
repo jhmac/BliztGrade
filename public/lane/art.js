@@ -224,7 +224,7 @@ export function drawWaterfall(c, t, calm) {
 /* ---------- castles and spires ---------- */
 export function drawSpire(c, side, x, y, hpFrac, dead, t, hitAt) {
   const col = TEAM[side];
-  if (SPRITES.building(c, 'spire', side, x, y, dead)) { if (!dead) healthBar(c, side, x, y - 158, 56, hpFrac, false); return; }
+  if (SPRITES.building(c, 'spire', side, x, y, dead)) { if (!dead) healthBar(c, side, x, y - 94, 56, hpFrac, false); return; }
   c.save(); c.translate(x, y);
   if (dead) {
     c.fillStyle = '#9b8f7d'; for (const [dx, dy, s] of [[-18, -4, 14], [4, -8, 16], [16, 0, 12], [-6, 2, 12]]) { rr(c, dx - s / 2, dy - s / 2, s, s, 3); c.fill(); }
@@ -251,7 +251,7 @@ export function drawSpire(c, side, x, y, hpFrac, dead, t, hitAt) {
   star4(c, 0, -30, 10, '#ffcf4a', '#7a4a00', 1.5);
   banner(c, side, side === 'a' ? 20 : -38, -96, 26, 16, Math.sin(t / 400) * 2);
   c.restore();
-  healthBar(c, side, x, y - 158, 56, hpFrac, false);
+  healthBar(c, side, x, y - 94, 56, hpFrac, false);
 }
 
 export function drawCastle(c, side, x, y, hpFrac, dead, awake, t, hitAt) {

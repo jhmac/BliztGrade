@@ -46,6 +46,18 @@ export const sfxx = {
     noise(0.12, { v: 0.25, f: 300, type: 'lowpass' });
     [1568, 2093, 2637].forEach((f, i) => tone(f, 0.25, { type: 'sine', v: 0.06, at: 0.04 + i * 0.05 }));
   },
+  strike(kind,heavy) {
+    if (kind==='rex') {
+      noise(.45,{v:.38,f:1700,f2:95,type:'lowpass'});
+      tone(145,.4,{f2:39,v:.31});
+    } else if (kind==='elder') {
+      tone(128,.28,{f2:44,v:.28});
+      noise(.22,{v:.24,f:650,f2:160});
+    } else if (kind==='koi') {
+      noise(.2,{v:.16,f:3200,f2:700,q:2});
+      tone(620,.17,{v:.065,f2:210});
+    } else sfxx.hit(heavy);
+  },
   hit(heavy) { noise(heavy ? 0.12 : 0.06, { v: heavy ? 0.22 : 0.12, f: heavy ? 500 : 1800, q: 1 }); if (heavy) tone(110, 0.12, { v: 0.2, f2: 70 }); },
   shot() { noise(0.09, { v: 0.08, f: 3000, f2: 1200, q: 2 }); },
   zap() { tone(1200, 0.12, { type: 'sawtooth', v: 0.04, f2: 500 }); },

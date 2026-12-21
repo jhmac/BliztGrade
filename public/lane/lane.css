@@ -178,3 +178,8 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 #bar .card{background:linear-gradient(150deg,#395689,#182344 62%);box-shadow:0 4px 0 #090f23}
 #bar .card.lit{border-color:#ffdb68}
 #bar .card.sel{box-shadow:0 0 0 3px var(--gold),0 0 21px #ffdf6b88}
+
+.lane{font-size:22px;min-width:0;padding:3px}
+.lane.sprint{background:linear-gradient(#99621a,#633511);color:#ffea94}
+.lane.sprint::after{content:"+25%";display:block;font-size:17px}
+.lanes .save{width:128px;font-size:18px}

@@ -64,7 +64,7 @@ module.exports = function lane(ctx) {
       const scene = ['deploy', 'overtime', 'lowend', 'victory', 'review'].includes(msg.scene) ? msg.scene : null;
       if (sock.data.match) end(sock.data.match);
       const id = tok(8), key = tok(16);
-      const m = SIM.createMatch({ id, scene, makeQuestion: makeQuestion(subject), sides: { a: { kind: 'human', name: 'You', deck: Array.isArray(msg.deck) ? msg.deck.slice(0, 8).map(String) : null, hero: String(msg.hero || '') }, b: { kind: 'bot', level } } });
+      const m = SIM.createMatch({ id, scene, world: msg.world, makeQuestion: makeQuestion(subject), sides: { a: { kind: 'human', name: 'You', deck: Array.isArray(msg.deck) ? msg.deck.slice(0, 8).map(String) : null, hero: String(msg.hero || '') }, b: { kind: 'bot', level } } });
       const M = { m, sock, key, user: T.user, subject, last: Date.now(), pausedAt: null };
       matches.set(id, M); sock.data.match = id;
       ack({ ok: true, id, key, you: 'a', deck: m.p.a.deck, hero: m.p.a.hero, foeHero: m.p.b.hero, foe: m.p.b.name, subject: QB.SUBJECTS[subject].name, rules: RULES.GAME_NAME });

@@ -1,9 +1,15 @@
 /* Kingdom Riot: the battle screen. The server runs the battle; this page shows it and sends taps. */
-import { W, H, LANE_Y, CASTLE_Y, X, TEAM, unitPos, buildBackground, drawWaterfall, drawWeather, drawSpire, drawCastle, drawUnit, drawCardIcon, drawCompanion, drawPowerIcon, star4, WORLDS } from './art.js';
+import { W, H, CASTLE_Y, X, TEAM, drawWeather, drawSpire, drawCastle, drawUnit, drawCardIcon, drawCompanion, drawPowerIcon, star4, WORLDS } from './art.js';
 import { sfxx, wake, musicStart, musicStop, duck, setSound, setMusic, SND } from './sound.js';
 import { SPRITES, loadArt } from './sprites.js';
 
+import { point, markings, trace } from './terrain.js';
+import { gesture, weapon, projectile, impact } from './combat-art.js';
 const R = window.LANE_RULES;
+function unitPos(x,lane){
+  const p=point(S.setup.world,lane,x);
+  return {x:p.x,y:p.y-10};
+}
 const box = $('#box'), cv = $('#cv'), ctx = cv.getContext('2d');
 const qs = new URLSearchParams(location.search);
 const SCENE = qs.get('scene');
@@ -48,10 +54,10 @@ const S = {
 };
 const INTERP = 100; // ms behind the server, so movement is smooth
 const STRUCTS = (() => {
-  // ids match the server: a top, a bottom, a castle, b top, b bottom, b castle
+  // ids match the server: each side gets one spire per route followed by its castle
   const m = new Map(); let id = 1;
   for (const side of ['a', 'b']) {
-    for (const lane of R.LANES) m.set(id++, { side, kind: 'spire', lane, x: X(side === 'a' ? R.SPIRE_AT : 100 - R.SPIRE_AT), y: LANE_Y[lane] - 4, max: R.SPIRE.hp });
+    for (const lane of R.LANES) m.set(id++, { side, kind: 'spire', lane, x: X(side === 'a' ? R.SPIRE_AT : 100 - R.SPIRE_AT), y: point(R.WORLD,lane,R.SPIRE_AT).y - 8, max: R.SPIRE.hp });
     m.set(id++, { side, kind: 'castle', lane: null, x: side === 'a' ? 104 : W - 104, y: CASTLE_Y + 18, max: R.CASTLE.hp });
   }
   return m;
@@ -140,7 +146,7 @@ function onResult(r) {
     picked && picked.classList.add('ok');
     sfxx.correct(r.fast);
     S.window = true; autoPick();
-    $('#dmsg').textContent = r.doubled ? 'Double Strike! Pick a bridge.' : r.fast ? 'Fast and right! Pick a bridge.' : 'Right! Pick a bridge.';
+    $('#dmsg').textContent = r.doubled ? 'Double Strike! Pick a route.' : r.fast ? 'Fast and right! Pick a route.' : 'Right! Pick a route.';
     $('#dgain').textContent = `+${r.gain} energy${r.streak >= 3 ? ` · ${r.streak} in a row!` : ''}`;
     mood('a', 'happy');
     S.winUntil = performance.now() + r.window; S.winLen = r.window;
@@ -177,7 +183,9 @@ cv.addEventListener('pointerdown', e => {
   if (S.pane !== 'd' || !S.window) return;
   const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) * H / r.height;
   if (y > 520) return;
-  deployTo(y < (LANE_Y.top + LANE_Y.bottom) / 2 + 10 ? 'top' : 'bottom');
+  const x = Math.max(10,Math.min(90,((e.clientX-r.left)*W/r.width-120)/10.4));
+  const distance = lane => Math.abs(y - point(S.setup.world,lane,x).y);
+  deployTo(R.LANES.slice().sort((a,b)=>distance(a)-distance(b))[0]);
 });
 addEventListener('keydown', e => {
   if (S.phase !== 'live' || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -187,6 +195,7 @@ addEventListener('keydown', e => {
     if (/^[1-4]$/.test(e.key)) pickCard(S.deck[+e.key - 1], true);
     else if (e.key === 'h' || e.key === 'H') $('#heroB').click();
     else if (['ArrowUp', 'w', 'W', 't', 'T'].includes(e.key)) { e.preventDefault(); deployTo('top'); }
+    else if (e.key.toLowerCase()==='c') { e.preventDefault(); deployTo('center'); }
     else if (['ArrowDown', 's', 'S', 'b', 'B'].includes(e.key)) { e.preventDefault(); deployTo('bottom'); }
     else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); $('#saveB').click(); }
   }
@@ -216,7 +225,7 @@ function bigBanner(msg) { const b = $('#banner'); b.style.fontSize = ''; b.textC
 /* ---------- applying server snapshots ---------- */
 function posOfId(id) {
   const u = S.units.get(id); if (u) return { x: u.sx, y: u.sy - (u.type === 'koi' ? 58 : 24) };
-  const s = S.structs.get(id); if (s) return { x: s.x, y: s.y - (s.kind === 'castle' ? 120 : 110) };
+  const s = S.structs.get(id); if (s) return { x: s.x, y: s.y - (s.kind === 'castle' ? 120 : 74) };
   return null;
 }
 function applySnap(sn, now) {
@@ -229,14 +238,17 @@ function applySnap(sn, now) {
       u = { id, type, side, lane: R.LANES[li], x, px: x, tx: x, t0: now, born: now, hp, max: R.UNITS[type].hp, atk: -1e9, hit: -1e9, slot, seed: Math.random() * 1000 };
       S.units.set(id, u);
       const p = unitPos(x, u.lane);
+      u.sx=p.x; u.sy=p.y+10;
       setTimeout(() => sfxx.land(type === 'elder' || type === 'rex'), 200);
       setTimeout(() => { dust(p.x, p.y + 12, 6); if (!reduce) S.shake = Math.max(S.shake, type === 'elder' ? 6 : 3); }, 220);
     }
     u.px = u.cur ?? u.x; u.tx = x; u.t0 = now; u.hp = hp; u.moving = moving;
   }
-  for (const [id, u] of S.units) if (!seen.has(id)) { if (!u.gone) poof(u); S.units.delete(id); }
+
   for (const [id, hp, awake] of sn.s) { const s = S.structs.get(id); if (s) { s.hp = hp; s.awake = !!awake; if (hp <= 0) s.dead = true; } }
   for (const e of sn.ev) onEvent(e, now);
+  // A lethal shot still needs the target position when the event arrives.
+  for (const [id, u] of S.units) if (!seen.has(id)) { if (!u.gone) poof(u); S.units.delete(id); }
   syncEnergy(sn.e);
 }
 function poof(u) { burst(u.sx || 0, (u.sy || 0) - 16, '#ffffff', 10, 'spark', 0.7); dust(u.sx || 0, u.sy || 0, 5); }
@@ -247,7 +259,7 @@ function onEvent(e, now) {
     const shooter = S.units.get(e.from), dir = Math.sign(b.x - a.x);
     const windup = (SPRITES.man?.units?.[shooter?.type]?.attackMs || 0) * .43;
     if (shooter) shooter.face = dir;
-    S.shots.push({ x0: a.x + (windup ? 20 * dir : 0), y0: a.y, x1: b.x, y1: b.y, t0: now + windup, d: e.tower ? 260 : 220, tower: !!e.tower, side: (S.units.get(e.from) || S.structs.get(e.from) || {}).side, to: e.to });
+    S.shots.push({ kind: e.tower ? 'tower' : 'archer', x0: a.x + (windup ? 20 * dir : 0), y0: a.y, x1: b.x, y1: b.y, t0: now + windup, d: e.tower ? 260 : 220, tower: !!e.tower, side: (S.units.get(e.from) || S.structs.get(e.from) || {}).side, to: e.to });
     const u = S.units.get(e.from); if (u) u.atk = now;
     if (e.tower) sfxx.zap();
   } else if (e.k === 'hit') {
@@ -255,17 +267,21 @@ function onEvent(e, now) {
     const target = posOfId(e.to);
     if (u && target && !e.splash) u.face = Math.sign(target.x - u.sx);
     const delay = (SPRITES.man?.units?.[u?.type]?.attackMs || 0) * .46;
-    impacts.push({ at: now + delay, e });
+    impacts.push({ at: now + delay, e, target, kind: u?.type || 'beetle' });
   } else if (e.k === 'die') { const u = S.units.get(e.id); if (u) { u.gone = true; poof(u); } }
   else if (e.k === 'down') {
     const s = S.structs.get(e.id); if (!s) return;
+    flash('siege',s.x,s.y-48,now);
     s.dead = true; sfxx.crumble(); dust(s.x, s.y, 24); burst(s.x, s.y - 60, '#ffcf4a', 18, 'star');
     if (!reduce) S.shake = 14;
     toast(e.side === 'a' ? (e.kind === 'castle' ? 'Your castle fell!' : 'Your spire fell!') : (e.kind === 'castle' ? 'Castle down!' : 'Spire down!'));
     mood(e.side === 'a' ? 'b' : 'a', 'cheer'); mood(e.side, 'sad');
   } else if (e.k === 'heal') {
     const p = posOfId(e.to), u = S.units.get(e.from); if (u) u.atk = now;
-    if (p) for (let i = 0; i < (reduce ? 2 : 5); i++) add({ k: 'plus', x: p.x + (Math.random() - 0.5) * 20, y: p.y, vx: 0, vy: -40 - Math.random() * 30, g: 0, life: 0, max: 700, s: 5, col: '#7aff8a' });
+    if (p && u) {
+      u.face=Math.sign(p.x-u.sx);
+      S.shots.push({kind:'mender',x0:u.sx+20*u.face,y0:u.sy-32,x1:p.x,y1:p.y,t0:now+215,d:300,to:e.to,side:u.side});
+    }
     if (now - S.hitSoundAt > 120) { S.hitSoundAt = now; sfxx.heal(); }
   } else if (e.k === 'power') {
     mood(e.side, 'spin'); sfxx.power(e.power);
@@ -281,45 +297,40 @@ function later(id, now, crit, sound) {
   const u = S.units.get(id), s = S.structs.get(id), tgt = u || s; if (!tgt) return;
   if (u) u.hit = now; else s.hitAt = now;
   const p = posOfId(id); if (p) burst(p.x, p.y, crit ? '#ffe27a' : '#ffffff', crit ? 8 : 4, 'spark', 0.6);
-  if (sound && now - S.hitSoundAt > 70) { S.hitSoundAt = now; sfxx.hit(!!s || crit); }
+  if (sound && now - S.hitSoundAt > 70) { S.hitSoundAt = now; sfxx.strike(sound,!!s || crit); }
 }
 
 /* ---------- drawing ---------- */
-let BG = null;
-const impacts = [];
+
+const impacts = [], blasts = [];
+function flash(kind,x,y,at){
+  if(!Number.isFinite(x+y))return;
+  if(blasts.length>=32)blasts.shift();
+  blasts.push({kind,x,y,at,life:kind==='siege'?940:kind==='rex'?640:420});
+}
 function draw(now, dt) {
   for (let i = impacts.length - 1; i >= 0; --i) {
-    const { at, e } = impacts[i];
+    const { at, e, target, kind } = impacts[i];
     if (now < at) continue;
-    later(e.to, now, !!e.crit, e.splash ? 0 : 1);
+    const p = posOfId(e.to) || target;
+    if(p && !e.splash) flash(kind,p.x,S.structs.has(e.to)?S.structs.get(e.to).y-28:p.y,now);
+    later(e.to, now, !!e.crit, e.splash ? null : kind);
     impacts.splice(i, 1);
   }
-  if (!BG || BG.world !== S.setup.world) { const img = SPRITES.background(S.setup.world); BG = img || buildBackground(S.setup.world); BG.world = S.setup.world; }
+  const world=S.setup.world, fast=R.WORLDS[world].fast;
+  const BG=SPRITES.background(world);
   const c = ctx;
   c.save();
   if (S.shake > 0.3 && !reduce) { c.translate((Math.random() - 0.5) * S.shake, (Math.random() - 0.5) * S.shake); }
   S.shake *= Math.pow(0.002, dt / 1000);
-  c.drawImage(BG, 0, 0, W, H);
-  c.save();
-  if (SPRITES.background(S.setup.world)) {
-    c.beginPath();
-    for (const [top, height] of [[82,120],[310,70],[485,35]]) c.rect(574,top,135,height);
-    c.clip();
+  if(BG)c.drawImage(BG,0,0,W,H);
+  else {
+    c.fillStyle='#476850';c.fillRect(0,0,W,H);
+    for(const lane of R.LANES){trace(c,world,lane);c.lineWidth=45;c.strokeStyle='#dfbb80';c.stroke()}
   }
-  drawWaterfall(c, now, reduce);
-  c.restore();
-  drawWeather(c, now, S.setup.world, reduce);
-  // bridges glow when it's time to pick one
-  if (S.pane === 'd' && S.window) {
-    const pulse = 0.35 + 0.25 * Math.sin(now / 160);
-    for (const lane of R.LANES) {
-      c.save(); c.globalAlpha = pulse; c.fillStyle = '#ffe27a';
-      c.beginPath(); c.roundRect(X(R.SPAWN_AT) - 30, LANE_Y[lane] - 14, X(68) - X(R.SPAWN_AT) + 40, 50, 18); c.fill();
-      c.globalAlpha = 1; c.font = '700 22px Fredoka, sans-serif'; c.fillStyle = '#3a2200'; c.textAlign = 'center';
-      c.fillText(lane === 'top' ? '▲ TAP TOP BRIDGE' : '▼ TAP BOTTOM BRIDGE', 640, LANE_Y[lane] + 18);
-      c.restore();
-    }
-  }
+  drawWeather(c,now,world,reduce);
+  const choosing=S.pane==='d' && S.window;
+  markings(c,world,fast,reduce?0:now);
   // structures and units, back to front
   const items = [];
   for (const s of S.structs.values()) items.push({ y: s.y - (s.kind === 'castle' ? 30 : 0), s });
@@ -349,18 +360,37 @@ function draw(now, dt) {
       else { c.moveTo(-16,0); c.lineTo(0,-6); c.lineTo(16,0); c.lineTo(0,6); c.closePath(); }
       c.fill(); c.stroke(); c.restore();
     }
-    drawUnit(c, u.type, u.side, u.sx, u.sy, { t: now + u.seed, travel: u.travel, walk: u.moving ? 1 : 0, atk: now - u.atk, hit: now - u.hit, born: now - u.born, f: u.face || (u.side === 'a' ? 1 : -1) });
-    if (u.hp < u.max) { const w = u.type === 'elder' ? 46 : 30, top = { beetle: 34, archer: 62, rex: 61, elder: 116, koi: 84, mender: 49 }[u.type]; bar(c, u.side, u.sx, u.sy - top, w, u.hp / u.max); }
+    const face=u.face || (u.side==='a'?1:-1);
+    const phase=(now-u.atk)/(SPRITES.man?.units?.[u.type]?.attackMs||300);
+    const move=gesture(c,u.type,phase,face,reduce);
+    const recoil=reduce?0:Math.sin(Math.PI*Math.min(1,(now-u.hit)/180))*5;
+    const ax=u.sx+move.dx-recoil*face, ay=u.sy+move.dy;
+    const size=u.type==='elder'?.82:1;
+    c.save();c.translate(ax,ay);c.scale(size,size);
+    drawUnit(c, u.type, u.side, 0, 0, { t: now + u.seed, travel: u.travel, walk: u.moving ? 1 : 0, atk: now - u.atk, hit: now - u.hit, born: now - u.born, f: u.face || (u.side === 'a' ? 1 : -1) });
+    if(!reduce)weapon(c,u.type,0,u.type==='koi'?-38:0,face,phase);
+    c.restore();
+    if (u.hp < u.max) { const w = u.type === 'elder' ? 46 : 30, top = { beetle: 34, archer: 62, rex: 61, elder: 97, koi: 84, mender: 49 }[u.type]; bar(c, u.side, u.sx, u.sy - top, w, u.hp / u.max); }
   }
   // projectiles
-  S.shots = S.shots.filter(p => now - p.t0 < p.d);
-  for (const p of S.shots) {
-    if (now < p.t0) continue;
-    if (!p.tower && !p.released) { sfxx.shot(); p.released = true; }
-    const k = (now - p.t0) / p.d, x = p.x0 + (p.x1 - p.x0) * k, y = p.y0 + (p.y1 - p.y0) * k - Math.sin(k * Math.PI) * (p.tower ? 10 : 30);
-    if (p.tower) { c.fillStyle = p.side === 'a' ? '#bfe0ff' : '#ffd9a8'; c.beginPath(); c.arc(x, y, 6, 0, Math.PI * 2); c.fill(); c.fillStyle = TEAM[p.side || 'a'].main; c.beginPath(); c.arc(x, y, 3.5, 0, Math.PI * 2); c.fill(); }
-    else { const ang = Math.atan2(p.y1 - p.y0 - Math.cos(k * Math.PI) * 30 * Math.PI, p.x1 - p.x0); c.save(); c.translate(x, y); c.rotate(ang); c.strokeStyle = '#d8ffe0'; c.lineWidth = 3; c.beginPath(); c.moveTo(-12, 0); c.lineTo(4, 0); c.stroke(); c.fillStyle = '#5fd47a'; c.beginPath(); c.moveTo(8, 0); c.lineTo(2, -4); c.lineTo(2, 4); c.fill(); c.restore(); }
+  for(const p of S.shots){
+    if(now<p.t0)continue;
+    if(p.kind==='archer'&&!p.released){sfxx.shot();p.released=true}
+    const dest=posOfId(p.to);
+    if(dest){p.x1=dest.x;p.y1=dest.y}
+    const k=(now-p.t0)/p.d;
+    if(k>=1){
+      flash(p.kind,p.x1,p.y1,now);
+      if(p.kind!=='mender')later(p.to,now,false,0);
+    }else projectile(c,p.kind,p.x0,p.y0,p.x1,p.y1,k,p.side);
   }
+  S.shots=S.shots.filter(p=>now-p.t0<p.d);
+  for(let i=blasts.length-1;i>=0;i--){
+    const f=blasts[i], k=(now-f.at)/f.life;
+    if(k>=1)blasts.splice(i,1);
+    else impact(c,f.kind,f.x,f.y,k,reduce);
+  }
+  if(choosing)markings(c,world,fast,reduce?0:now,true);
   // particles
   const f = dt / 1000;
   S.fx = S.fx.filter(p => (p.life += dt) < p.max);
@@ -463,12 +493,12 @@ async function lobby() {
   if (!INFO.subjects.some(s => s.id === S.setup.subject)) S.setup.subject = 'math';
   chips($('#subj'), INFO.subjects, S.setup.subject, 'subject');
   chips($('#bots'), INFO.bots, S.setup.bot, 'bot');
-  if (!R.WORLDS[S.setup.world]) S.setup.world = 'bloomhaven';
+  if (!Object.hasOwn(R.WORLDS,S.setup.world)) S.setup.world = 'bloomhaven';
   chips($('#worlds'), Object.keys(R.WORLDS).map(id => ({ id, name: R.WORLDS[id].name })), S.setup.world, 'world');
   for (const b of $('#worlds').children) {
     const image = SPRITES.background(b.dataset.id);
     if (image) b.style.backgroundImage = 'linear-gradient(0deg,#061333ed,transparent),url(' + image.src + ')';
-    b.addEventListener('click', () => { BG = null; });
+    b.title = 'Speed boost on ' + R.WORLDS[b.dataset.id].fast.join(' and ');
   }
   // heroes
   if (!R.HEROES[S.setup.hero]) S.setup.hero = 'kaia';
@@ -515,7 +545,8 @@ async function start() {
     const r = await fetch('/api/lane/ticket', { method: 'POST', headers: { 'content-type': 'application/json', ...head }, body: '{}' });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Could not start a battle.');
-    const res = await new Promise(ok => sock.emit('lane:start', { ticket: j.ticket, subject: S.setup.subject, bot: S.setup.bot, scene: SCENE, deck: S.setup.deck, hero: S.setup.hero }, ok));
+    for(const btn of document.querySelectorAll('.lane')) btn.classList.toggle('sprint',R.WORLDS[S.setup.world].fast.includes(btn.dataset.lane));
+    const res = await new Promise(ok => sock.emit('lane:start', { ticket: j.ticket, subject: S.setup.subject, bot: S.setup.bot, world: S.setup.world, scene: SCENE, deck: S.setup.deck, hero: S.setup.hero }, ok));
     if (!res || !res.ok) throw new Error((res && res.err) || 'Could not start a battle.');
     S.match = res; S.result = null;
     buildCards(res.deck || R.DECK); S.hero = res.hero; S.power = res.hero ? R.HEROES[res.hero].power : null;
@@ -530,7 +561,7 @@ async function start() {
 }
 function resetBattle() {
   S.comp = { a: { mood: 'idle', at: 0 }, b: { mood: 'idle', at: 0 } };
-  S.units.clear(); impacts.length = 0; S.fx = []; S.shots = []; S.queue = []; S.snap = null; S.window = false; S.q = null; S.cdShown = null; lastE = -1;
+  S.units.clear(); impacts.length = blasts.length = 0; S.fx = []; S.shots = []; S.queue = []; S.snap = null; S.window = false; S.q = null; S.cdShown = null; lastE = -1;
   for (const [id, s] of STRUCTS) S.structs.set(id, { ...s, id, hp: s.max, awake: false, dead: false, hitAt: 0 });
   $('#ot').hidden = true; syncEnergy(R.ENERGY_START); syncCards();
 }
@@ -608,7 +639,6 @@ $('#againB').onclick = () => start();
 $('#backB').onclick = () => backToLobby();
 
 loadArt().then(() => {
-  BG = null;
   for (const b of document.querySelectorAll('[data-unit]')) drawCardIcon(b.querySelector('canvas'), b.dataset.unit);
   if (S.phase === 'lobby' && INFO) lobby();
   else if (S.hero) paintHero(heroB.classList.contains('ready'));

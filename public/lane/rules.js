@@ -33,7 +33,7 @@
 
     // Questions
     QUESTION_SEC: 15,        // time limit for one question
-    DEPLOY_WINDOW_SEC: 6,    // after a right answer: time to pick a unit and a bridge before the next question
+    DEPLOY_WINDOW_SEC: 6,    // after a right answer: time to pick a unit and a route before the next question
     NEXT_QUESTION_DELAY_MS: 350,
     ANSWER_LAG_MS: 1500,     // network allowance when checking how fast an answer came
     // Adaptive difficulty: look at the last few answers
@@ -42,11 +42,11 @@
     ADAPT_DOWN: 0.5,         // at or below 50% right -> easier questions
 
     // Battlefield
-    LANES: ['top', 'bottom'],
+    LANES: ['top', 'center', 'bottom'],
     SPAWN_AT: 10,             // where your units appear (steps from your castle)
-    SPIRE_AT: 18,            // your two bridge spires (one per lane)
+    SPIRE_AT: 18,            // route spires (one per lane)
     CASTLE_AT: 2,
-    BRIDGE: [32, 68],        // the bridges span this stretch, over the waterfall
+    SPRINT: [33, 67],        // marked roads give both teams a speed boost here
     SPIRE: { hp: 1400, dmg: 45, rate: 0.9, range: 15 },
     CASTLE: { hp: 2600, dmg: 60, rate: 1.1, range: 14 },
     // A castle's arrows only start once one of its spires is down, or it is hit itself
@@ -76,7 +76,7 @@
         hp: 1150, dmg: 70, rate: 1.6, range: 3.5, speed: 4, hits: 'any', splash: 4, bonus: {}, resist: { ranged: 0.5 },
         tip: 'A walking tree. Stomps groups of beetles. Arrows bounce off its bark.',
       },
-      // Flies over the bridge. Only archers, spires, castles and other flyers can hit it.
+      // Flies over the road. Only archers, spires, castles and other flyers can hit it.
       koi: {
         name: 'Koi Dragon', short: 'Koi', role: 'flyer', cost: 4, count: 1, flying: true,
         hp: 320, dmg: 42, rate: 1.0, range: 3, speed: 7, hits: 'any', bonus: { ranged: 2, healer: 2 },
@@ -114,12 +114,12 @@
       { stage: 4, name: 'Legend', towerHp: 0.1 },
     ],
 
-    // Worlds are looks only. They never change the rules or the questions.
+    // Each world marks its sprint routes. Questions are independent of the field.
     WORLDS: {
-      bloomhaven:    { name: 'Bloomhaven' },
-      glassjungle:   { name: 'Glass Jungle' },
-      goldenmonsoon: { name: 'Golden Monsoon' },
-      sunspire:      { name: 'Sunspire Dunes' },
+      bloomhaven:    { name: 'Bloomhaven', fast: ['center'] },
+      glassjungle:   { name: 'Glass Jungle', fast: ['top'] },
+      goldenmonsoon: { name: 'Golden Monsoon', fast: ['bottom'] },
+      sunspire:      { name: 'Sunspire Dunes', fast: ['top', 'bottom'] },
     },
     MAX_UNITS_PER_SIDE: 40,
 
@@ -136,6 +136,6 @@
     // Trophies shown on the win screen (practice only for now: nothing is saved)
     TROPHIES: { win: 30, draw: 10, loss: 5, perSpire: 5 },
   };
-  RULES.TOTAL_HP = RULES.CASTLE.hp + 2 * RULES.SPIRE.hp;
+  RULES.TOTAL_HP = RULES.CASTLE.hp + RULES.LANES.length * RULES.SPIRE.hp;
   return RULES;
 });
