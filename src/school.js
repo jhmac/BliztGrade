@@ -20,7 +20,8 @@ function prepare(config) {
   for(const c of classes) {
     check(valid(c.name) && !names.has(c.name) && valid(c.teacher));
     names.add(c.name); staff.add(c.teacher);
-    check(Array.isArray(c.students) && c.students.length);
+    if(c.students===undefined)c.students=[]; // students can also join by email invitation (src/classroom.js)
+    check(Array.isArray(c.students));
     const seats=new Set();
     for(const student of c.students){
       check(valid(student.uid) && valid(student.seat) && !seats.has(student.seat) && !students.has(student.uid));
@@ -31,12 +32,15 @@ function prepare(config) {
   return {students,staff};
 }
 
+// Where a seat's invitation and progress are kept. The class planner checks the same record.
+const seatKey=({school,grade,term},c,student)=>'pilot:'+hash([school,grade,term,c.name,c.teacher,student.uid,student.seat]);
+
 function pilot(config,store) {
   const {students,staff}=prepare(config);
   const {school,grade,term,round,questions,classes,scope}=config;
   const version=hash([round,questions]);
   const session=require('node:crypto').randomUUID();
-  const key=(c,student)=>'pilot:'+hash([school,grade,term,c.name,c.teacher,student.uid,student.seat]);
+  const key=(c,student)=>seatKey(config,c,student);
   const get=async(c,s)=>(await store.get(key(c,s)))||{status:'waiting'};
   const fail=(message,status=403)=>{throw Object.assign(new Error(message),{pilotStatus:status})};
   const denied=()=>fail('Access unavailable. Check with your teacher.');
@@ -119,4 +123,4 @@ function mount(ctx,config){
     catch(e){if(!e.pilotStatus)throw e;ctx.bad(res,e.message,e.pilotStatus)}
   }));
 }
-module.exports={pilot,mount};
+module.exports={pilot,mount,prepare,seatKey,hash};

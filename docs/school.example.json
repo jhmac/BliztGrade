@@ -3,6 +3,7 @@
   "grade":"6",
   "term":"Pilot 1",
   "expires":"2027-06-01T00:00:00Z",
+  "termStart":"2027-01-04T06:00:00Z",
   "scope":"class",
   "round":"Fraction kickoff",
   "classes":[

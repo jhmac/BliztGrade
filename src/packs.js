@@ -18,11 +18,53 @@ Each item is one of:
 {"type":"mc","q":"<question>","a":"<correct answer>","wrong":["<wrong 1>","<wrong 2>","<wrong 3>"]}
 {"type":"tf","s":"<statement>","a":true or false}
 {"type":"order","prompt":"<what to order, e.g. Parts of a plot>","items":["<first>","<second>","..."]}
-Every item also has "diff":"easy"|"med"|"hard", "why":"<one sentence on why the answer is right>", and "steps":["<2 or 3 short steps showing how to work it out or remember it>"].
+Every item also has "topic":"<the skill or topic it tests, 1 to 4 words>", "diff":"easy"|"med"|"hard", "why":"<one sentence on why the answer is right>", and "steps":["<2 or 3 short steps showing how to work it out or remember it>"].
 For math problems, make mc items with the worked answer. Use order items for timelines, processes, cycles and plot structure. Aim for 30 to 90 items, covering everything in the material, with a mix of easy, med and hard.`;
 
-module.exports = function packs(ctx) {
-  const { store, QB, app, limits } = ctx;
+const QB = require('../public/questions.js');
+
+function cleanItems(items) {
+  const out = [];
+  for (const it of Array.isArray(items) ? items.slice(0, 200) : []) {
+    if (!it || typeof it !== 'object') continue;
+    const base = { topic: str(it.topic, 40), diff: ['easy', 'med', 'hard'].includes(it.diff) ? it.diff : 'med', why: str(it.why, 300), steps: Array.isArray(it.steps) ? it.steps.map(x => str(x, 200)).filter(Boolean).slice(0, 4) : [] };
+    let c = null;
+    if (it.type === 'term') c = { type: 'term', t: str(it.t, 80), d: str(it.d, 300) };
+    else if (it.type === 'mc') { const a = str(it.a, 150); c = { type: 'mc', q: str(it.q, 300), a, wrong: [...new Set((Array.isArray(it.wrong) ? it.wrong : []).map(x => str(x, 150)))].filter(x => x && x !== a).slice(0, 3) }; }
+    else if (it.type === 'tf') c = { type: 'tf', s: str(it.s, 300), a: it.a === true || it.a === 'true' };
+    else if (it.type === 'order') c = { type: 'order', prompt: str(it.prompt, 200), items: (Array.isArray(it.items) ? it.items : []).map(x => str(x, 100)).filter(Boolean).slice(0, 6) };
+    if (c && QB.okItem(c)) out.push(Object.assign(c, base));
+  }
+  return out;
+}
+async function aiBuild(text, files) {
+  const content = [];
+  for (const f of files) {
+    if (/^image\/(jpeg|png|gif|webp)$/.test(f.type)) content.push({ type: 'image', source: { type: 'base64', media_type: f.type, data: f.data } });
+    else if (f.type === 'application/pdf') content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: f.data } });
+  }
+  content.push({ type: 'text', text: (text ? 'Pasted text:\n' + text.slice(0, 60000) + '\n\n' : '') + 'Make the quiz questions now. JSON only.' });
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 270000);
+  try {
+    const r = await fetch((process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com') + '/v1/messages', {
+      method: 'POST', signal: ac.signal,
+      headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: process.env.CLAUDE_MODEL || 'claude-sonnet-5-5', max_tokens: 24000, system: AI_PROMPT, messages: [{ role: 'user', content }] }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((j.error && j.error.message) || 'The AI service did not answer');
+    const out = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+    const a = out.indexOf('{'), b = out.lastIndexOf('}');
+    if (a < 0 || b < a) throw new Error('Could not read the AI answer. Try again, or paste the text instead.');
+    try { return JSON.parse(out.slice(a, b + 1)); } catch (e) { throw new Error('Could not read the AI answer. Try again, or paste the text instead.'); }
+  } catch (e) {
+    throw new Error(e.name === 'AbortError' ? 'Reading took too long. Try fewer pages at a time.' : e.message);
+  } finally { clearTimeout(timer); }
+}
+
+
+function packs(ctx) {
+  const { store, app, limits } = ctx;
   const loaded = new Set();
 
   async function load(ids) {
@@ -32,45 +74,6 @@ module.exports = function packs(ctx) {
       if (pk && QB.addPack(pk)) loaded.add(id);
     }
   }
-  function cleanItems(items) {
-    const out = [];
-    for (const it of Array.isArray(items) ? items.slice(0, 200) : []) {
-      if (!it || typeof it !== 'object') continue;
-      const base = { diff: ['easy', 'med', 'hard'].includes(it.diff) ? it.diff : 'med', why: str(it.why, 300), steps: Array.isArray(it.steps) ? it.steps.map(x => str(x, 200)).filter(Boolean).slice(0, 4) : [] };
-      let c = null;
-      if (it.type === 'term') c = { type: 'term', t: str(it.t, 80), d: str(it.d, 300) };
-      else if (it.type === 'mc') { const a = str(it.a, 150); c = { type: 'mc', q: str(it.q, 300), a, wrong: [...new Set((Array.isArray(it.wrong) ? it.wrong : []).map(x => str(x, 150)))].filter(x => x && x !== a).slice(0, 3) }; }
-      else if (it.type === 'tf') c = { type: 'tf', s: str(it.s, 300), a: it.a === true || it.a === 'true' };
-      else if (it.type === 'order') c = { type: 'order', prompt: str(it.prompt, 200), items: (Array.isArray(it.items) ? it.items : []).map(x => str(x, 100)).filter(Boolean).slice(0, 6) };
-      if (c && QB.okItem(c)) out.push(Object.assign(c, base));
-    }
-    return out;
-  }
-  async function aiBuild(text, files) {
-    const content = [];
-    for (const f of files) {
-      if (/^image\/(jpeg|png|gif|webp)$/.test(f.type)) content.push({ type: 'image', source: { type: 'base64', media_type: f.type, data: f.data } });
-      else if (f.type === 'application/pdf') content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: f.data } });
-    }
-    content.push({ type: 'text', text: (text ? 'Pasted text:\n' + text.slice(0, 60000) + '\n\n' : '') + 'Make the quiz questions now. JSON only.' });
-    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 270000);
-    try {
-      const r = await fetch((process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com') + '/v1/messages', {
-        method: 'POST', signal: ac.signal,
-        headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        body: JSON.stringify({ model: process.env.CLAUDE_MODEL || 'claude-sonnet-5-5', max_tokens: 24000, system: AI_PROMPT, messages: [{ role: 'user', content }] }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error((j.error && j.error.message) || 'The AI service did not answer');
-      const out = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-      const a = out.indexOf('{'), b = out.lastIndexOf('}');
-      if (a < 0 || b < a) throw new Error('Could not read the AI answer. Try again, or paste the text instead.');
-      try { return JSON.parse(out.slice(a, b + 1)); } catch (e) { throw new Error('Could not read the AI answer. Try again, or paste the text instead.'); }
-    } catch (e) {
-      throw new Error(e.name === 'AbortError' ? 'Reading took too long. Try fewer pages at a time.' : e.message);
-    } finally { clearTimeout(timer); }
-  }
-
   // Only signed-in users can make or save study material, so strangers can't spend the AI key or fill the database.
   // Local testing (no Clerk keys, not on Render) stays open.
   const who = (req, res) => {
@@ -127,4 +130,7 @@ module.exports = function packs(ctx) {
   }));
 
   return { load };
-};
+}
+module.exports = packs;
+module.exports.cleanItems = cleanItems;
+module.exports.aiBuild = aiBuild;

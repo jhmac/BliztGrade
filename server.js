@@ -19,11 +19,14 @@ app.set('trust proxy', 1); // Render sits behind a proxy; this makes req.ip the 
 app.disable('x-powered-by');
 app.use((req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN' }); next(); });
 app.use('/api/packs/build', express.json({ limit: '30mb' }));
+app.use(/^\/api\/class\/t\/[^/]+\/(build|import)$/, express.json({ limit: '30mb' })); // teacher uploads and plan imports
 app.use(express.json({ limit: '1mb' }));
 if(schoolMode){
   const landing=(_req,res)=>res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'public/school.html'));
   app.get(['/','/index','/index.html'],landing);
-  app.use((req,res,next)=>['/healthz','/api/config','/api/school','/js/school.js','/js/auth.js','/css/app.css'].includes(req.path)?next():res.sendStatus(404));
+  app.get(['/teach','/teach.html'],(_req,res)=>res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'public/teach.html')));
+  const open=['/healthz','/api/config','/api/school','/js/school.js','/js/week.js','/js/teach.js','/js/auth.js','/css/app.css','/css/portal.css','/plan.js'];
+  app.use((req,res,next)=>open.includes(req.path)||req.path.startsWith('/api/class/')?next():res.sendStatus(404));
 }
 app.use(express.static(path.join(__dirname, 'public'), {
   extensions: ['html'],
@@ -52,7 +55,9 @@ if(schoolMode){
   if(!CLERK || !process.env.SCHOOL_ROSTER_FILE)throw new Error('School mode requires Clerk and an approved roster');
   const fs=require('node:fs'),file=fs.realpathSync(process.env.SCHOOL_ROSTER_FILE);
   if(file.startsWith(fs.realpathSync(path.join(__dirname,'public'))+path.sep))throw new Error('Move roster outside public');
-  require('./src/school').mount(ctx,JSON.parse(fs.readFileSync(file,'utf8')));
+  const roster=JSON.parse(fs.readFileSync(file,'utf8'));
+  require('./src/school').mount(ctx,roster);
+  require('./src/classroom').mount(ctx,roster); // teacher planner, "this week" and smart practice
 }else{
 ctx.progress = require('./src/progress')(ctx);
 ctx.packs = require('./src/packs')(ctx);

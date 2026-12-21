@@ -1,17 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Blitz Grade • School League</title><link rel="stylesheet" href="/css/app.css">
-<style>
-body{background:linear-gradient(145deg,#102a27,#101618 58%);min-height:100vh;margin:0}
-main{max-width:730px;margin:auto;padding:clamp(14px,4vw,36px)}
-header,.seat{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
-header{padding:20px 0;border-bottom:3px solid #43e8a1;letter-spacing:.08em;color:#ffe14d}
-.seat{border-top:1px solid #ffffff24;padding:14px 0}
-.seat b{margin-right:auto}
-#board{overflow-wrap:anywhere}#board h1{font-size:clamp(24px,5vw,40px);line-height:1.15}
-#board .mode{margin:10px 0;font-size:18px;text-align:left}
-progress{width:100%;accent-color:#44dc92}
-</style></head><body><main>
-<header><b>⚡ BLITZ GRADE / SCHOOL</b><button id="exit" class="btn dk sm" hidden>Sign out</button></header>
-<section id="board" aria-live="polite">Opening school league…</section>
-</main><script src="/js/auth.js"></script><script src="/js/school.js"></script></body></html>
+<title>Blitz Grade · Study</title><link rel="stylesheet" href="/css/portal.css">
+</head><body class="portal">
+<main class="studypage">
+<header class="stop"><div class="brand"><span class="logo">BG</span><div><b>Blitz Grade</b><small>School</small></div></div><button id="exit" class="btn sm" hidden>Sign out</button></header>
+<section id="week" aria-live="polite"></section>
+<section id="board" aria-live="polite">Opening…</section>
+</main><script src="/js/auth.js"></script><script src="/js/week.js"></script><script src="/js/school.js"></script></body></html>
