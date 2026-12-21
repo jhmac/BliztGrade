@@ -20,6 +20,9 @@ app.disable('x-powered-by');
 app.use((req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN' }); next(); });
 app.use('/api/packs/build', express.json({ limit: '30mb' }));
 app.use(express.json({ limit: '1mb' }));
+// The privacy policy, filled in from settings on Render (see docs/launch-setup.md)
+const PRIVACY = require('./src/privacy');
+app.get(['/privacy', '/privacy.html'], (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(PRIVACY.page()));
 if(schoolMode){
   const landing=(_req,res)=>res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'public/school.html'));
   app.get(['/','/index','/index.html'],landing);
@@ -36,8 +39,11 @@ app.get('/healthz', (req, res) => res.send('ok'));
 const CLERK = !!(process.env.CLERK_SECRET_KEY && process.env.CLERK_PUBLISHABLE_KEY);
 const authMode = CLERK ? 'clerk' : process.env.RENDER ? 'off' : 'dev';
 let getAuth = null;
-if (CLERK) { const ck = require('@clerk/express'); getAuth = ck.getAuth; app.use('/api', ck.clerkMiddleware()); }
-app.get('/api/config', (req, res) => res.set('Cache-Control', 'no-store').json({ auth: authMode, clerkKey: CLERK ? process.env.CLERK_PUBLISHABLE_KEY : null }));
+// SITE_URL (optional, comma-separated): the addresses the game is served from, e.g. https://blitzgrade.com.
+// Clerk then only accepts sign-ins made on those pages. Leave it unset until the domain works.
+const SITES = (process.env.SITE_URL || '').split(',').map(s => s.trim().replace(/\/+$/, '')).filter(Boolean);
+if (CLERK) { const ck = require('@clerk/express'); getAuth = ck.getAuth; app.use('/api', ck.clerkMiddleware(SITES.length ? { authorizedParties: SITES } : {})); }
+app.get('/api/config', (req, res) => res.set('Cache-Control', 'no-store').json({ auth: authMode, clerkKey: CLERK ? process.env.CLERK_PUBLISHABLE_KEY : null, signup: schoolMode ? null : (process.env.SIGNUP_MODE || 'parent') }));
 
 // Shared context the modules use to reach each other
 const ctx = {
@@ -54,6 +60,7 @@ if(schoolMode){
   if(file.startsWith(fs.realpathSync(path.join(__dirname,'public'))+path.sep))throw new Error('Move roster outside public');
   require('./src/school').mount(ctx,JSON.parse(fs.readFileSync(file,'utf8')));
 }else{
+ctx.consent = require('./src/consent')(ctx); // first, so it guards the routes below
 ctx.progress = require('./src/progress')(ctx);
 ctx.packs = require('./src/packs')(ctx);
 ctx.leagues = require('./src/league')(ctx);

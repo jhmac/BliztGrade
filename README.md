@@ -163,6 +163,8 @@ The keys starting `pk_test_` are a Clerk **development** instance: it shows a "D
 
 ## Privacy and deleting data
 
-- `/privacy` is the privacy policy. Fill in the date, the operator name and the contact email before launch.
+- `/privacy` is the privacy policy (`src/privacy.html`). The server fills in `OPERATOR_NAME`, `CONTACT_EMAIL` and `PRIVACY_UPDATED` from Render settings; any that are missing show as red boxes.
+- **Who made the account:** before a signed-in account can play, it says who made it (a parent for their child, or a student 13+) and agrees to the privacy policy (`src/consent.js`). `SIGNUP_MODE=parent` (default) lets parents make accounts for kids under 13; `SIGNUP_MODE=13plus` allows students 13 and older only. Leagues, uploads and XP are refused until the account has agreed. Local testing without Clerk skips this.
+- Launch steps for Render, the domain and Clerk production: [docs/launch-setup.md](docs/launch-setup.md).
 - **Account → Delete my Blitz Grade data** removes the account from every league. Before a schedule exists the player is removed; after, they stay in past scores as "Former player" so the standings still add up.
 - Uploading and saving study material needs a signed-in account, with at most 20 uploads a day per account, so nobody else can spend the Anthropic key.
