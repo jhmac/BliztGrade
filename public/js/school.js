@@ -9,7 +9,8 @@ function onAuthChange(){
   $('#exit').hidden=!next;
   if(typeof weekRefresh==='function')weekRefresh();
   if(next)return request('view');
-  board.innerHTML=`<h1>Play for your class</h1><p>Use the school account your teacher invited.</p>
+  if(new URLSearchParams(location.search).has('invite')){board.innerHTML='';return} // the invitation card above handles sign-in
+  board.innerHTML=`<h1>Study with your class</h1><p>Sign in with the account your teacher invited.</p>
   ${AUTH.clerk?button('School sign-in','signin'):'School sign-in unavailable. Please contact your teacher.'}`;
 }
 async function request(action,extra={}){
@@ -26,7 +27,8 @@ async function request(action,extra={}){
     render();
     if(action==='accept'&&typeof weekRefresh==='function')weekRefresh(); // just joined: show this week's work
   }catch(e){
-    if(id===sequence){current=null;board.innerHTML=`<p>${escapeText(e.message)}</p>${button('Refresh','view')}`}
+    // Students who joined by email invitation have no roster round: their study page is above
+    if(id===sequence){current=null;board.innerHTML=document.body.dataset.member?'':`<p>${escapeText(e.message)}</p>${button('Refresh','view')}`}
   }
 }
 function render(){

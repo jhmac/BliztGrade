@@ -25,7 +25,7 @@ if(schoolMode){
   const landing=(_req,res)=>res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'public/school.html'));
   app.get(['/','/index','/index.html'],landing);
   app.get(['/teach','/teach.html'],(_req,res)=>res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'public/teach.html')));
-  const open=['/healthz','/api/config','/api/school','/js/school.js','/js/week.js','/js/teach.js','/js/auth.js','/css/app.css','/css/class.css','/plan.js'];
+  const open=['/healthz','/api/config','/api/school','/js/school.js','/js/week.js','/js/teach.js','/js/auth.js','/css/app.css','/css/portal.css','/plan.js'];
   app.use((req,res,next)=>open.includes(req.path)||req.path.startsWith('/api/class/')?next():res.sendStatus(404));
 }
 app.use(express.static(path.join(__dirname, 'public'), {

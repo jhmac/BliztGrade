@@ -20,7 +20,8 @@ function prepare(config) {
   for(const c of classes) {
     check(valid(c.name) && !names.has(c.name) && valid(c.teacher));
     names.add(c.name); staff.add(c.teacher);
-    check(Array.isArray(c.students) && c.students.length);
+    if(c.students===undefined)c.students=[]; // students can also join by email invitation (src/classroom.js)
+    check(Array.isArray(c.students));
     const seats=new Set();
     for(const student of c.students){
       check(valid(student.uid) && valid(student.seat) && !seats.has(student.seat) && !students.has(student.uid));

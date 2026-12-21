@@ -24,8 +24,9 @@ async function setup() {
   const school = pilot(config, s);
   await school(staff, { action: 'invite', group: 'Green', seat: 'Desk 01' });
   await school(student, { action: 'accept' });
-  const P = planner(config, s, { now: () => clock, aiKey: false });
-  return { P, config, s, tick: ms => { clock += ms; }, now: () => clock };
+  const mail = [];
+  const P = planner(config, s, { now: () => clock, aiKey: false, sendMail: async m => { mail.push(m); return true; }, emailsOf: async uid => ({ kid_a: ['ana@example.org'], kid_b: ['ben@example.org'] })[uid] || [] });
+  return { P, config, s, mail, tick: ms => { clock += ms; }, now: () => clock };
 }
 async function released(P, now, extra = {}) {
   return P.saveAssignment(staff, 'Green', { title: 'Fractions week', subject: 'Math', notes: 'Read pages 10-12', items, approved: true, studyAt: now() - DAY, playAt: now() - 1000, ...extra });
@@ -38,7 +39,7 @@ test('teachers reach only their own classes, students only after accepting', asy
   await assert.rejects(P.plan(null, 'Green'));
   assert.equal((await P.me(staff)).role, 'teacher');
   assert.deepEqual((await P.me(staff)).classes, ['Green']);
-  assert.equal((await P.me(student)).group, 'Green');
+  assert.deepEqual((await P.me(student)).groups, ['Green']);
   await assert.rejects(P.me(other), /Access unavailable/); // never accepted an invitation
   await assert.rejects(P.week(other));
   await assert.rejects(P.copyAssignment(staff, 'Green', 'x', { to: 'Blue' }));
@@ -152,20 +153,63 @@ test('copy to another week, move by drag, delete removes it from tests', async (
   assert.equal(plan.assignments.length, 2);
 });
 
-test('teacher insights: seat readiness and weakest topics, active seats only', async () => {
+test('readiness by test, by subject and weakest topics, by seat or invited name only', async () => {
   const { P, now } = await setup();
   const a = await released(P, now);
-  const t = await P.saveTest(staff, 'Green', { at: now() + 3 * DAY, covers: [a.id] });
+  await P.saveTest(staff, 'Green', { title: 'Unit test', at: now() + 3 * DAY, covers: [a.id] });
   for (let i = 0; i < 6; i++) { const q = await P.next(student, { tz: 0 }); await P.answer(student, { qid: q.qid, choice: q.choices.length - 1 }); }
-  const r = await P.insights(staff, 'Green', t.id);
-  assert.equal(r.seats.length, 1);
-  assert.equal(r.seats[0].seat, 'Desk 01');
-  assert.equal(r.waiting, 4);
-  assert.equal(r.questions, 4);
-  assert.ok(r.topics.length >= 1);
-  assert.ok(r.topics.every(x => x.accuracy >= 0 && x.accuracy <= 100));
+  const r = await P.readiness(staff, 'Green');
+  assert.equal(r.students, 1);
+  assert.equal(r.tests.length, 1);
+  assert.equal(r.tests[0].questions, 4);
+  assert.equal(r.tests[0].students[0].student, 'Desk 01');
+  assert.equal(r.subjects[0].subject, 'Math');
+  assert.ok(r.topics.length >= 1 && r.topics.every(x => x.accuracy >= 0 && x.accuracy <= 100));
   assert.equal(JSON.stringify(r).includes(student), false, 'no student accounts in the teacher view');
-  await assert.rejects(P.insights('blue_staff', 'Green', t.id));
+  await assert.rejects(P.readiness('blue_staff', 'Green'));
+});
+
+test('email invites: sent, opened, joined only with the invited email, single use, removable', async () => {
+  const { P, now, mail, tick } = await setup();
+  await assert.rejects(P.invite(staff, 'Green', { email: 'not an email' }), /real email/);
+  await assert.rejects(P.invite('blue_staff', 'Green', { email: 'ana@example.org' }));
+  const inv = await P.invite(staff, 'Green', { email: 'Ana@Example.org', name: 'Ana R.' }, 'https://bg.test');
+  assert.equal(inv.status, 'sent');
+  assert.equal(mail.length, 1);
+  assert.equal(mail[0].to, 'ana@example.org');
+  const token = new URL(inv.link).searchParams.get('invite');
+  assert.ok(mail[0].text.includes(inv.link));
+  let list = (await P.invites(staff, 'Green')).invites;
+  assert.equal(list[0].status, 'sent');
+  assert.equal(list[0].openedAt, null, 'never opened yet');
+  const seen = await P.openInvite(token);
+  assert.equal(seen.class, 'Green');
+  assert.equal(seen.email.includes('ana@'), false, 'email is masked');
+  assert.equal((await P.invites(staff, 'Green')).invites[0].status, 'opened');
+  await assert.rejects(P.acceptInvite('kid_b', token), /Sign in with that email/);
+  await assert.rejects(P.acceptInvite(staff, token), /Teacher accounts/);
+  assert.deepEqual(await P.acceptInvite('kid_a', token), { class: 'Green' });
+  await assert.rejects(P.acceptInvite('kid_a', token), /isn't working/, 'single use');
+  assert.deepEqual((await P.me('kid_a')).groups, ['Green']);
+  list = (await P.invites(staff, 'Green')).invites;
+  assert.equal(list[0].status, 'joined');
+  // joined students show in readiness by the name the teacher typed
+  const a = await released(P, now);
+  await P.saveTest(staff, 'Green', { at: now() + DAY, covers: [a.id] });
+  const q = await P.next('kid_a', { tz: 0 }); await P.answer('kid_a', { qid: q.qid, choice: 0 });
+  const r = await P.readiness(staff, 'Green');
+  assert.ok(r.tests[0].students.some(x => x.student === 'Ana R.'));
+  // resending a pending invite kills the old link; expiry shows
+  const b = await P.invite(staff, 'Green', { email: 'ben@example.org' }, 'https://bg.test');
+  const old = new URL(b.link).searchParams.get('invite');
+  const again = await P.resendInvite(staff, 'Green', b.id, 'https://bg.test');
+  await assert.rejects(P.openInvite(old));
+  tick(8 * DAY);
+  assert.equal((await P.invites(staff, 'Green')).invites.find(x => x.id === b.id).status, 'expired');
+  await assert.rejects(P.openInvite(new URL(again.link).searchParams.get('invite')));
+  // removing a joined student takes away access
+  await P.removeInvite(staff, 'Green', inv.id);
+  await assert.rejects(P.me('kid_a'));
 });
 
 test('export and import bring a plan back as drafts', async () => {

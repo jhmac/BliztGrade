@@ -11,22 +11,27 @@ Use a separate pilot deployment, database, Clerk instance and origin. Keep the g
 5. Teachers sign in, check the seat list, and select Invite. Students sign in at the same address and accept their own invitation within 48 hours. No email, shared code or transferable link is sent. Students should sign out after each session on a shared device.
 6. Teachers can withdraw access immediately for future requests. On roster changes, remove the account at the school identity provider, update the approved file and restart. Withdraw before transferring a seat. Withdrawal does not erase past scores. The term expires automatically at the configured UTC time. Delete pilot records and backups on the approved retention schedule.
 
-## Class planner (teachers) and This week (students)
+## Blitz Grade for Teachers (/teach) and the student study page
 
-Teachers open **/teach** after signing in. They only see the classes the roster gives them.
+Teachers open **/teach** after signing in. They only see the classes the roster gives them. The side menu has:
 
-- **Assignments.** Upload photos or PDFs of a study guide, or paste text, and the AI drafts practice questions (needs ANTHROPIC_API_KEY; pasted "term - meaning" lines work without it). Only the questions and the teacher's notes are kept, never the files. The teacher checks, fixes or removes questions and ticks "I checked these questions" before anything can be scheduled. Any later edit needs a fresh check.
-- **Three dates per assignment.** Study opens (notes and key terms appear on the student's page), play opens (practice questions open; blank means the same time), and an optional due date. Students see nothing before study opens.
-- **Week calendar.** Drafts wait in the tray. Drag a draft or a scheduled card onto a day, or use the + on a day to upload straight into it. Copy an assignment to another of the teacher's classes, with the same dates, a few weeks later, or as a draft.
-- **Test dates** link to the assignments they cover. Students see the test with a countdown, reminders on their page 3 days, 1 day and the day of, and a readiness level.
-- **Readiness levels.** Each practice question moves up one box when answered right and back to zero when missed. Level 1 Rookie to Level 5 Legend, where Legend means every question the test covers was answered right three times in a row: ready for a 100. The math is in public/plan.js.
-- **Smart practice** picks unseen and missed questions most, and up to four times more often in the two weeks before a test that covers them. The server keeps the answers and scores each question once.
-- **Class insights** list the topics the class misses most and each seat's readiness for a test, by seat label only.
-- **Reuse.** Save a class plan as a file and bring it into another class or next year's deployment. It arrives as drafts to check and date again.
+- **Overview**: students joined, invites not opened, the next test and class readiness, who needs help, weakest topics, and this week's schedule.
+- **Calendar**: a week view. Drafts wait in a tray; drag one onto a day, or use + on a day to upload straight into it. Scheduled cards can be dragged to another day.
+- **Study materials**: every uploaded study guide with its status. Uploading photos, PDFs or pasted text makes AI practice questions (needs ANTHROPIC_API_KEY; "term - meaning" lines work without it). Only the questions and the teacher's notes are kept, never the files. The teacher checks the questions and ticks "I checked these questions" before anything can be scheduled; any later edit needs a fresh check. Each one has study opens, practice opens (blank = same time) and an optional due date. Students see nothing before study opens. Copy to another class or a later week, or save the whole plan as a file to bring back next year as drafts.
+- **Tests**: test dates linked to what they cover, with class readiness. Students get a countdown and reminders 3 days before, the day before and the day of.
+- **Readiness**: by test (each student's level), by subject (a student × subject grid) and weakest topics. Level 5 (Legend) means every question the test covers was answered right three times in a row: ready for a 100. The math is in public/plan.js.
+- **Students**: invite by email. Statuses: Not opened, Opened (the link was visited), Joined, Expired. Resend makes a new link and kills the old one; Cancel or Remove takes access away.
 
-Optional roster field: "termStart" (an ISO date) shows students "Week N" instead of "Week of ...".
+### Email invitations
 
-Only students who accepted their invitation can see their class's plan. The football and Castle Riot games stay off in school mode; GET /api/class/s/pack/:id returns an open assignment as a study pack for when they are approved for school use.
+- A link works once, for 7 days, and only for a signed-in account whose verified email (from Clerk) matches the invited address. Teacher accounts can't accept. For students under 13, invite the parent's email the student signs in with.
+- To send the emails, set RESEND_API_KEY and MAIL_FROM (a verified sender at resend.com). Without them the teacher copies the link and sends it themselves. Set SITE_URL so links point at the right address.
+- "Opened" means the link was visited. No tracking pixels are used.
+- This stores each invited student's email and the optional name the teacher typed. Cover it in the school's privacy review and the privacy policy.
+
+Students who joined by email or by roster seat see "This week" at the school address: reminders, focus topics, notes and key terms, readiness levels, and smart practice (graded on the server; missed questions come back more, up to 4x in the two weeks before a test). A student can be in several classes.
+
+Optional roster field: "termStart" (an ISO date) shows students "Week N". A class can list no students and use email invitations only. The football and Castle Riot games stay off in school mode; GET /api/class/s/pack/:id returns an open assignment as a study pack for when they are approved for school use.
 
 ## Fair competition
 
