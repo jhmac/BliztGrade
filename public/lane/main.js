@@ -7,6 +7,9 @@ const R = window.LANE_RULES;
 const box = $('#box'), cv = $('#cv'), ctx = cv.getContext('2d');
 const qs = new URLSearchParams(location.search);
 const SCENE = qs.get('scene');
+// School mode: the class page opens /lane/?class=<assignment id>, and the battle uses that assignment's questions
+const CLASS_ID = /^[a-f0-9]{6,16}$/.test(qs.get('class') || '') ? qs.get('class') : null;
+let CLASS_INFO = null;
 document.title = `${R.GAME_NAME} · Blitz Grade`;
 $('#title').textContent = R.GAME_NAME;
 
@@ -425,8 +428,20 @@ async function lobby() {
     el.innerHTML = list.map(x => `<button role="radio" aria-checked="${x.id === cur}" data-id="${x.id}">${escHtml(x.name)}</button>`).join('');
     for (const b of el.children) b.onclick = () => { S.setup[key] = b.dataset.id; store('kr-' + key, b.dataset.id); for (const o of el.children) o.setAttribute('aria-checked', String(o === b)); };
   };
-  if (!INFO.subjects.some(s => s.id === S.setup.subject)) S.setup.subject = 'math';
-  chips($('#subj'), INFO.subjects, S.setup.subject, 'subject');
+  if (CLASS_ID) {
+    if (!CLASS_INFO) {
+      try {
+        const head = typeof authHeader === 'function' ? await authHeader() : {};
+        const r = await fetch('/api/class/s/pack/' + CLASS_ID, { headers: head }); const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'Could not load your class questions.');
+        CLASS_INFO = j;
+      } catch (e) { $('#lerr').textContent = e.message; $('#goB').disabled = true; return; }
+    }
+    $('#subj').innerHTML = `<button role="radio" aria-checked="true">${escHtml(CLASS_INFO.title)}</button> <a href="/" class="hint">Back to my class</a>`;
+  } else if (INFO.subjects.length) {
+    if (!INFO.subjects.some(s => s.id === S.setup.subject)) S.setup.subject = 'math';
+    chips($('#subj'), INFO.subjects, S.setup.subject, 'subject');
+  } else { $('#subj').innerHTML = '<a href="/" class="hint">Open this game from your class page.</a>'; }
   chips($('#bots'), INFO.bots, S.setup.bot, 'bot');
   if (!R.WORLDS[S.setup.world]) S.setup.world = 'bloomhaven';
   chips($('#worlds'), Object.keys(R.WORLDS).map(id => ({ id, name: R.WORLDS[id].name })), S.setup.world, 'world');
@@ -474,7 +489,7 @@ async function start() {
     const r = await fetch('/api/lane/ticket', { method: 'POST', headers: { 'content-type': 'application/json', ...head }, body: '{}' });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Could not start a battle.');
-    const res = await new Promise(ok => sock.emit('lane:start', { ticket: j.ticket, subject: S.setup.subject, bot: S.setup.bot, scene: SCENE, deck: S.setup.deck, hero: S.setup.hero }, ok));
+    const res = await new Promise(ok => sock.emit('lane:start', { ticket: j.ticket, subject: CLASS_ID ? 'class:' + CLASS_ID : S.setup.subject, tz: -new Date().getTimezoneOffset(), bot: S.setup.bot, scene: SCENE, deck: S.setup.deck, hero: S.setup.hero }, ok));
     if (!res || !res.ok) throw new Error((res && res.err) || 'Could not start a battle.');
     S.match = res; S.result = null;
     buildCards(res.deck || R.DECK); S.hero = res.hero; S.power = res.hero ? R.HEROES[res.hero].power : null;

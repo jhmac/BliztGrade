@@ -13,7 +13,10 @@ const app = express();
 const server = http.createServer(app);
 const schoolMode=process.env.BLITZ_MODE==='school';
 if(process.env.BLITZ_MODE && !['school','friends'].includes(process.env.BLITZ_MODE)) throw new Error('Unknown BLITZ_MODE');
-const io = schoolMode ? null : new Server(server, { cors: { origin: false }, maxHttpBufferSize: 1e5, pingTimeout: 20000 });
+const io = new Server(server, { cors: { origin: false }, maxHttpBufferSize: 1e5, pingTimeout: 20000 });
+// School mode keeps only the Castle Riot namespace (a student against the computer). The main namespace carries the
+// friends leagues (live games, chat emotes, who's online), so nobody can connect to it there.
+if (schoolMode) io.use((_sock, next) => next(new Error('Not available')));
 
 app.set('trust proxy', 1); // Render sits behind a proxy; this makes req.ip the real visitor
 app.disable('x-powered-by');
@@ -25,8 +28,12 @@ if(schoolMode){
   const landing=(_req,res)=>res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'public/school.html'));
   app.get(['/','/index','/index.html'],landing);
   app.get(['/teach','/teach.html'],(_req,res)=>res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'public/teach.html')));
-  const open=['/healthz','/api/config','/api/school','/js/school.js','/js/week.js','/js/teach.js','/js/auth.js','/css/app.css','/css/portal.css','/plan.js'];
-  app.use((req,res,next)=>open.includes(req.path)||req.path.startsWith('/api/class/')?next():res.sendStatus(404));
+  // The games, opened from a student's class page: football practice vs the computer, and Castle Riot vs the bot
+  app.get(['/football','/football.html'],(_req,res)=>res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'public/index.html')));
+  const open=['/healthz','/api/config','/api/school','/js/school.js','/js/week.js','/js/teach.js','/js/auth.js','/css/app.css','/css/portal.css','/plan.js','/api/lane/info','/api/lane/ticket',
+    '/lane','/css/field.css','/questions.js','/starter.js','/rules.js','/plays.js','/progress.js','/plays.webp','/roster.webp','/stands.webp','/privacy','/privacy.html'];
+  const football=/^\/js\/(core|audio|gameday|auth|solo|league|upload|levels|study|training|main|broadcast|field|classgame)\.js$/;
+  app.use((req,res,next)=>open.includes(req.path)||req.path.startsWith('/api/class/')||football.test(req.path)||/^\/(lane|audio)\//.test(req.path)?next():res.sendStatus(404));
 }
 app.use(express.static(path.join(__dirname, 'public'), {
   extensions: ['html'],
@@ -57,7 +64,8 @@ if(schoolMode){
   if(file.startsWith(fs.realpathSync(path.join(__dirname,'public'))+path.sep))throw new Error('Move roster outside public');
   const roster=JSON.parse(fs.readFileSync(file,'utf8'));
   require('./src/school').mount(ctx,roster);
-  require('./src/classroom').mount(ctx,roster); // teacher planner, "this week" and smart practice
+  ctx.classGames=require('./src/classroom').mount(ctx,roster); // teacher planner, "this week", smart practice, class games
+  ctx.lane=require('./src/lane')(ctx); // Castle Riot with class questions only
 }else{
 ctx.progress = require('./src/progress')(ctx);
 ctx.packs = require('./src/packs')(ctx);

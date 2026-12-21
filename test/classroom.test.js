@@ -230,14 +230,55 @@ test('export and import bring a plan back as drafts', async () => {
   await assert.rejects(P.importPlan(staff, 'Green', { kind: 'other' }), /not a Blitz Grade plan/);
 });
 
-test('game pack only for released play', async () => {
+test('game pack only for released play, and never sends answers', async () => {
   const { P, now } = await setup();
   const a = await P.saveAssignment(staff, 'Green', { title: 'Later', items, approved: true, studyAt: now() - 1000, playAt: now() + DAY });
   await assert.rejects(P.pack(student, a.id), /not open/);
+  await assert.rejects(P.drill(student, { assignment: a.id, play: 'run' }), /not open/);
   const b = await released(P, now);
   const pk = await P.pack(student, b.id);
-  assert.equal(pk.items.length, 4);
+  assert.equal(pk.questions, 4);
   assert.equal(pk.title, 'Fractions week');
+  assert.equal(pk.items, undefined);
+  await assert.rejects(P.pack('blue_staff', b.id), /Access unavailable/);
+  await assert.rejects(P.pack('demo_student_01_blue', b.id), /Access unavailable/, 'a student in another class cannot open it');
+});
+
+test('football plays use class questions, graded on the server, and move readiness', async () => {
+  const { P, now } = await setup();
+  const a = await released(P, now);
+  await P.saveTest(staff, 'Green', { title: 'Quiz', at: now() + 3 * DAY, covers: [a.id] });
+  const before = (await P.readiness(staff, 'Green')).tests[0].students[0].pct;
+  assert.equal(before, 0);
+  await assert.rejects(P.drill(student, { assignment: a.id, play: 'dance' }), /Pick a play/);
+  for (let i = 0; i < 16; i++) {
+    const d = await P.drill(student, { assignment: a.id, play: ['run', 'pass', 'bomb', 'def'][i % 4] });
+    assert.equal(d.q.kind, 'mc'); assert.equal(d.q.ans, undefined, 'no answer before grading');
+    assert.equal(d.label, 'Fractions week');
+    const pending = await P.drill(student, { assignment: a.id, play: 'run' }); // a new play replaces the old question
+    await assert.rejects(P.drill(student, { key: d.key, value: 0 }), /changed/);
+    const g = await P.drill(student, { key: pending.key, value: 0 });
+    assert.equal(typeof g.solution.ans, 'number');
+    assert.ok(g.solution.why);
+  }
+  const r = await P.readiness(staff, 'Green');
+  assert.equal(r.topics.reduce((n, t) => n + t.answers, 0), 16, 'every graded play reaches the teacher\'s readiness');
+  // A timeout is not a miss
+  const d = await P.drill(student, { assignment: a.id, play: 'run' });
+  const g = await P.drill(student, { key: d.key, value: null });
+  assert.equal(g.ok, false);
+});
+
+test('a game question source records right answers toward mastery', async () => {
+  const { P, now } = await setup();
+  const a = await released(P, now);
+  const src = await P.gameSource(student, a.id);
+  for (let i = 0; i < 40; i++) { const q = src.make('easy'); assert.ok(q.src && q.src.mk.startsWith(a.id + ':')); await src.record(q, true); }
+  const w = await P.week(student, 0);
+  assert.equal(w.assignments[0].ready.lv, 5, 'every question right 3x in a row through game play = Legend');
+  const r = await P.readiness(staff, 'Green');
+  assert.equal(r.subjects[0].students[0].lv, 5);
+  assert.equal(JSON.stringify(src.make('hard')).includes('"src"'), false, 'the source tag never goes out with the question');
 });
 
 test('invite email goes through Nylas v3 send when configured', async () => {
