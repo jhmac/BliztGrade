@@ -47,7 +47,7 @@ function showPause(){if($('#pz'))return;const g=HG.g,p=HG.pres||{},gone=['a','b'
 function homeScreen(){if(typeof gated==='function'&&gated())return gateScreen();scrollTo(0,0);G=null;HG=null;SCR='';stopLeague();hud();$('#hA').style.background=$('#hB').style.background='';attract();
  P.innerHTML=`<h2>Choose your mode</h2><div class="modes">
  <button class="mode" data-a="lg-home"><b>Friends league</b><span>Play your friends live on a schedule. You both answer the same question: right and faster wins the play. Watch other games, send challenges, practice against the computer.</span></button>
- <button class="mode" data-a="solo"><b>Solo season</b><span>Pick an SEC or Big Ten team. Climb the Top 25 and win the playoff, all against the computer.</span></button></div>
+ <button class="mode" data-a="solo"><b>Solo season</b><span>Pick an SEC or Big Ten team. Climb the Top 25 and win the playoff, all against the computer.</span></button><a class="mode" href="/lane/" style="text-decoration:none;color:inherit"><b>New: Kingdom Riot</b><span>A castle battle game. Right answers power your units across two bridges. Practice against the bot.</span></a></div>
  <div id="prog">${progressCard()}</div>
  <div class="lab">Question level (solo and practice)</div>${diffRow('diff')}
  <div class="row"><button class="btn go" data-a="pk-new">+ Add study material</button><button class="btn dk" data-a="lib">My study material</button><button class="btn dk" data-a="account">Account</button><button class="btn dk" data-a="pb">Playbook</button><button class="btn dk" data-a="mute">${muted?'Sound off':'Sound on'}</button>${annBtn()}</div>`;fillProgress()}
