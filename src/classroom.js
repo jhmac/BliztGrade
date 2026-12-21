@@ -170,7 +170,8 @@ function planner(config, store, opts = {}) {
       return { ...inviteView(i, now()), link };
     });
   }
-  // Cancel an invitation, or take a joined student out of the class. Their practice history stays with the class.
+  // Cancel an invitation, or take a joined student out of the class. The invite record, with the student's email
+  // and name, is deleted outright, so the school keeps no contact details for students who are gone.
   async function removeInvite(uid, cls, iid) {
     const c = teacherClass(uid, cls);
     return serial(invKey(c), async () => {
@@ -181,8 +182,7 @@ function planner(config, store, opts = {}) {
         const m = (await store.get(memberKey(i.uid))) || { classes: [] };
         m.classes = m.classes.filter(x => x !== c.name); await store.set(memberKey(i.uid), m);
       });
-      i.status = 'removed'; i.removedAt = now();
-      await store.set(invKey(c), { list });
+      await store.set(invKey(c), { list: list.filter(x => x !== i) });
       return { ok: true };
     });
   }
