@@ -103,6 +103,34 @@ test('deploy: costs energy, needs the window, units march and fight', () => {
   assert.ok(snap.u.length >= RULES.UNITS.beetle.count && snap.s.length === STRUCT_COUNT);
 });
 
+test('each player sees the same battle from their own castle', () => {
+  const m = SIM.createMatch({ rng: seeded(4), sides: { a: { kind: 'bot', level: 'hard' }, b: { kind: 'bot', level: 'normal' } } });
+  // The same towers, as the client numbers them: yours first, then the rival's
+  const place = new Map(m.structs.map(s => [s.id, s]));
+  let units = 0, towerEvents = 0;
+  while (!m.over) {
+    SIM.flushEvents(m); SIM.step(m, 50);
+    const A = SIM.snapshot(m, 'a'), B = SIM.snapshot(m, 'b');
+    A.u.forEach((u, i) => {
+      const v = B.u[i]; units++;
+      assert.deepStrictEqual([v[0], v[1], v[3], v[5]], [u[0], u[1], u[3], u[5]], 'same unit, route and health');
+      assert.notStrictEqual(v[2], u[2]); assert.ok(Math.abs(u[4] + v[4] - 100) < 0.02, 'mirrored across the field');
+    });
+    A.s.forEach(([id, hp], i) => {
+      const [seen, hp2] = B.s[i], own = place.get(id), other = place.get(seen);
+      assert.strictEqual(hp2, hp); assert.notStrictEqual(own.side, other.side);
+      assert.deepStrictEqual([own.kind, own.lane, own.x], [other.kind, other.lane, 100 - other.x]);
+    });
+    A.ev.forEach((e, i) => {
+      const f = B.ev[i]; if (e.side) assert.notStrictEqual(f.side, e.side);
+      if (e.dir) assert.strictEqual(f.dir, -e.dir);
+      if (e.k === 'down') { towerEvents++; assert.strictEqual(place.get(f.id).side, f.side, 'the right tower falls'); }
+    });
+    assert.strictEqual(B.foe.hero, m.p.a.hero);
+  }
+  assert.ok(units > 100 && towerEvents > 0);
+});
+
 test('a full bot-vs-bot battle always ends with a result', () => {
   for (const seed of [1, 2, 3, 4, 5]) {
     const m = SIM.createMatch({ rng: seeded(seed), sides: { a: { kind: 'bot', level: 'normal' }, b: { kind: 'bot', level: 'hard' } } });

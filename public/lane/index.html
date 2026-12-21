@@ -26,6 +26,8 @@
   <button id="menuB" class="corner" aria-label="Menu">☰</button>
   <button id="heroB" class="hero" aria-label="Hero power" disabled><canvas width="88" height="88"></canvas><span class="hn" id="heroN"></span><span class="pips" id="heroPips"><i></i><i></i><i></i></span></button>
 
+  <div id="peeks" aria-label="Battles out of view"></div>
+
   <!-- Bottom: energy, the question (or the deploy choice), and the unit cards -->
   <section id="bar" aria-label="Question and units">
     <div id="energy" aria-label="Energy"><b id="eNum">4</b><span class="lab">ENERGY</span><div id="pips"></div></div>
@@ -72,6 +74,7 @@
 
         </div>
       </div>
+      <p id="calm" class="calm" hidden>Your device asks for less motion, so the camera is holding still. <button class="lnk" id="calmB">Turn on full motion</button></p>
       <div class="row"><button class="big go" id="goB">Battle!</button></div>
       <details><summary>How to play</summary><ul class="how">
         <li><b>Right answer</b> = energy. Fast and right = a bonus.</li>

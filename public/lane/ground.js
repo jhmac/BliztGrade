@@ -1,7 +1,9 @@
-/* Draws the battlefield floor. The painting, moving terrain and road markings go onto a flat
-   sheet first; the sheet is then laid on the screen row by row to tilt it away from the player. */
-import { W, H, drawWeather } from './art.js';
+/* Draws the battlefield floor. The painting comes tilted and lit from living-ground.js when the device can
+   do that. Moving terrain and road markings (and the painting, when it can't) go onto a flat sheet first,
+   and the sheet is laid on the screen row by row to tilt it away from the player. */
+import { W, H } from './art.js';
 import { rowAt, FOOT } from './camera.js';
+import { livingGround } from './living-ground.js';
 import { SPRITES } from './sprites.js';
 import { field, markings, trace } from './terrain.js';
 
@@ -9,7 +11,7 @@ const STEP = 3;               // screen rows per slice. Smaller is smoother and 
 const MAX_SHEET = 1800;       // widest sheet in pixels, so cheap Chromebooks keep up
 let sheet = null;
 
-function paint(c, world, routes, fast, time, choosing) {
+function paint(c, world, routes) {
   const art = SPRITES.background(world);
   c.fillStyle = '#101d38'; c.fillRect(-W, -H, W * 3, H * 3);
   if (art) {
@@ -24,40 +26,32 @@ function paint(c, world, routes, fast, time, choosing) {
     c.fillStyle = '#476850'; c.fillRect(-W, 0, W * 3, H);
     for (const lane of routes) { trace(c, world, lane); c.lineWidth = 45; c.strokeStyle = '#dfbb80'; c.stroke(); }
   }
-  field(c, world, time);
-  markings(c, world, fast, time, choosing);
 }
 
 export function drawGround(c, view, scene) {
-  const draw = to => paint(to, scene.world, scene.routes, scene.fast, scene.time, scene.choosing);
+  const { world, routes, fast, time, choosing, lights, dark } = scene, px = c.getTransform().d;
+  const live = livingGround(view, world, time, lights, dark, px);
+  if (live) c.drawImage(live, 0, 0, W, FOOT);
+  const draw = to => { if (!live) paint(to, world, routes); field(to, world, time); markings(to, world, fast, time, choosing); };
   if (!view.tilt) {
     c.save(); c.translate(640, 290); c.scale(view.z, view.z); c.translate(-view.x, -view.y); draw(c); c.restore();
     return;
   }
-  const top = rowAt(view, 0), low = rowAt(view, FOOT + STEP), half = W / 2 / top.s;
+  const step = Math.max(1, Math.round(STEP * px)) / px;   // whole pixels, so slices never overlap or leave gaps
+  const top = rowAt(view, 0), low = rowAt(view, FOOT + step), half = W / 2 / top.s;
   const left = view.x - half, wide = half * 2, tall = low.y - top.y;
-  const k = Math.min(view.z * c.getTransform().a, MAX_SHEET / wide);
+  const k = Math.min(view.z * px, MAX_SHEET / wide);
   if (!sheet) sheet = document.createElement('canvas');
   // Grow only: resizing a canvas every frame is slow
   const pw = Math.ceil(wide * k), ph = Math.ceil(tall * k);
   if (sheet.width < pw) sheet.width = pw + 64;
   if (sheet.height < ph) sheet.height = ph + 64;
-  const s = sheet.getContext('2d', { alpha: false });
+  const s = sheet.getContext('2d');
+  s.setTransform(1, 0, 0, 1, 0, 0); s.clearRect(0, 0, sheet.width, sheet.height);
   s.setTransform(k, 0, 0, k, -left * k, -top.y * k);
   draw(s);
-  for (let y = 0; y < FOOT; y += STEP) {
-    const a = rowAt(view, y), b = rowAt(view, y + STEP), m = rowAt(view, y + STEP / 2), span = W / m.s;
-    c.drawImage(sheet, (view.x - span / 2 - left) * k, (a.y - top.y) * k, span * k, Math.max(0.5, (b.y - a.y) * k), 0, y, W, STEP + 0.7);
+  for (let y = 0; y < FOOT; y += step) {
+    const a = rowAt(view, y), b = rowAt(view, y + step), m = rowAt(view, y + step / 2), span = W / m.s;
+    c.drawImage(sheet, (view.x - span / 2 - left) * k, (a.y - top.y) * k, span * k, Math.max(0.5, (b.y - a.y) * k), 0, y, W, step);
   }
-}
-
-// Weather hangs between the player and the field. The near layer slides faster than the ground.
-export function drawAir(c, view, world, time, calm, near) {
-  const size = near ? 1.9 : 1, drift = calm ? 0 : (view.x - W / 2) * view.z * (near ? 1.5 : 0.7);
-  c.save();
-  c.scale(size, size);
-  const shift = ((-drift / size) % W + W) % W;
-  if (near) c.globalAlpha = 0.6;
-  for (const x of [shift - W, shift]) { c.save(); c.translate(x, 0); drawWeather(c, time, world, calm || near); c.restore(); }
-  c.restore();
 }

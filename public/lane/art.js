@@ -3,22 +3,14 @@
    two stone bridges over a waterfall. Gold four-pointed stars mark every banner and castle. */
 import { SPRITES } from './sprites.js';
 export const W = 1280, H = 720;
-export const LANE_Y = { top: 232, bottom: 410 };
 export const CASTLE_Y = 352;
 export const X = x => 120 + x * 10.4;
 export const TEAM = {
   a: { main: '#2f7bff', light: '#8cc0ff', dark: '#1a3f8f', trim: '#dfeaff' },
   b: { main: '#ff8a1f', light: '#ffc27a', dark: '#a34a00', trim: '#fff0dc' },
 };
-const GAP = [430, 850]; // the gorge
 
 // Screen position of a unit at battlefield step x in a lane (curves in from the castle gate)
-export function unitPos(x, lane) {
-  const ly = LANE_Y[lane];
-  const t = x < 12 ? smooth((x - 2) / 8) : x > 88 ? smooth((98 - x) / 8) : 1;
-  return { x: X(x), y: CASTLE_Y + (ly - CASTLE_Y) * Math.max(0, Math.min(1, t)) };
-}
-const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
 /* ---------- small helpers ---------- */
 export function star4(c, x, y, r, fill = '#ffcf4a', stroke = '#7a4a00', lw = 2) {
@@ -28,7 +20,6 @@ export function star4(c, x, y, r, fill = '#ffcf4a', stroke = '#7a4a00', lw = 2) 
 }
 const rr = (c, x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
 const blob = (c, x, y, r, col) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = col; c.fill(); };
-function rand(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 export function marker(c, side, x, y, r = 6) {
   c.beginPath();
   if (side === 'a') c.arc(x, y, r, 0, Math.PI * 2);
@@ -43,149 +34,6 @@ function banner(c, side, x, y, h = 34, w = 18, sway = 0) {
   star4(c, x + w / 2 + sway * 0.7, y + h / 2 - 2, 7, '#ffcf4a', null);
 }
 
-/* ---------- the painted background (drawn once) ---------- */
-// Worlds are looks only. Each one is a palette plus its own trees and weather.
-export const WORLDS = {
-  bloomhaven: { sky: ['#6fc1ff', '#b9e3ff', '#ffe3c4'], sun: '#fff8d8', far: 'rgba(120,150,200,', water: ['#9fe0ff', '#4fb6e6', '#1f6a9a'], fall: ['#ffffffee', '#bff0ff66'], land: ['#8fd46a', '#4e9a44'], foe: ['#e7b77c', '#b07740'], tree: 'blossom', flowers: ['#ff9ad5', '#c69bff', '#fff6a8', '#ffffff'], weather: 'petals', music: 0 },
-  glassjungle: { sky: ['#4fd1d9', '#b4f0e0', '#fff1c9'], sun: '#fffbe0', far: 'rgba(90,170,160,', water: ['#b8fff0', '#56d0c8', '#1f7a8a'], fall: ['#ffffffee', '#ffd0f066'], rainbow: true, land: ['#5ccf7a', '#2f8a5a'], foe: ['#dcb07a', '#9a6a3a'], tree: 'glass', flowers: ['#ff7ad0', '#7affe0', '#ffd84a', '#b48cff'], weather: 'sparkles', music: 1 },
-  goldenmonsoon: { sky: ['#4a2a7a', '#a05ab4', '#ffb07a'], sun: '#ffd27a', far: 'rgba(110,70,150,', water: ['#c8a8ff', '#7a5ad0', '#2a1a5a'], fall: ['#ffffffdd', '#ffd8a866'], land: ['#6fbf7a', '#2f6a4a'], foe: ['#c88a5a', '#7a4a2a'], tree: 'pagoda', flowers: ['#ffb0d0', '#ffd27a', '#ff7a7a', '#ffffff'], weather: 'rain', music: 2 },
-  sunspire: { sky: ['#5ab8ff', '#ffe0a8', '#ffc27a'], sun: '#fff0b0', far: 'rgba(200,150,110,', water: ['#8ff0ff', '#3ac0d8', '#1a7a9a'], fall: ['#ffffffee', '#bff8ff66'], land: ['#f0cf8a', '#c99a52'], foe: ['#e0a86a', '#a8703a'], tree: 'palm', flowers: ['#ff8a5a', '#ffd84a', '#ffffff', '#ff6a8a'], weather: 'sand', music: 3 },
-};
-
-export function buildBackground(world = 'bloomhaven') {
-  const WP = WORLDS[world] || WORLDS.bloomhaven;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const c = cv.getContext('2d'), r = rand(42);
-  // sky
-  let g = c.createLinearGradient(0, 0, 0, 330);
-  g.addColorStop(0, WP.sky[0]); g.addColorStop(0.55, WP.sky[1]); g.addColorStop(1, WP.sky[2]);
-  c.fillStyle = g; c.fillRect(0, 0, W, H);
-  // sun glow
-  g = c.createRadialGradient(640, 120, 10, 640, 120, 380); g.addColorStop(0, WP.sun + 'cc'); g.addColorStop(1, WP.sun + '00');
-  c.fillStyle = g; c.fillRect(0, 0, W, 500);
-  // far floating islands with tiny waterfalls
-  for (let i = 0; i < 9; i++) {
-    const x = 120 + i * 135 + r() * 60, y = 120 + r() * 90, w = 60 + r() * 90;
-    c.fillStyle = `${WP.far}${0.35 + r() * 0.2})`;
-    c.beginPath(); c.ellipse(x, y, w, 14, 0, 0, Math.PI * 2); c.fill();
-    c.beginPath(); c.moveTo(x - w * 0.8, y); c.quadraticCurveTo(x, y + 60 + r() * 40, x + w * 0.8, y); c.fill();
-    c.fillStyle = 'rgba(110,170,140,.5)'; c.beginPath(); c.ellipse(x, y - 5, w * 0.9, 10, 0, Math.PI, 0); c.fill();
-    if (r() < 0.6) { c.fillStyle = 'rgba(235,250,255,.55)'; c.fillRect(x + (r() - 0.5) * w, y + 6, 4, 40 + r() * 40); }
-    // a far-off spire
-    if (r() < 0.5) { c.fillStyle = 'rgba(150,170,215,.55)'; c.fillRect(x - 6, y - 40, 12, 36); c.beginPath(); c.moveTo(x - 9, y - 40); c.lineTo(x, y - 62); c.lineTo(x + 9, y - 40); c.fill(); }
-  }
-  // clouds
-  for (let i = 0; i < 14; i++) {
-    const x = r() * W, y = 40 + r() * 200, s = 20 + r() * 30;
-    c.fillStyle = 'rgba(255,255,255,.75)';
-    for (let k = 0; k < 5; k++) { c.beginPath(); c.arc(x + k * s * 0.7, y + Math.sin(k) * 6, s * (0.7 + r() * 0.5), 0, Math.PI * 2); c.fill(); }
-  }
-  // the gorge and the big waterfall behind the bridges
-  g = c.createLinearGradient(0, 170, 0, H);
-  g.addColorStop(0, WP.water[0]); g.addColorStop(0.45, WP.water[1]); g.addColorStop(1, WP.water[2]);
-  c.fillStyle = g; c.beginPath(); c.moveTo(GAP[0] - 20, 160); c.lineTo(GAP[1] + 20, 160); c.lineTo(GAP[1] + 40, H); c.lineTo(GAP[0] - 40, H); c.closePath(); c.fill();
-  for (let i = 0; i < 3; i++) {
-    const x0 = 500 + i * 120, w = 70 + i * 6;
-    const wg = c.createLinearGradient(0, 150, 0, 560); wg.addColorStop(0, WP.fall[0]); wg.addColorStop(1, WP.fall[1]);
-    if (WP.rainbow) { const rb = ['#ff8ad0', '#ffd84a', '#7affb0', '#7ad8ff', '#b48cff']; for (let k = 0; k < 5; k++) wg.addColorStop(0.3 + k * 0.1, rb[(k + i) % 5] + 'aa'); }
-    c.fillStyle = wg; c.beginPath(); c.moveTo(x0, 150); c.lineTo(x0 + w, 150); c.quadraticCurveTo(x0 + w + 8, 380, x0 + w + 14, 600); c.lineTo(x0 - 14, 600); c.quadraticCurveTo(x0 - 8, 380, x0, 150); c.fill();
-  }
-  // far rim of the gorge (cliff tops with greenery)
-  c.fillStyle = '#6fae5e'; c.beginPath(); c.ellipse(640, 162, 250, 22, 0, 0, Math.PI * 2); c.fill();
-  c.fillStyle = '#8a7f72'; c.fillRect(400, 160, 480, 10);
-  // mist at the bottom of the gorge
-  for (let i = 0; i < 26; i++) blob(c, GAP[0] + r() * (GAP[1] - GAP[0]), 560 + r() * 160, 30 + r() * 40, 'rgba(255,255,255,.22)');
-
-  // left land: Bloomhaven meadow
-  g = c.createLinearGradient(0, 150, 0, H); g.addColorStop(0, WP.land[0]); g.addColorStop(1, WP.land[1]);
-  c.fillStyle = g; c.beginPath(); c.moveTo(0, 150);
-  c.bezierCurveTo(200, 140, 380, 150, 445, 170);
-  for (let y = 180; y <= H; y += 40) c.lineTo(GAP[0] + 10 + Math.sin(y * 0.05) * 14 + (y > 500 ? (y - 500) * 0.08 : 0), y);
-  c.lineTo(0, H); c.closePath(); c.fill();
-  // right land: the clockwork works (warm stone and brass)
-  g = c.createLinearGradient(0, 150, 0, H); g.addColorStop(0, WP.foe[0]); g.addColorStop(1, WP.foe[1]);
-  c.fillStyle = g; c.beginPath(); c.moveTo(W, 150);
-  c.bezierCurveTo(1080, 140, 900, 150, 835, 170);
-  for (let y = 180; y <= H; y += 40) c.lineTo(GAP[1] - 10 - Math.sin(y * 0.05) * 14 - (y > 500 ? (y - 500) * 0.08 : 0), y);
-  c.lineTo(W, H); c.closePath(); c.fill();
-  // cliff faces down into the gorge
-  for (const [side, x0] of [[-1, GAP[0]], [1, GAP[1]]]) {
-    for (let y = 175; y < H; y += 18) {
-      const xx = x0 + side * (-8 - Math.sin(y * 0.05) * 14 - (y > 500 ? (y - 500) * 0.08 : 0));
-      c.fillStyle = side < 0 ? (y % 36 ? '#8c7b6a' : '#7a6a5a') : (y % 36 ? '#a7835e' : '#946f4c');
-      rr(c, xx - (side < 0 ? 4 : 22), y, 26, 20, 6); c.fill();
-    }
-  }
-  // grass and flower speckles on the left, gravel and rivets on the right
-  for (let i = 0; i < 260; i++) {
-    const x = r() * 420, y = 170 + r() * 550;
-    c.fillStyle = r() < 0.5 ? 'rgba(40,110,40,.35)' : 'rgba(180,240,140,.35)';
-    c.fillRect(x, y, 2, 5);
-    if (r() < 0.12) blob(c, x, y, 3, WP.flowers[Math.floor(r() * 4)]);
-  }
-  for (let i = 0; i < 160; i++) { const x = 860 + r() * 420, y = 170 + r() * 550; c.fillStyle = r() < 0.5 ? 'rgba(120,70,30,.3)' : 'rgba(255,230,180,.35)'; c.fillRect(x, y, 3, 3); }
-  // roads from each castle gate to the bridges
-  for (const lane of ['top', 'bottom']) {
-    road(c, [[150, CASTLE_Y + 8], [260, LANE_Y[lane] + 14], [440, LANE_Y[lane] + 14]], '#d9cdb5', '#b8a888');
-    road(c, [[1130, CASTLE_Y + 8], [1020, LANE_Y[lane] + 14], [840, LANE_Y[lane] + 14]], '#d8b48a', '#b48d62');
-  }
-  // blossom trees and lavender (left), gears and pipes (right)
-  const tree = (x, y, s, col) => { c.fillStyle = '#6b4a32'; c.fillRect(x - 4 * s, y - 30 * s, 8 * s, 32 * s); for (let k = 0; k < 7; k++) blob(c, x + (r() - 0.5) * 50 * s, y - 40 * s + (r() - 0.5) * 26 * s, (14 + r() * 8) * s, col); blob(c, x, y - 44 * s, 16 * s, '#ffd6ef'); };
-  const glass = (x, y, s) => { c.fillStyle = '#4a6a3a'; c.fillRect(x - 4 * s, y - 40 * s, 8 * s, 42 * s); const cols = ['#ff7ad0', '#7affe0', '#ffd84a', '#b48cff', '#7ad8ff']; for (let k = 0; k < 6; k++) { const a = -Math.PI / 2 + (k - 2.5) * 0.45, L = 34 * s; c.save(); c.translate(x, y - 40 * s); c.rotate(a + Math.PI / 2); c.globalAlpha = 0.75; c.fillStyle = cols[k % 5]; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(14 * s, -L / 2, 0, -L); c.quadraticCurveTo(-14 * s, -L / 2, 0, 0); c.fill(); c.globalAlpha = 1; c.strokeStyle = '#2a3a2a'; c.lineWidth = 1.5; c.stroke(); c.restore(); } };
-  const palm = (x, y, s) => { c.strokeStyle = '#8a5a2a'; c.lineWidth = 7 * s; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 10 * s, y - 30 * s, x + 4 * s, y - 60 * s); c.stroke(); c.fillStyle = '#3f9a4a'; for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; c.beginPath(); c.ellipse(x + 4 * s + Math.cos(a) * 18 * s, y - 62 * s + Math.sin(a) * 6 * s, 22 * s, 6 * s, a, 0, Math.PI * 2); c.fill(); } };
-  const pagoda = (x, y, s) => { tree(x, y, s * 0.8, '#ff9ac0'); c.strokeStyle = '#5a3a1a'; c.lineWidth = 2; c.beginPath(); c.moveTo(x + 22 * s, y - 2); c.lineTo(x + 22 * s, y - 40 * s); c.stroke(); blob(c, x + 22 * s, y - 44 * s, 7 * s, '#ffb347'); blob(c, x + 22 * s, y - 44 * s, 3 * s, '#fff3c0'); };
-  const plant = { blossom: (x, y, s, i) => tree(x, y, s, i % 2 ? '#f59bd0' : '#c79bff'), glass: (x, y, s) => glass(x, y, s), palm: (x, y, s) => palm(x, y, s), pagoda: (x, y, s) => pagoda(x, y, s) }[WP.tree];
-  [[40, 210, 1.1], [330, 175, 0.9], [395, 300, 0.8], [30, 520, 1.3], [250, 495, 1], [380, 520, 0.9], [200, 175, 0.8]].forEach(([x, y, s], i) => plant(x, y, s, i));
-  if (WP.tree === 'palm') { c.fillStyle = 'rgba(200,150,90,.6)'; for (const [x, w] of [[560, 120], [700, 90]]) { c.beginPath(); c.moveTo(x - w, 170); c.lineTo(x, 70); c.lineTo(x + w, 170); c.fill(); } }
-  if (WP.tree === 'pagoda') for (const [x, y] of [[160, 120], [600, 90], [1000, 110], [820, 60]]) { c.fillStyle = 'rgba(60,40,90,.55)'; c.fillRect(x - 18, y, 36, 22); c.beginPath(); c.moveTo(x - 30, y); c.quadraticCurveTo(x, y - 22, x + 30, y); c.fill(); blob(c, x, y + 10, 4, 'rgba(255,200,120,.8)'); }
-  if (WP.tree === 'blossom') for (let i = 0; i < 18; i++) { const x = 20 + r() * 400, y = 300 + r() * 230; if (Math.abs(y - LANE_Y.top - 14) < 30 || Math.abs(y - LANE_Y.bottom - 14) < 30) continue; for (let k = 0; k < 5; k++) { c.fillStyle = '#8d6fe0'; c.fillRect(x + k * 4, y - 10 - r() * 8, 3, 12); } }
-  for (const [x, y, s] of [[900, 200, 26], [1240, 470, 40], [960, 520, 30], [1180, 210, 22], [880, 330, 18]]) gearShape(c, x, y, s, 0, '#c7943f', '#7a5320');
-  c.strokeStyle = '#8a5a2a'; c.lineWidth = 10; c.beginPath(); c.moveTo(1280, 260); c.lineTo(1200, 260); c.lineTo(1200, 300); c.stroke();
-  // the two stone bridges
-  for (const lane of ['top', 'bottom']) bridge(c, LANE_Y[lane]);
-  // bridgehead pillars with star lamps
-  for (const lane of ['top', 'bottom']) for (const x of [GAP[0] - 6, GAP[1] + 6]) {
-    const y = LANE_Y[lane];
-    c.fillStyle = '#cfc4ae'; rr(c, x - 12, y - 46, 24, 40, 4); c.fill(); c.fillStyle = '#b2a68e'; c.fillRect(x - 12, y - 12, 24, 6);
-    rr(c, x - 12, y + 28, 24, 30, 4); c.fillStyle = '#cfc4ae'; c.fill();
-    star4(c, x, y - 54, 9, '#ffe27a', '#7a4a00', 1.5); star4(c, x, y + 20, 8, '#ffe27a', '#7a4a00', 1.5);
-  }
-  // a soft vignette
-  g = c.createRadialGradient(640, 360, 300, 640, 360, 820); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(10,20,50,.35)');
-  c.fillStyle = g; c.fillRect(0, 0, W, H);
-  return cv;
-}
-function road(c, pts, fill, edge) {
-  c.lineCap = 'round'; c.lineJoin = 'round';
-  c.strokeStyle = edge; c.lineWidth = 46; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke();
-  c.strokeStyle = fill; c.lineWidth = 38; c.stroke();
-  c.setLineDash([10, 12]); c.strokeStyle = 'rgba(0,0,0,.08)'; c.lineWidth = 30; c.stroke(); c.setLineDash([]);
-}
-function bridge(c, y) {
-  const x0 = GAP[0] - 14, x1 = GAP[1] + 14, top = y - 10, deck = 42;
-  // arches underneath
-  c.fillStyle = '#a99a80';
-  c.beginPath(); c.moveTo(x0, top + deck); c.lineTo(x1, top + deck); c.lineTo(x1, top + deck + 26);
-  const n = 3, span = (x1 - x0) / n;
-  for (let i = n - 1; i >= 0; i--) { const a = x0 + i * span; c.lineTo(a + span - 8, top + deck + 26); c.quadraticCurveTo(a + span / 2, top + deck - 6, a + 8, top + deck + 26); }
-  c.lineTo(x0, top + deck + 26); c.closePath(); c.fill();
-  for (let i = 0; i <= n; i++) { const a = x0 + i * span; c.fillStyle = '#9a8a70'; c.fillRect(a - 9, top + deck, 18, 70); c.fillStyle = 'rgba(90,140,70,.6)'; c.fillRect(a - 9, top + deck + 40, 18, 8); }
-  // deck
-  const g = c.createLinearGradient(0, top, 0, top + deck); g.addColorStop(0, '#e9dfc9'); g.addColorStop(1, '#c9bb9d');
-  c.fillStyle = g; rr(c, x0, top, x1 - x0, deck, 6); c.fill();
-  c.strokeStyle = 'rgba(120,100,70,.35)'; c.lineWidth = 1;
-  for (let x = x0 + 14; x < x1; x += 22) { c.beginPath(); c.moveTo(x, top + 3); c.lineTo(x, top + deck - 3); c.stroke(); }
-  c.beginPath(); c.moveTo(x0, top + deck / 2); c.lineTo(x1, top + deck / 2); c.stroke();
-  // railings
-  c.fillStyle = '#b8aa8c';
-  c.fillRect(x0, top - 10, x1 - x0, 7); c.fillRect(x0, top + deck - 2, x1 - x0, 8);
-  for (let x = x0 + 6; x < x1; x += 30) { c.fillRect(x, top - 14, 7, 12); }
-  // gold stars set into the middle of the deck
-  star4(c, (x0 + x1) / 2, top + deck / 2, 9, '#ffcf4a', '#7a4a00', 1.5);
-  // hanging vines
-  c.strokeStyle = '#4f9a44'; c.lineWidth = 3;
-  for (let x = x0 + 40; x < x1; x += 70) { c.beginPath(); c.moveTo(x, top + deck + 4); c.quadraticCurveTo(x + 6, top + deck + 22, x - 2, top + deck + 34); c.stroke(); }
-}
 export function gearShape(c, x, y, r, rot, fill = '#d6a24a', edge = '#7a5320') {
   c.save(); c.translate(x, y); c.rotate(rot);
   c.beginPath();
@@ -197,30 +45,6 @@ export function gearShape(c, x, y, r, rot, fill = '#d6a24a', edge = '#7a5320') {
 }
 
 /* ---------- moving scenery (every frame) ---------- */
-const DROPS = Array.from({ length: 70 }, (_, i) => ({ x: (i * 97) % W, y: (i * 53) % H, s: 0.7 + (i % 5) / 8 }));
-export function drawWeather(c, t, world, calm) {
-  const kind = (WORLDS[world] || WORLDS.bloomhaven).weather, n = calm ? 18 : DROPS.length;
-  c.save();
-  for (let i = 0; i < n; i++) {
-    const d = DROPS[i];
-    if (kind === 'rain') { const y = (d.y + t * 0.6 * d.s) % H, x = (((d.x - t * 0.08) % W) + W) % W; c.strokeStyle = 'rgba(220,230,255,.35)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y); c.lineTo(x - 4, y + 14); c.stroke(); }
-    else if (kind === 'petals') { const y = (d.y + t * 0.03 * d.s) % H, x = (d.x + Math.sin(t / 900 + i) * 30 + t * 0.02) % W; c.fillStyle = i % 2 ? 'rgba(255,170,215,.7)' : 'rgba(255,240,250,.7)'; c.beginPath(); c.ellipse(x, y, 4, 2.5, t / 500 + i, 0, Math.PI * 2); c.fill(); if (i > 24) break; }
-    else if (kind === 'sparkles') { const k = ((t / 1600 + i / 13) % 1); c.globalAlpha = Math.sin(k * Math.PI) * 0.8; star4(c, d.x, (d.y - k * 40 + H) % H, 3 + d.s * 2, ['#ff9ad5', '#7affe0', '#ffd84a'][i % 3], null); c.globalAlpha = 1; if (i > 30) break; }
-    else if (kind === 'sand') { const x = (d.x + t * 0.12 * d.s) % W, y = d.y + Math.sin(t / 600 + i) * 6; c.fillStyle = 'rgba(255,230,180,.45)'; c.fillRect(x, y, 3, 1.5); }
-  }
-  c.restore();
-}
-
-const FALL = Array.from({ length: 46 }, (_, i) => ({ x: 490 + (i * 37) % 360, s: 0.6 + ((i * 13) % 10) / 10, o: (i * 71) % 400, w: 2 + (i % 3) }));
-export function drawWaterfall(c, t, calm) {
-  c.save(); c.globalAlpha = 0.55; c.strokeStyle = '#ffffff';
-  for (const f of FALL) {
-    const y = 150 + ((t * 0.16 * f.s * (calm ? 0.3 : 1) + f.o) % 420);
-    c.lineWidth = f.w; c.beginPath(); c.moveTo(f.x, y); c.lineTo(f.x + 2, y + 26 * f.s); c.stroke();
-  }
-  c.restore();
-}
-
 /* ---------- castles and spires ---------- */
 export function drawSpire(c, side, x, y, hpFrac, dead, t, hitAt) {
   const col = TEAM[side];
@@ -362,7 +186,6 @@ export function drawUnit(c, type, side, x, y, s) {
   c.translate(lunge * s.f, drop - bob);
   c.scale(sx * s.f, sy);
   const hit = s.hit < 140;
-  if (hit && SPRITES.img['unit:' + type + ':' + side]) c.globalAlpha *= .82;
   if (SPRITES.draw && SPRITES.draw(c, type, side, s)) { c.restore(); return; }
   ({ beetle, archer, rex, elder, koi, mender })[type](c, side, s, hit);
   c.restore();

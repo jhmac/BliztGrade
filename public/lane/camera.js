@@ -40,67 +40,96 @@ function frameUp(x, y, z) {
 }
 
 /* ---------- the director: what to look at ---------- */
-export const createCamera = () => ({ on: true, x: MIDX, y: MIDY, z: 1, vx: 0, vy: 0, vz: 0, kick: 0, lane: null, laneAt: -1e9, holdUntil: 0, call: null, moment: null, fresh: true });
-export const callTo = (cam, lane, now) => { cam.call = { lane, until: now + 2600 }; };
+// moment: a short push-in on something big. visit: a fight the player asked to see. finale: a castle fell.
+export const createCamera = () => ({ on: true, x: MIDX, y: MIDY, z: 1, vx: 0, vy: 0, vz: 0, kick: 0, lane: null, holdUntil: 0, nextDuel: 0, fighting: '', moment: null, visit: null, finale: null, fresh: true });
 export const lookAt = (cam, x, y, z, now, ms) => { cam.moment = { x, y, z, until: now + ms }; };
+export const visit = (cam, lane, x, now) => { cam.visit = { lane, x, until: now + 4000 }; cam.moment = null; };
+export const finale = (cam, x, y, now) => { cam.finale = { x, y, at: now }; };
 export const kick = (cam, k) => { cam.kick = Math.max(cam.kick, k); };
 
-const OPEN = { x: 400, z: 1.7 }, CHOOSE = { y: 306, z: 1.1 }, DWELL = 2200;
+const OPEN = { x: 400, z: 1.7 }, WIDE = { x: MIDX, y: 306, z: 1.1 };
+const DUEL_MS = 1300, DUEL_REST = 9000;
 
-function pickRoute(cam, scene, now) {
-  const routes = scene.lanes.map(lane => {
-    const team = scene.units.filter(u => u.lane === lane);
-    const allies = team.filter(u => u.side === 'a'), foes = team.filter(u => u.side === 'b');
-    if (!team.length) return { lane, score: -Infinity };
-    const front = allies.length ? Math.max(...allies.map(u => u.x)) : Math.min(...foes.map(u => u.x));
-    const engaged = team.some(u => u.fighting), threat = foes.some(u => u.x < 260);
-    const called = cam.call && cam.call.lane === lane && now < cam.call.until;
-    const score = Math.min(4, team.length * 0.42) + (allies.length ? 3 : 0) + (engaged ? 8 : 0) + (threat ? 14 : 0) + (called ? 20 : 0) + (cam.lane === lane ? 4 : 0);
-    return { lane, front, team, score, engaged, urgent: threat || called, dir: allies.length ? 1 : -1 };
-  });
-  const best = routes.reduce((a, b) => (b.score > a.score ? b : a));
-  const current = routes.find(r => r.lane === cam.lane);
-  // Stay long enough to follow a fight. Only a threat or your own new squad cuts in early.
-  const stay = current && current.team && !best.urgent && now - cam.laneAt < DWELL;
-  const g = stay ? current : best;
-  if (g.lane !== cam.lane) { cam.lane = g.lane; cam.laneAt = now; }
-  return g;
+// Units standing near each other on one route make a group. A group with fighting in it is a battle.
+export function groupsOf(scene) {
+  const out = [];
+  for (const lane of scene.lanes) {
+    let g = null;
+    for (const u of scene.units.filter(q => q.lane === lane).sort((a, b) => a.x - b.x)) {
+      if (!g || u.x - g.x1 > 170) { g = { lane, x0: u.x, x1: u.x, sum: 0, n: 0, fight: false, allies: 0, danger: false }; out.push(g); }
+      g.x1 = u.x; g.sum += u.y; g.n++;
+      g.fight = g.fight || u.fighting; if (u.side === 'a') g.allies++;
+      if (u.side === 'b' && u.x < 390) g.danger = true;
+    }
+  }
+  for (const g of out) { g.x = (g.x0 + g.x1) / 2; g.y = g.sum / g.n; g.danger = g.danger && g.fight; }
+  return out;
+}
+const join = list => ({ x0: Math.min(...list.map(g => g.x0)), x1: Math.max(...list.map(g => g.x1)), y0: Math.min(...list.map(g => g.y)), y1: Math.max(...list.map(g => g.y)) });
+const fit = b => Math.min(960 / (b.x1 - b.x0 + 300), 330 / (b.y1 - b.y0 + 130));
+
+// Every battle stays in the frame. Squads still marching are added while there is room for them.
+function frameBattles(groups) {
+  const battles = groups.filter(g => g.fight);
+  const rank = g => (g.allies ? 2 : 0) + g.n * 0.1;
+  const rest = groups.filter(g => !g.fight).sort((a, b) => rank(b) - rank(a));
+  const shown = battles.length ? battles : [rest.shift()];
+  for (const g of rest) if (fit(join([...shown, g])) >= 1.35) shown.push(g);
+  const b = join(shown);
+  return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 - 22, z: bound(fit(b), WIDE.z, 1.85), lane: shown[0].lane };
+}
+
+// Battles the player can't see right now, most urgent first
+export function outOfView(v, groups) {
+  return groups.filter(g => {
+    if (!g.fight) return false;
+    const p = project(v, g.x, g.y - 20);
+    return p.x < 60 || p.x > W - 60 || p.y < 84 || p.y > FOOT - 12;
+  }).sort((a, b) => b.danger - a.danger || b.n - a.n);
 }
 
 function aim(cam, scene, now) {
   if (!cam.on || !scene.live) return { x: MIDX, y: MIDY, z: 1 };
-  const homeY = scene.castleY - 54, calm = scene.reduce;
+  if (scene.reduce) return WIDE;
+  const homeY = scene.castleY - 54;
+  if (cam.finale) {
+    // Circle the castle as it comes down
+    const t = (now - cam.finale.at) / 1000;
+    return { x: cam.finale.x + Math.sin(t * 2.1) * 46, y: cam.finale.y - Math.cos(t * 2.1) * 16, z: 1.75 + Math.min(0.4, t * 0.25) };
+  }
   if (scene.countdown > 0) {
     // Fly in from the rival's castle to your own while the clock counts 3, 2, 1
-    const k = calm ? 1 : ease(bound((scene.countdownFrom - scene.countdown) / (scene.countdownFrom * 0.75), 0, 1));
+    const k = ease(bound((scene.countdownFrom - scene.countdown) / (scene.countdownFrom * 0.75), 0, 1));
     return { x: 1010 + (OPEN.x - 1010) * k, y: homeY, z: OPEN.z };
   }
-  // A tower or castle just fell. Picking a route comes first: the timer is running.
-  if (cam.moment && now < cam.moment.until && !calm && !scene.choosing) return cam.moment;
-  if (!scene.units.length) {
+  // Picking a route comes before any push-in: the timer is running
+  if (scene.choosing) return WIDE;
+  if (cam.moment && now < cam.moment.until) return cam.moment;
+  const groups = groupsOf(scene);
+  if (cam.visit && now < cam.visit.until) {
+    const g = groups.filter(q => q.lane === cam.visit.lane).sort((a, b) => Math.abs(a.x - cam.visit.x) - Math.abs(b.x - cam.visit.x))[0];
+    if (g) { cam.visit.x = g.x; cam.lane = g.lane; return { x: g.x, y: g.y - 22, z: 1.8 }; }
+  }
+  if (!groups.length) {
     if (now < cam.holdUntil) return { x: cam.x, y: cam.y, z: cam.z };
-    cam.lane = null;
-    if (scene.choosing && !calm) return { x: MIDX, ...CHOOSE };
-    const k = calm ? 0 : ease(bound((scene.elapsed - 3000) / 6000, 0, 1));
+    cam.lane = null; cam.fighting = '';
+    const k = ease(bound((scene.elapsed - 3000) / 6000, 0, 1));
     const wander = Math.sin(scene.elapsed / 2600) * 95 * k;   // look around while nobody is on the field
     return { x: OPEN.x + (MIDX - OPEN.x) * k + wander, y: homeY, z: OPEN.z - 0.2 * k };
   }
-  const g = pickRoute(cam, scene, now);
   cam.holdUntil = now + 1600;
-  // Step back while you pick a route, so all three are in view
-  if (scene.choosing && !calm) return { x: g.front, ...CHOOSE };
-  const pack = g.team.filter(u => Math.abs(u.x - g.front) < 230);
-  const xs = pack.map(u => u.x), left = Math.min(...xs), right = Math.max(...xs);
-  const meanY = pack.reduce((n, u) => n + u.y, 0) / pack.length;
-  const gate = bound((Math.abs(g.front - MIDX) - 430) / 90, 0, 1);  // 1 = at a castle
-  const ahead = scene.routeY(g.lane, bound(g.front + g.dir * 73, 120, 1160));
-  let z = g.engaged ? bound(1000 / (right - left + 240), 1.6, 1.9) : 1.6;
-  z += (1.55 - z) * gate;
-  const x = g.engaged ? (left + right) / 2 * 0.5 + g.front * 0.5 : g.front + g.dir * 95;
-  const y = (meanY * 0.74 + ahead * 0.26 - 26) * (1 - gate) + (scene.castleY - 69) * gate;
-  // Rise a little on the way to a far-off fight, then settle into it
-  if (!calm) z -= 0.4 * bound((Math.hypot(x - cam.x, y - cam.y) - 180) / 400, 0, 1);
-  return { x, y, z };
+  // Push in for a moment when armies first meet on a route, then pull back out
+  const lanes = new Set(groups.filter(g => g.fight && g.allies && g.allies < g.n).map(g => g.lane));
+  const fresh = groups.find(g => lanes.has(g.lane) && g.fight && !cam.fighting.includes(g.lane));
+  cam.fighting = [...lanes].join();
+  if (fresh && now >= cam.nextDuel) {
+    cam.nextDuel = now + DUEL_REST; cam.lane = fresh.lane;
+    lookAt(cam, fresh.x, fresh.y - 22, 1.95, now, DUEL_MS);
+    return cam.moment;
+  }
+  const f = frameBattles(groups);
+  cam.lane = f.lane;
+  return f;
 }
 
 /* ---------- gliding there ---------- */
@@ -115,13 +144,8 @@ const park = (cam, t) => { Object.assign(cam, { x: t.x, y: t.y, z: t.z, vx: 0, v
 // Move the camera on by dt ms. Returns the view to draw with.
 export function moveCamera(cam, scene, now, dt) {
   const goal = aim(cam, scene, now);
-  if (scene.reduce) {
-    // Reduced motion: one fixed zoom, no gliding, and a cut only when the fight leaves the frame
-    cam.kick = 0;
-    const z = cam.on && scene.live ? 1.55 : 1;
-    if (cam.fresh || cam.z !== z || Math.abs(goal.x - cam.x) >= 245 || Math.abs(goal.y - cam.y) >= 93) park(cam, { ...frameUp(goal.x, goal.y, z), z });
-    return frameUp(cam.x, cam.y, z);
-  }
+  // Reduced motion: the whole field, held still
+  if (scene.reduce) { park(cam, { ...frameUp(goal.x, goal.y, goal.z), z: goal.z }); cam.kick = 0; return { ...frameUp(goal.x, goal.y, goal.z), roll: 0 }; }
   const at = frameUp(goal.x, goal.y, goal.z);
   if (cam.fresh) park(cam, at);
   const s = Math.min(dt, 100) / 1000, stiff = cam.moment && now < cam.moment.until ? 4 : 2.3;
@@ -130,5 +154,7 @@ export function moveCamera(cam, scene, now, dt) {
   glide(cam, 'z', 'vz', goal.z, stiff, s);
   if (Math.abs(cam.z - 1) < 0.002 && goal.z === 1) { cam.z = 1; cam.vz = 0; }
   cam.kick *= Math.exp(-s * 7);
-  return frameUp(cam.x, cam.y, Math.max(1, cam.z) * (cam.z > 1 ? 1 + 0.045 * cam.kick : 1));
+  // roll leans the whole picture a touch while circling a falling castle
+  const roll = cam.finale ? Math.sin((now - cam.finale.at) / 1000 * 2.1) * 0.035 * bound((now - cam.finale.at) / 500, 0, 1) : 0;
+  return { ...frameUp(cam.x, cam.y, Math.max(1, cam.z) * (cam.z > 1 ? 1 + 0.045 * cam.kick : 1)), roll };
 }

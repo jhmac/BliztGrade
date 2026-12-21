@@ -4,7 +4,7 @@
 export const SPRITES = { ready: false, img: {}, man: null };
 
 const BASE = '/lane/art/';
-const loadImg = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = BASE + src + (src.startsWith('worlds/') ? '?atlas=2' : ''); });
+const loadImg = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = BASE + src + (src.startsWith('worlds/') ? '?atlas=3' : ''); });
 
 export async function loadArt() {
   let man = null;
@@ -13,7 +13,7 @@ export async function loadArt() {
   SPRITES.man = man;
   const jobs = [];
   const want = (key, src) => { if (typeof src === 'string' && /^[\w./-]+\.(webp|png|jpg)$/.test(src) && !src.includes('..')) jobs.push(loadImg(src).then(i => { if (i) SPRITES.img[key] = i; })); };
-  for (const [w, v] of Object.entries(man.worlds || {})) want('world:' + w, v.background);
+  for (const [w, v] of Object.entries(man.worlds || {})) { want('world:' + w, v.background); want('map:' + w, v.map); }
   for (const [t, v] of Object.entries(man.units || {})) for (const side of ['a', 'b']) want(`unit:${t}:${side}`, v[side]);
   for (const side of ['a', 'b']) {
     const c = (man.castles || {})[side] || {}, s = (man.spires || {})[side] || {}, p = (man.companions || {})[side] || {};
@@ -35,18 +35,43 @@ function frame(c, img, spec, anim, t, progress) {
   const f = progress != null ? Math.min(n - 1, Math.floor(progress * n)) : Math.floor(t / 1000 * (A.fps || 8)) % n;
   const sc = spec.scale || 1, [ax, ay] = spec.anchor || [fw / 2, fh];
   const cols = spec.columns || n;
-  c.drawImage(img, (f % cols) * fw, ((A.row | 0) + Math.floor(f / cols)) * fh, fw, fh, -ax * sc, -ay * sc, fw * sc, fh * sc);
+  const q = img.width / (fw * cols);   // shadow copies of a sheet are smaller than the sheet
+  c.drawImage(img, (f % cols) * fw * q, ((A.row | 0) + Math.floor(f / cols)) * fh * q, fw * q, fh * q, -ax * sc, -ay * sc, fw * sc, fh * sc);
 }
 
 // Called by art.js. Each returns true if it drew painted art (so the code art is skipped).
 SPRITES.background = world => SPRITES.img['world:' + world] || null;
-SPRITES.draw = (c, type, side, s) => {
-  const img = SPRITES.img[`unit:${type}:${side}`]; if (!img) return false;
-  const spec = SPRITES.man.units[type];
-  const attackMs = spec.attackMs || 300;
+// One flat colour in the shape of the art, at half size: for cast shadows and hit flashes
+const tints = {};
+function tinted(key, col) {
+  const img = SPRITES.img[key]; if (!img) return null;
+  const id = key + col; if (tints[id]) return tints[id];
+  const cv = tints[id] = document.createElement('canvas'); cv.width = img.width / 2; cv.height = img.height / 2;
+  const c = cv.getContext('2d'); c.drawImage(img, 0, 0, cv.width, cv.height);
+  c.globalCompositeOperation = 'source-in'; c.fillStyle = col; c.fillRect(0, 0, cv.width, cv.height);
+  return cv;
+}
+function pose(c, img, type, s) {
+  const spec = SPRITES.man.units[type], attackMs = spec.attackMs || 300;
   if (s.atk < attackMs) frame(c, img, spec, 'attack', s.t, s.atk / attackMs);
   else frame(c, img, spec, s.walk ? 'walk' : 'idle', s.t, s.walk && spec.stride && s.travel != null ? (s.travel / spec.stride) % 1 : null);
+}
+SPRITES.draw = (c, type, side, s) => {
+  const key = `unit:${type}:${side}`, img = SPRITES.img[key]; if (!img) return false;
+  pose(c, img, type, s);
+  if (s.hit < 110) { const a = c.globalAlpha; c.globalAlpha = a * 0.8 * (1 - s.hit / 110); pose(c, tinted(key, '#fffbe8'), type, s); c.globalAlpha = a; }
   return true;
+};
+// The sun is up and to the left, so shadows lie down and to the right
+const LAY = [1, 0, -0.62, -0.36, 0, 0];
+SPRITES.shadow = (c, type, side, x, y, s, size) => {
+  const img = tinted(`unit:${type}:${side}`, '#120c2c'); if (!img) return;
+  c.save(); c.translate(x, y); c.transform(...LAY); c.scale(size * s.f, size); pose(c, img, type, s); c.restore();
+};
+SPRITES.buildingShadow = (c, kind, side, x, y, size) => {
+  const img = tinted(`${kind}:${side}`, '#120c2c'); if (!img) return;
+  const spec = SPRITES.man[kind + 's'][side], sc = (spec.scale || 1) * size, [ax, ay] = spec.anchor;
+  c.save(); c.translate(x, y); c.transform(...LAY); c.drawImage(img, -ax * sc, -ay * sc * 0.59, img.width * 2 * sc, img.height * 2 * sc * 0.59); c.restore();
 };
 // Footprints for the painted pieces. Ground contact stays fixed during hops.
 function footprint(c, x, y, w, h) {

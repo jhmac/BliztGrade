@@ -56,7 +56,6 @@ test('it glides: no jumps even when the fight moves to the far side', () => {
     assert.ok(Math.hypot(v.x - v0.x, v.y - v0.y) < 20 && Math.abs(v.z - v0.z) < 0.05);
     v0 = v;
   });
-  assert.equal(cam.lane, 'bottom');
 });
 
 test('the glide is the same on slow and fast screens', () => {
@@ -64,23 +63,43 @@ test('the glide is the same on slow and fast screens', () => {
   assert.ok(Math.abs(at(10).x - at(40).x) < 25);
 });
 
-test('it stays with a fight, but cuts early to a threat or a squad you just sent', () => {
-  const fights = [unit('top', 'a', 600, true), unit('center', 'a', 600)];
-  const cam = C.createCamera();
-  film(cam, scene({ units: fights }), 0, 1000);
-  assert.equal(cam.lane, 'top');
-  const busier = [unit('top', 'a', 600), unit('center', 'a', 600, true), unit('center', 'b', 620, true)];
-  film(cam, scene({ units: busier }), 1000, 500);
-  assert.equal(cam.lane, 'top', 'too soon to leave');
-  film(cam, scene({ units: busier }), 1500, 2000);
-  assert.equal(cam.lane, 'center');
-  film(cam, scene({ units: [...busier, unit('bottom', 'b', 200, true)] }), 3500, 100);
-  assert.equal(cam.lane, 'bottom', 'your castle is in danger');
-  const sent = C.createCamera();
-  film(sent, scene({ units: fights }), 0, 500);
-  C.callTo(sent, 'bottom', 500);
-  film(sent, scene({ units: [...fights, unit('bottom', 'a', 220)] }), 500, 100);
-  assert.equal(sent.lane, 'bottom');
+const clash = (lane, x) => [unit(lane, 'a', x - 12, true), unit(lane, 'b', x + 12, true)];
+
+test('every battle stays in the picture, wherever they break out', () => {
+  for (const spots of [[['top', 300], ['bottom', 980]], [['top', 1000], ['center', 640], ['bottom', 290]], [['center', 420], ['center', 860]], [['bottom', 310]], [['top', 970]]]) {
+    const cam = C.createCamera(), sc = scene({ units: spots.flatMap(([l, x]) => clash(l, x)) });
+    const v = film(cam, sc, 0, 6000);
+    for (const [l, x] of spots) { const p = C.project(v, x, sc.routeY(l)); assert.ok(p.x > 60 && p.x < 1220 && p.y > 84 && p.y < 508, `${l} ${x} at ${p.x | 0},${p.y | 0}`); }
+    assert.deepEqual(C.outOfView(v, C.groupsOf(sc)), []);
+  }
+});
+
+test('it pushes in when armies meet, lists the battle it left behind, then pulls back out', () => {
+  const cam = C.createCamera(), far = clash('bottom', 300), before = scene({ units: far });
+  film(cam, before, 0, 12000);
+  const both = scene({ units: [...far, ...clash('top', 950)] });
+  const close = film(cam, both, 12000, 1200);
+  assert.ok(close.z > 1.6);
+  const missed = C.outOfView(close, C.groupsOf(both));
+  assert.deepEqual(missed.map(g => [g.lane, g.danger]), [['bottom', true]], 'your tower is in danger there');
+  const wide = film(cam, both, 13200, 3500);
+  assert.equal(C.outOfView(wide, C.groupsOf(both)).length, 0);
+});
+
+test('tapping a picture takes the camera to that battle for a few seconds', () => {
+  const cam = C.createCamera(), sc = scene({ units: [...clash('bottom', 300), ...clash('top', 950)] });
+  film(cam, sc, 0, 5000);
+  C.visit(cam, 'bottom', 300, 5000);
+  const v = film(cam, sc, 5000, 2500), p = C.project(v, 300, 430);
+  assert.ok(v.z > 1.6 && p.x > 100 && p.x < 1100);
+  assert.ok(film(cam, sc, 7500, 5000).z < 1.4, 'and then it frames everything again');
+});
+
+test('picking a route is never interrupted by a push-in', () => {
+  const cam = C.createCamera(), sc = scene({ choosing: true, units: clash('top', 950) });
+  film(cam, sc, 0, 3000);
+  C.lookAt(cam, 1000, 200, 2, 3000, 1100);
+  assert.ok(film(cam, sc, 3000, 800).z < 1.15);
 });
 
 test('choosing a route steps back until all three routes are in view', () => {
@@ -94,9 +113,16 @@ test('the countdown flies from the rival castle to yours', () => {
   assert.ok(start.x > 850 && end.x < 520);
 });
 
-test('reduced motion: one zoom, and still unless the fight leaves the frame', () => {
+test('reduced motion: the whole field, held perfectly still', () => {
   const cam = C.createCamera(), views = new Set();
-  C.kick(cam, 1); C.lookAt(cam, 1100, 300, 2.1, 0, 5000);
-  film(cam, t => scene({ reduce: true, choosing: t > 1000, units: [unit('center', 'a', 500 + t * 0.02, true)] }), 0, 4000, v => views.add(JSON.stringify(v)));
+  C.kick(cam, 1); C.lookAt(cam, 1100, 300, 2.1, 0, 5000); C.finale(cam, 1100, 300, 1000);
+  film(cam, t => scene({ reduce: true, choosing: t > 1000, units: clash('center', 500 + t * 0.02) }), 0, 4000, v => views.add(JSON.stringify(v)));
   assert.equal(views.size, 1);
+});
+
+test('every painted world has its light and water map, and both files exist', () => {
+  const fs = require('node:fs'), base = require('node:path').join(__dirname, '../public/lane/art/');
+  const { worlds } = JSON.parse(fs.readFileSync(base + 'manifest.json', 'utf8'));
+  assert.deepEqual(Object.keys(worlds).sort(), Object.keys(R.WORLDS).sort());
+  for (const w of Object.values(worlds)) for (const f of [w.background, w.map]) assert.ok(fs.existsSync(base + f), f);
 });
