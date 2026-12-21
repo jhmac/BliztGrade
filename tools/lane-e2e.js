@@ -1,4 +1,4 @@
-// Kingdom Riot browser check: plays a battle in a real browser and saves screenshots.
+// Castle Riot browser check: plays a battle in a real browser and saves screenshots.
 // Needs Playwright (not a project dependency). Start the server first, then:
 //   node tools/lane-e2e.js http://localhost:3000 [out-folder]
 // Plays the "overtime" test scene (6 seconds, then a minute of overtime) by answering

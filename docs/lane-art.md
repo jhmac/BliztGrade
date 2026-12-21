@@ -1,4 +1,4 @@
-# Kingdom Riot art guide (for the art pass)
+# Castle Riot art guide (for the art pass)
 
 The game works today with art drawn in code. Painted art replaces it piece by piece: put image files in `public/lane/art/` and list them in `public/lane/art/manifest.json`. Anything not listed keeps its code art, so you can deliver one unit at a time. No code changes are needed.
 

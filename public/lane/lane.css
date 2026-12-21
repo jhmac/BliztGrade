@@ -1,4 +1,4 @@
-/* Kingdom Riot. The whole game lives in a 1280x720 box that scales to fit any screen. */
+/* Castle Riot. The whole game lives in a 1280x720 box that scales to fit any screen. */
 :root{--gold:#ffcf4a;--gold2:#e9a21a;--ink:#16203a;--navy:#1d2a4a;--navy2:#2b3d68;--blue:#2f7bff;--blue2:#7fb2ff;--orange:#ff8a1f;--cream:#fff6e0}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#0f1730;overflow:hidden;touch-action:manipulation;-webkit-tap-highlight-color:transparent}

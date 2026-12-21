@@ -71,7 +71,7 @@ Quotient: the answer to a division problem
 
 Buttons use `data-a="action"`, and each file adds its handlers to the `ACT` table.
 
-## Kingdom Riot (second game, working title)
+## Castle Riot (second game, working title)
 
 A lane-battle game at `/lane/`. Right answers earn energy; after each right answer you pick a unit and a bridge (or save the energy). Units march and fight on their own; knock down the rival's castle, or do more tower damage by the end of 3 minutes.
 

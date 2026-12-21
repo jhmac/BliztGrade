@@ -1,4 +1,4 @@
-/* Kingdom Riot: the battle screen. The server runs the battle; this page shows it and sends taps. */
+/* Castle Riot: the battle screen. The server runs the battle; this page shows it and sends taps. */
 import { W, H, LANE_Y, CASTLE_Y, X, TEAM, unitPos, buildBackground, drawWaterfall, drawWeather, drawSpire, drawCastle, drawUnit, drawCardIcon, drawCompanion, drawPowerIcon, star4, WORLDS } from './art.js';
 import { sfxx, wake, musicStart, musicStop, duck, setSound, setMusic, SND } from './sound.js';
 import { SPRITES, loadArt } from './sprites.js';

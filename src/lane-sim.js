@@ -1,4 +1,4 @@
-// Kingdom Riot battle simulation. Pure game logic: no sockets, no timers.
+// Castle Riot battle simulation. Pure game logic: no sockets, no timers.
 // The server calls step() 20 times a second; tests can call it as fast as they like.
 // Side 'a' is on the left (marches toward 100), side 'b' on the right (marches toward 0).
 const RULES = require('../public/lane/rules.js');
