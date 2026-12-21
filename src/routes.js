@@ -72,7 +72,7 @@ module.exports = function routes(ctx) {
       if (L.owner === uid) { L.owner = null; L.admin = tok(); }
       changed(L);
     }
-    await store.del('owner:' + uid); await store.del('user:' + uid); await store.del('prog:' + uid);
+    await store.del('owner:' + uid); await store.del('user:' + uid); await store.del('prog:' + uid); if (ctx.consent) await ctx.consent.forget(uid);
     res.json({ ok: true, leagues: codes.length, removed, anonymized });
   }));
   // XP, level and study streak for the signed-in account. Local testing uses one shared "dev" account.

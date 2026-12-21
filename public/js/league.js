@@ -73,9 +73,11 @@ async function lgNew(){SCR='lgnew';P.innerHTML='<p class="lab">One moment…</p>
  if(AUTH.mode==='clerk'&&!signedIn())return P.innerHTML=`<h2>Commissioner sign-in</h2><p class="sub">Sign in to set up a league. You send your players the league code or link, they sign in, and they join with a nickname.</p>
  ${AUTH.clerk?`<div class="row"><button class="btn go" data-a="au-up">Create an account</button><button class="btn dk" data-a="au-in">I already have an account</button></div>`:`<p class="note bad3">Sign-in couldn't load. Check your connection and try again.</p>`}<div class="row"><button class="btn dk" data-a="lg-home">Back</button></div>`;
  lgForm()}
-function onAuthChange(){syncAcct();const now=signedIn();if(now===AUTH.was)return;AUTH.was=now;
- if(!now&&AUTH.mode==='clerk'){goneHome();return gateScreen()}
- if(SCR==='gate'){restoreMine();const c=PENDING_JOIN;PENDING_JOIN='';return c?lgJoin(c):homeScreen()}if(SCR==='account')return accountScreen();if(SCR==='lgnew')lgNew();else if(SCR===''&&$('#authbar'))lgHome();if(signedIn())restoreMine()}
+async function onAuthChange(){syncAcct();const now=signedIn();if(now===AUTH.was)return;AUTH.was=now;
+ if(!now&&AUTH.mode==='clerk'){AUTH.consent=null;goneHome();return gateScreen()}
+ // A new sign-in: check this account has said who made it before letting it play
+ await checkConsent();if(signedIn()!==now)return;if(gated())return gateScreen();
+ if(SCR==='gate')return passGate();if(SCR==='account')return accountScreen();if(SCR==='lgnew')lgNew();else if(SCR===''&&$('#authbar'))lgHome();if(signedIn())restoreMine()}
 function lgForm(){teamForm('Create a league',[],'lg-create',`${signedIn()?`<p class="note">Signed in as <b>${esc(userEmail())}</b>. You'll be the commissioner.</p>`:''}<label class="lab" for="lname">League name</label><input id="lname" class="inp" maxlength="30" placeholder="Finals Week League">
  <div class="frm"><label>Game length<select id="ldrv" class="inp"><option value="2">Short: 2 drives each</option><option value="4">Long: 4 drives each</option></select></label>
  <label>Seconds per question<select id="lclk" class="inp"><option>15</option><option selected>20</option><option>25</option><option>30</option></select></label>
@@ -374,7 +376,7 @@ function endPractice(){const g=G,me=TM[SEA.team],op=TM[g.opp],win=g.me>g.them,P0
 
 /* ---------- buttons ---------- */
 Object.assign(ACT,{
- 'lg-home':lgHome,'lg-new':lgNew,'au-in':openSignIn,'au-up':openSignUp,'au-out':async()=>{await signOut();lgHome()},'lg-create':lgCreate,'lg-join':()=>lgJoin($('#jcode').value),'lg-joinsend':lgJoinSend,
+ 'lg-home':lgHome,'lg-new':lgNew,'au-in':openSignIn,'au-up':whoScreen,'au-out':async()=>{await signOut();gated()?gateScreen():lgHome()},'lg-create':lgCreate,'lg-join':()=>lgJoin($('#jcode').value),'lg-joinsend':lgJoinSend,
  pickteam:(v,b)=>{PICK=v;P.querySelectorAll('[data-a=pickteam]').forEach(x=>x.setAttribute('aria-pressed',x===b))},
  'lg-open':v=>lgOpen(v),'lg-back':()=>{leaveGame();if(G&&PRAC){SEA=PRAC.saved;savedG=PRAC.savedG;PRAC=null;G=null}lgOpen(LME.code)},
  'lg-day':(v,b)=>{DAYS.has(+v)?DAYS.delete(+v):DAYS.add(+v);b.setAttribute('aria-pressed',DAYS.has(+v))},
