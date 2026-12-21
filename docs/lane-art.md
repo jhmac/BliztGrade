@@ -63,6 +63,14 @@ Paint the arena **without** castles, spires, units or companions (the game place
 
 A waterfall or gorge between the bridges looks great; the game animates falling water and weather over it. Worlds: Bloomhaven (blossoms, floating islands, waterfall), Glass Jungle (stained-glass leaves, rainbow waterfall, tree houses), Golden Monsoon (purple dusk, floating pagodas, lanterns, rain), Sunspire Dunes (sand, palms, pyramids, oasis canal). Worlds are looks only; they never change the rules.
 
+### How the camera shows the background
+
+The battle camera (`public/lane/camera.js`) follows the fighting, zooms in up to about 2×, and tilts the painting so the bottom of the screen is nearer than the top. What that means for the art:
+
+- Paint at the full 2560 × 1440. Today's paintings are 836 × 468 and look soft when the camera is close.
+- The game mirrors the painting a little way past the left, right and top edges. Avoid faces, writing or half-cut objects right at those edges.
+- Keep painting from the same angle as now. The tilt is added by the game, so don't add extra perspective.
+
 ## Units (one sheet per side: `-a` blue, `-b` orange)
 
 Rows: idle, walk, attack (more frames are fine). Suggested frame 128 × 128 at 2×; the Elderwood can use 256 × 256.

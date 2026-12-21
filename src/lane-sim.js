@@ -530,7 +530,7 @@ function step(m, dtMs) {
     if (m.time >= R.COUNTDOWN_SEC * 1000) {
       m.phase = 'live';
       for (const side of ['a', 'b']) ask(m, side);
-      if (m.scene === 'victory') spawn(m, 'a', 'beetle', 'top');
+      if (m.scene === 'victory') spawn(m, 'a', 'rex', 'top'); // tough enough to reach the castle through its arrows
     }
     return;
   }

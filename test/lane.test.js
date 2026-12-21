@@ -11,6 +11,13 @@ const seeded = (n = 1) => () => { n = (n * 16807) % 2147483647; return (n - 1) /
 const fixedQ = () => ({ cat: 'x', kind: 'mc', prompt: 'What is 2 + 2?', show: '', choices: ['3', '4', '5', '6'], ans: 1, why: 'Two and two make four.', w: { steps: ['Count 2', 'Count 2 more'] } });
 const human = (opts = {}) => SIM.createMatch({ rng: seeded(7), makeQuestion: fixedQ, ...opts });
 const run = (m, ms) => { for (let t = 0; t < ms; t += 50) SIM.step(m, 50); };
+const STRUCT_COUNT = 2 * (RULES.LANES.length + 1); // a spire per route and a castle, on each side
+// Puts one unit straight onto the field, in the middle of its route
+const place = (m, side, type, lane, x) => {
+  const U = RULES.UNITS[type];
+  const u = { id: m.nextId++, type, side, lane, x, row: 0, home: 0, busy: 0, hp: U.hp, max: U.hp, cd: 0, role: U.role, flying: !!U.flying, slot: 0 };
+  m.units.push(u); return u;
+};
 const past = (m, ev) => m.out.filter(o => o.ev === ev);
 
 test('rules: every unit is complete and the numbers make sense', () => {
@@ -23,7 +30,7 @@ test('rules: every unit is complete and the numbers make sense', () => {
     assert.ok(U.cost <= RULES.ENERGY_MAX);
   }
   assert.ok(RULES.ENERGY_CORRECT > RULES.ENERGY_WRONG, 'a slow right answer beats a fast wrong one');
-  assert.ok(RULES.SPAWN_AT < RULES.SPIRE_AT && RULES.SPIRE_AT < RULES.BRIDGE[0]);
+  assert.ok(RULES.SPAWN_AT < RULES.SPIRE_AT && RULES.SPIRE_AT < RULES.SPRINT[0]);
 });
 
 test('answer engine: right, wrong, fast, timeouts and streaks', () => {
@@ -85,15 +92,15 @@ test('deploy: costs energy, needs the window, units march and fight', () => {
   const e = m.p.a.energy;
   const r = SIM.deploy(m, 'a', 'beetle', 'top');
   assert.ok(r.ok, r.err);
-  assert.strictEqual(r.ids.length, 3, 'beetles come in threes');
+  assert.strictEqual(r.ids.length, RULES.UNITS.beetle.count, 'the whole squad appears');
   assert.ok(Math.abs(m.p.a.energy - (e - 2)) < 0.01);
   assert.strictEqual(SIM.deploy(m, 'a', 'dragon', 'top').ok, false, 'unknown units are refused');
-  assert.strictEqual(SIM.deploy(m, 'a', 'rex', 'middle').ok, false, 'only the two bridges');
+  assert.strictEqual(SIM.deploy(m, 'a', 'rex', 'middle').ok, false, 'only the marked routes');
   const x0 = m.units.find(u => u.side === 'a').x;
   run(m, 1000);
   assert.ok(m.units.find(u => u.side === 'a').x > x0, 'units march on their own');
   const snap = SIM.snapshot(m, 'a');
-  assert.ok(snap.u.length >= 3 && snap.s.length === 6);
+  assert.ok(snap.u.length >= RULES.UNITS.beetle.count && snap.s.length === STRUCT_COUNT);
 });
 
 test('a full bot-vs-bot battle always ends with a result', () => {
@@ -159,7 +166,7 @@ test('server: a practice battle over sockets (start, question, answer, deploy)',
   const again = await new Promise(ok => c.emit('lane:start', { ticket, subject: 'math' }, ok));
   assert.strictEqual(again.ok, false, 'a ticket works once');
   const snap = await once('lane:snap');
-  assert.strictEqual(snap.s.length, 6);
+  assert.strictEqual(snap.s.length, STRUCT_COUNT);
   const q = await once('lane:q');
   assert.ok(q.q && q.q.prompt, 'question arrives');
   assert.strictEqual(q.q.ans, undefined, 'without its answer');
@@ -196,13 +203,12 @@ test('flyers: ground fighters cannot hit a Koi Dragon, archers can', () => {
   const m = human(); m.p.b.bot.idle = true; m.p.a.bot = null;
   run(m, RULES.COUNTDOWN_SEC * 1000 + 50);
   m.units = [];
-  const fakeSpawn = (side, type, x) => { const U = RULES.UNITS[type]; const u = { id: m.nextId++, type, side, lane: 'top', x, hp: U.hp, max: U.hp, cd: 0, role: U.role, flying: !!U.flying, slot: 0 }; m.units.push(u); return u; };
-  const koi = fakeSpawn('b', 'koi', 50), beetle = fakeSpawn('a', 'beetle', 49);
+  const koi = place(m, 'b', 'koi', 'top', 50), beetle = place(m, 'a', 'beetle', 'top', 49);
   koi.hp = koi.max = 1e6; // keep it alive so we can watch who hits it
   for (let i = 0; i < 20; i++) SIM.step(m, 50);
   assert.strictEqual(koi.hp, 1e6, 'beetles cannot reach a flyer');
   assert.ok(beetle.hp < RULES.UNITS.beetle.hp, 'but the flyer can hit beetles');
-  const archer = fakeSpawn('a', 'archer', 40);
+  const archer = place(m, 'a', 'archer', 'top', 40);
   for (let i = 0; i < 40; i++) SIM.step(m, 50);
   assert.ok(koi.hp < 1e6, 'archers shoot flyers');
   assert.ok(archer);
@@ -212,8 +218,7 @@ test('menders heal hurt friends and stay behind', () => {
   const m = human(); m.p.b.bot.idle = true;
   run(m, RULES.COUNTDOWN_SEC * 1000 + 50);
   m.units = [];
-  const mk = (type, x) => { const U = RULES.UNITS[type]; const u = { id: m.nextId++, type, side: 'a', lane: 'bottom', x, hp: U.hp, max: U.hp, cd: 0, role: U.role, slot: 0 }; m.units.push(u); return u; };
-  const tank = mk('elder', 30), mend = mk('mender', 27);
+  const tank = place(m, 'a', 'elder', 'bottom', 30), mend = place(m, 'a', 'mender', 'bottom', 27);
   tank.hp = 500;
   for (let i = 0; i < 40; i++) SIM.step(m, 50);
   assert.ok(tank.hp > 500, 'the tank got healed');

@@ -1,3 +1,4 @@
+import { project } from './camera.js';
 // Distances are authoritative simulation steps. Coordinates below follow each
 // painting in its 836 x 468 native space, including the two different gates.
 const routes=['top','center','bottom'];
@@ -118,7 +119,7 @@ export function field(c,w,ms){
   else dunes(c,ms);
   c.restore();
 }
-export function markings(c,world,fast,time,select=false,view=null) {
+export function markings(c,world,fast,time,select=false) {
   c.save();
   c.lineCap='round';c.lineJoin='round';
   for(const lane of routes) {
@@ -138,13 +139,21 @@ export function markings(c,world,fast,time,select=false,view=null) {
     if(select){
       trace(c,world,lane,10,90,time);
       c.strokeStyle='#fff6a87f';c.lineWidth=35;c.stroke();
-      const p=point(world,lane,view?(view.x-120)/10.4:50,time);
-      c.save();c.translate(p.x,p.y);c.scale(1/(view?.z||1),1/(view?.z||1));
-      c.fillStyle='#12233bf0';c.strokeStyle=hot?'#ffcb42':'#fffbe6';c.lineWidth=2;
-      c.beginPath();c.roundRect(-86,-19,172,38,18);c.fill();c.stroke();
-      c.font='bold 18px system-ui';c.textAlign='center';c.fillStyle=c.strokeStyle;
-      c.fillText(lane.toUpperCase()+(hot?'  +25%':''),0,6);c.restore();
     }
+  }
+  c.restore();
+}
+// Route names while choosing. Drawn on the screen, not the ground, so they stay level and readable.
+export function routeLabels(c,world,fast,time,view){
+  c.save();c.font='bold 18px system-ui';c.textAlign='center';c.lineWidth=2;
+  for(const lane of routes){
+    const hot=fast.includes(lane), at=point(world,lane,Math.max(12,Math.min(88,(view.x-120)/10.4)),time);
+    const p=project(view,at.x,at.y);
+    if(p.y<70||p.y>515)continue;           // that route is out of view; its button still works
+    p.y=Math.max(130,Math.min(438,p.y));   // clear of the health bars and the small map
+    c.fillStyle='#12233bf0';c.strokeStyle=hot?'#ffcb42':'#fffbe6';
+    c.beginPath();c.roundRect(p.x-86,p.y-19,172,38,18);c.fill();c.stroke();
+    c.fillStyle=c.strokeStyle;c.fillText(lane.toUpperCase()+(hot?'  +25%':''),p.x,p.y+6);
   }
   c.restore();
 }

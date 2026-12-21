@@ -1,9 +1,11 @@
 /* Kingdom Riot: the battle screen. The server runs the battle; this page shows it and sends taps. */
-import { W, H, CASTLE_Y, X, TEAM, drawWeather, drawSpire, drawCastle, drawUnit, drawCardIcon, drawCompanion, drawPowerIcon, star4, WORLDS } from './art.js';
+import { W, H, CASTLE_Y, X, TEAM, drawSpire, drawCastle, drawUnit, drawCardIcon, drawCompanion, drawPowerIcon, star4, WORLDS } from './art.js';
 import { sfxx, wake, musicStart, musicStop, duck, setSound, setMusic, SND } from './sound.js';
 import { SPRITES, loadArt } from './sprites.js';
 
-import { point, field, markings, trace } from './terrain.js';
+import { point, routeLabels } from './terrain.js';
+import { createCamera, moveCamera, project, unproject, callTo, lookAt, kick } from './camera.js';
+import { drawGround, drawAir } from './ground.js';
 import { gesture, weapon, projectile, impact, flourish } from './combat-art.js';
 const R = window.LANE_RULES;
 let deckTime=0;
@@ -176,7 +178,7 @@ function deployTo(lane) {
   sfxx.whoosh(); portal(pos.x, pos.y + 10, 'a');
   sock.emit('lane:deploy', { unit: t, lane }, r => {
     if (!r || !r.ok) { if (r && r.err) toast(r.err); return; }
-    syncEnergy(r.energy); S.mine = new Set(r.ids);
+    syncEnergy(r.energy); S.mine = new Set(r.ids); callTo(camera, lane, performance.now());
   });
 }
 document.querySelectorAll('.lane').forEach(b => { b.onclick = () => deployTo(b.dataset.lane); });
@@ -185,8 +187,9 @@ cv.addEventListener('pointerdown', e => {
   if (S.pane !== 'd' || !S.window) return;
   const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) * H / r.height;
   if (y > 520) return;
-  const x = Math.max(10,Math.min(90,(camera.x+((e.clientX-r.left)*W/r.width-640)/camera.z-120)/10.4));
-  const distance = lane => Math.abs(camera.y+(y-290)/camera.z - point(S.setup.world,lane,x,deckTime).y);
+  const spot = unproject(view, (e.clientX - r.left) * W / r.width, y);
+  const x = Math.max(10, Math.min(90, (spot.x - 120) / 10.4));
+  const distance = lane => Math.abs(spot.y - point(S.setup.world, lane, x, deckTime).y);
   deployTo(R.LANES.slice().sort((a,b)=>distance(a)-distance(b))[0]);
 });
 addEventListener('keydown', e => {
@@ -205,7 +208,8 @@ addEventListener('keydown', e => {
 
 /* ---------- effects ---------- */
 const FXMAX = () => (reduce ? 120 : 420);
-function add(p) { if (S.fx.length < FXMAX()) S.fx.push(p); }
+// gx, gy: where the effect started, which decides its size on the tilted field
+function add(p) { if (S.fx.length < FXMAX()) S.fx.push({ gx: p.x, gy: p.y, ...p }); }
 function burst(x, y, col, n = 10, kind = 'spark', speed = 1) {
   n = reduce ? Math.ceil(n / 2) : n;
   for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = (60 + Math.random() * 160) * speed; add({ k: kind, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, g: 380, life: 0, max: 420 + Math.random() * 300, s: 2 + Math.random() * 3, col }); }
@@ -236,8 +240,8 @@ function bigBanner(msg) {
 
 /* ---------- applying server snapshots ---------- */
 function posOfId(id) {
-  const u = S.units.get(id); if (u) return { x: u.sx, y: u.sy - (u.lift||0) - ({koi:48,beetle:13,elder:36}[u.type]||22) };
-  const s = S.structs.get(id); if (s) return { x: s.x, y: s.y - (s.kind === 'castle' ? 120 : 74) };
+  const u = S.units.get(id); if (u) return { x: u.sx, y: u.sy - (u.lift||0) - ({koi:48,beetle:13,elder:36}[u.type]||22), ground: u.sy };
+  const s = S.structs.get(id); if (s) return { x: s.x, y: s.y - (s.kind === 'castle' ? 120 : 74), ground: s.y };
   return null;
 }
 function applySnap(sn, now) {
@@ -280,12 +284,13 @@ function onEvent(e, now) {
     if(!a || !b) return;
     const shooter=S.units.get(e.from)||S.structs.get(e.from);
     S.shots.push({kind:e.tower?'tower':'archer',x0:a.x+(e.tower?0:15*Math.sign(b.x-a.x)),
-      y0:a.y,x1:b.x,y1:b.y,t0:now,d:e.flight,side:shooter.side,to:e.to});
+      y0:a.y,x1:b.x,y1:b.y,g0:a.ground,g1:b.ground,t0:now,d:e.flight,side:shooter.side,to:e.to});
     if(e.tower) sfxx.zap();
   } else if (e.k === 'hit') {
     const u=S.units.get(e.to), s=S.structs.get(e.to), p=posOfId(e.to);
     if(u){ u.push=e.dir; u.force=e.weapon==='elder'?13:e.crit?9:5; }
-    if(p && !e.splash) flash(e.weapon,p.x,s && !['archer','tower'].includes(e.weapon)?s.y-28:p.y,now);
+    if(p && !e.splash) flash(e.weapon,p.x,s && !['archer','tower'].includes(e.weapon)?s.y-28:p.y,now,p.ground);
+    if(p && !e.splash && (e.weapon==='elder'||e.weapon==='rex')) kick(camera,.7);
     if(e.crit && p && !reduce) add({k:'bonus',x:p.x,y:p.y-12,life:0,max:550});
     later(e.to,now,e.crit,e.splash?null:e.weapon);
   } else if (e.k === 'die') {
@@ -298,7 +303,9 @@ function onEvent(e, now) {
   }
   else if (e.k === 'down') {
     const s = S.structs.get(e.id); if (!s) return;
-    flash('siege',s.x,s.y-48,now);
+    flash('siege',s.x,s.y-48,now,s.y);
+    lookAt(camera,s.x+(s.side==='a'?90:-90),s.y-60,s.kind==='castle'?1.9:2.1,now,s.kind==='castle'?2400:1300);
+    kick(camera,1);
     s.dead = true; sfxx.crumble(); dust(s.x, s.y, 24); burst(s.x, s.y - 60, '#ffcf4a', 18, 'star');
     if (!reduce) S.shake = 14;
     toast(e.side === 'a' ? (e.kind === 'castle' ? 'Your castle fell!' : 'Your spire fell!') : (e.kind === 'castle' ? 'Castle down!' : 'Spire down!'));
@@ -307,7 +314,7 @@ function onEvent(e, now) {
     const p = posOfId(e.to), u = S.units.get(e.from); if (u) u.atk = now;
     if (p && u) {
       u.face=Math.sign(p.x-u.sx);
-      S.shots.push({kind:'mender',x0:u.sx+20*u.face,y0:u.sy-32,x1:p.x,y1:p.y,t0:now+215,d:300,to:e.to,side:u.side});
+      S.shots.push({kind:'mender',x0:u.sx+20*u.face,y0:u.sy-32,x1:p.x,y1:p.y,g0:u.sy,g1:p.ground,t0:now+215,d:300,to:e.to,side:u.side});
     }
     if (now - S.hitSoundAt > 120) { S.hitSoundAt = now; sfxx.heal(); }
   } else if (e.k === 'power') {
@@ -330,7 +337,8 @@ function later(id, now, crit, sound) {
 /* ---------- drawing ---------- */
 
 const fallen = [], blasts = [];
-const camera={on:true,x:640,y:290,z:1};
+const camera=createCamera();
+let view=moveCamera(camera,{live:false},0,0);
 function syncCamera(){
   const b=$('#focusB');
   b.setAttribute('aria-pressed',String(camera.on));
@@ -339,59 +347,26 @@ function syncCamera(){
 }
 syncCamera();
 $('#focusB').onclick=()=>{camera.on=!camera.on;syncCamera()};
-const bound=(n,a,b)=>Math.max(a,Math.min(n,b));
-function track(c,now,dt){
-  const cam=camera, units=[...S.units.values()];
-  let x=640,y=290,zoom=1;
-  if(cam.on && S.phase==='live' && units.length){
-    // Stay with the current push through reinforcements. Reconsider when
-    // another route is under siege, or the tracked squad is wiped out.
-    const groups=R.LANES.map(lane=>{
-      const team=units.filter(u=>u.lane===lane);
-      const allies=team.filter(u=>u.side==='a'), foes=team.filter(u=>u.side==='b');
-      const front=allies.length?Math.max(...allies.map(u=>u.sx)):Math.min(...foes.map(u=>u.sx));
-      const engaged=team.some(u=>now-u.atk<850||now-u.hit<720);
-      const threat=foes.some(u=>u.sx<260);
-      const score=team.length?Math.min(4,team.length*.42)+(allies.length?3:0)+(engaged?8:0)+(threat?14:0)+(cam.lane===lane?4:0):-100;
-      return {lane,front,team,score,engaged,dir:allies.length?1:-1};
-    }).sort((a,b)=>b.score-a.score);
-    const g=groups[0];
-    cam.lane=g.lane;
-    const pack=g.team.filter(u=>Math.abs(u.sx-g.front)<146);
-    const mean=key=>pack.reduce((n,u)=>n+u[key],0)/pack.length;
-    const gate=bound((Math.abs(g.front-640)-355)/106,0,1);
-    const ahead=point(S.setup.world,g.lane,bound((g.front-120)/10.4+g.dir*7,0,100),deckTime);
-    const keep=S.structs.get(g.front>640?8:4);
-    x=.75*g.front+.25*mean('sx')+g.dir*(g.engaged?18:82);
-    y=(mean('sy')*.74+ahead.y*.26-29)*(1-gate)+(keep.y-69)*gate;
-    zoom=(g.engaged?2.42:2.15)*(1-gate)+1.55*gate;
-    cam.until=now+1600;
-  }else if(cam.on && S.phase==='live'){
-    if(now<cam.until){x=cam.x;y=cam.y;zoom=cam.z}
-    else {
-      const elapsed=S.snap?.elapsed||0;
-      const pan=reduce?0:bound(elapsed/6200,0,1);
-      x=385+235*pan;y=S.structs.get(4).y-54;zoom=1.76;
-    }
-  }
-  // Reduced motion keeps a fixed scale and changes framing only at
-  // scene boundaries. Full map is always an explicit player choice.
-  if(reduce && cam.on && S.phase==='live'){
-    zoom=1.55;
-    if(cam.z===zoom && Math.abs(x-cam.x)<245 && Math.abs(y-cam.y)<93){
-      x=cam.x;y=cam.y;
-    }
-  }
-  const smooth=reduce?1:1-Math.exp(-dt/285);
-  cam.z+=(zoom-cam.z)*(reduce?1:1-Math.exp(-dt/430));
-  const z=cam.z;
-  cam.x=bound(cam.x+(x-cam.x)*smooth,640/z,1280-640/z);
-  cam.y=bound(cam.y+(y-cam.y)*smooth,290/z,720-430/z);
-  c.translate(640,290);c.scale(z,z);c.translate(-cam.x,-cam.y);
+// What the camera needs to know about the battle right now
+function sceneNow(now,choosing){
+  const sn=S.snap;
+  return {
+    live:S.phase==='live', reduce, choosing, lanes:R.LANES,
+    countdown:sn?sn.cd:R.COUNTDOWN_SEC*1000, countdownFrom:R.COUNTDOWN_SEC*1000, elapsed:sn?sn.elapsed:0,
+    castleY:S.structs.get(4).y,
+    routeY:(lane,x)=>point(S.setup.world,lane,(x-120)/10.4,deckTime).y,
+    units:[...S.units.values()].map(u=>({lane:u.lane,side:u.side,x:u.sx,y:u.sy,fighting:now-u.atk<850||now-u.hit<720})),
+  };
+}
+// Draw upright art at a spot on the tilted ground: f uses plain map coordinates.
+function stand(c,x,y,f){
+  const p=project(view,x,y);
+  if(p.x<-420||p.x>W+420||p.y<-60||p.y>H+260)return;
+  c.save();c.translate(p.x,p.y);c.scale(p.s,p.s);c.translate(-x,-y);f();c.restore();
 }
 // A stable overview keeps attacks on other roads visible in follow mode.
 function navigatorStrip(c){
-  if(camera.z<1.15)return;
+  if(view.z<1.15)return;
   c.save();c.translate(511,461);
   c.fillStyle='#101c36e6';c.strokeStyle='#ffde87';c.lineWidth=1.6;
   c.beginPath();c.roundRect(0,0,258,50,15);c.fill();c.stroke();
@@ -407,43 +382,98 @@ function navigatorStrip(c){
     }
   }
   c.strokeStyle='#fff';c.lineWidth=1;
-  const w=228*1280/1040/camera.z;
-  c.strokeRect(15+228*(camera.x-120)/1040-w/2,5,w,40);
+  c.beginPath();c.rect(3,3,252,44);c.clip();
+  c.beginPath();
+  for(const [sx,sy] of [[0,78],[W,78],[W,520],[0,520]]){const p=unproject(view,sx,sy);c.lineTo(15+228*(p.x-120)/1040,3+p.y*.092)}
+  c.closePath();c.stroke();
   c.restore();
 }
-function flash(kind,x,y,at){
+function flash(kind,x,y,at,ground=y){
   if(!Number.isFinite(x+y))return;
   if(blasts.length>=32)blasts.shift();
-  blasts.push({kind,x,y,at,life:kind==='siege'?940:kind==='rex'?640:420});
+  blasts.push({kind,x,y,at,ground,life:kind==='siege'?940:kind==='rex'?640:420});
+}
+function drawParticle(c,p,f){
+  const k = p.life / p.max;
+  if(p.k==='bonus'){
+    c.save();c.globalAlpha=1-k*k;c.translate(p.x,p.y-39*easeOut(k));c.rotate(-.12);
+    c.font='900 italic 15px system-ui';c.textAlign='center';c.lineWidth=3;
+    c.strokeStyle='#793522';c.fillStyle='#ffec83';c.strokeText('Strong!',0,0);c.fillText('Strong!',0,0);c.restore();return;
+  }
+  if (p.k === 'ring') { c.strokeStyle = p.col; c.globalAlpha = 1 - k; c.lineWidth = 6 * (1 - k) + 1; c.beginPath(); c.ellipse(p.x, p.y, p.r0 + (p.r1 - p.r0) * easeOut(k), (p.r0 + (p.r1 - p.r0) * easeOut(k)) * 0.42, 0, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1; return; }
+  if (p.k === 'flash') { c.globalAlpha = (1 - k) * 0.9; star4(c, p.x, p.y - 40, 26 + 40 * easeOut(k), '#fff6c8', null); c.globalAlpha = (1 - k) * 0.5; c.fillStyle = '#ffe27a'; c.beginPath(); c.arc(p.x, p.y - 30, 30 + 30 * k, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; return; }
+  p.vy += (p.g || 0) * f; p.x += p.vx * f; p.y += p.vy * f;
+  c.globalAlpha = 1 - k;
+  if (p.k === 'star') star4(c, p.x, p.y, p.s * 2.2, p.col, null);
+  else if (p.k === 'plus') { c.fillStyle = p.col; c.fillRect(p.x - 1.5, p.y - p.s, 3, p.s * 2); c.fillRect(p.x - p.s, p.y - 1.5, p.s * 2, 3); }
+  else if (p.k === 'dust') { c.fillStyle = p.col; c.beginPath(); c.arc(p.x, p.y, p.s * (0.6 + k), 0, Math.PI * 2); c.fill(); }
+  else { c.fillStyle = p.col; c.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
+  c.globalAlpha = 1;
+}
+// One castle, spire, companion or unit, in map coordinates
+function drawItem(c,it,now){
+  if (it.comp) { const M = it.M, k = Math.min(1, (now - M.at) / 1200); if (k >= 1) M.mood = 'idle'; drawCompanion(c, it.comp, it.comp === 'a' ? 169 : W - 169, it.y, now, reduce && M.mood !== 'idle' ? 'idle' : M.mood, k, 1); return; }
+  if (it.s) { const s = it.s;
+    c.save();c.translate(s.x,s.y);
+    const scale=s.kind==='castle'?.78:.76;
+    c.scale(scale,scale);c.translate(-s.x,-s.y);
+    if (s.kind === 'castle') drawCastle(c, s.side, s.x, s.y, s.hp / s.max, s.dead, s.awake, now, s.hitAt); else drawSpire(c, s.side, s.x, s.y, s.hp / s.max, s.dead, now, s.hitAt); c.restore();return; }
+  const u = it.u;
+  const size=({elder:.67,archer:.78,beetle:.85,rex:.86,koi:.85,mender:.88})[u.type]||1;
+  if(u.gone){
+    const k=(now-u.fall)/640, dir=u.push||(u.side==='a'?-1:1);
+    const a=Math.min(1,k*1.55), h=4*a*(1-a);
+    c.save(); c.globalAlpha=1-k*k;
+    c.translate(u.sx+dir*(1-(1-a)**2)*35,u.sy-21*h+4*a);
+    c.rotate(dir*1.48*a); c.scale(size,size);
+    drawUnit(c,u.type,u.side,0,0,{t:now,walk:0,atk:1000,hit:now-u.fall,born:9999,f:u.face||-dir});
+    c.restore(); return;
+  }
+  if (SPRITES.img['unit:' + u.type + ':' + u.side]) {
+    c.save(); c.translate(u.sx,u.sy+2); c.scale(size,size);
+    c.fillStyle='#20203644'; c.beginPath();c.ellipse(-7,1,21,6,-.13,0,Math.PI*2);c.fill();
+    c.scale(.56,.56);
+    c.fillStyle = TEAM[u.side].main; c.strokeStyle='#fff'; c.lineWidth=1.5;
+    c.beginPath();
+    if (u.side === 'a') c.ellipse(0,0,14,5,0,0,Math.PI*2);
+    else { c.moveTo(-16,0); c.lineTo(0,-6); c.lineTo(16,0); c.lineTo(0,6); c.closePath(); }
+    c.fill(); c.stroke(); c.restore();
+  }
+  const face=u.face || (u.side==='a'?1:-1);
+  const phase=(now-u.atk)/(SPRITES.man?.units?.[u.type]?.attackMs||300);
+  const move=gesture(c,u.type,phase,face,reduce);
+  const target=S.units.get(u.mark);
+  const combo=!reduce && u.combo%2===0 && phase<1 && phase>=0 && ['beetle','elder','koi'].includes(u.type);
+  const slash=combo?Math.sin(phase*Math.PI):0;
+  if(target && phase<1 && phase>=0 && !reduce && ['beetle','elder','koi'].includes(u.type)){
+    const contact=Math.sin(Math.PI*Math.min(1,Math.max(0,(phase-.24)/.46)));
+    move.dy+=Math.max(-22,Math.min(22,(target.sy-u.sy)*.73))*contact;
+    move.dx*=Math.min(1,Math.abs(target.sx-u.sx)/20);
+  }
+  const recoil=reduce?0:Math.sin(Math.PI*Math.min(1,(now-u.hit)/205))*(u.force||5);
+  const ax=u.sx+move.dx+recoil*(u.push||-face), ay=u.sy+move.dy-recoil*.4-u.lift+slash*5;
+
+  c.save();c.translate(ax,ay);c.rotate(recoil*.014*(u.push||-face)+face*(u.pitch+u.lean+slash*.27));c.scale(size,size);
+  if(!reduce)flourish(c,u,face,phase,now);
+  drawUnit(c, u.type, u.side, 0, 0, { t: now + u.seed, travel: u.travel/size, walk: u.moving ? 1 : 0, atk: now - u.atk, hit: now - u.hit, born: now - u.born, f: u.face || (u.side === 'a' ? 1 : -1) });
+  if(!reduce){
+    if(combo){c.translate(0,u.type==='elder'?-84:u.type==='koi'?-118:-38);c.scale(1,-1)}
+    weapon(c,u.type,0,u.type==='koi'?-38:0,face,phase);
+  }
+  c.restore();
+  if (u.hp < u.max) { const w = u.type === 'elder' ? 46 : 30, top = { beetle: 34, archer: 62, rex: 61, elder: 97, koi: 84, mender: 49 }[u.type]; bar(c, u.side, u.sx, u.sy - u.lift - top*size, w*size, u.hp / u.max); }
 }
 function draw(now, dt) {
   const world=S.setup.world, fast=R.WORLDS[world].fast;
-  const BG=SPRITES.background(world);
   const c = ctx;
   c.save();
   const choosing=S.pane==='d' && S.window;
-  track(c,now,dt);
+  deckTime=reduce?0:S.snap?(S.snap.elapsed||0)+Math.min(50,Math.max(0,now-S.arrival)):now;
+  view=moveCamera(camera,sceneNow(now,choosing),now,dt);
   if (S.shake > 0.3 && !reduce) { c.translate((Math.random() - 0.5) * S.shake, (Math.random() - 0.5) * S.shake); }
   S.shake *= Math.pow(0.002, dt / 1000);
-  if(BG){
-    c.fillStyle='#111c38';c.fillRect(0,0,W,52);
-    c.drawImage(BG,0,50,W,501);
-    c.fillStyle='#101d38';c.fillRect(0,550,W,170);
-    const mist=c.createLinearGradient(0,50,0,90);
-    mist.addColorStop(0,'#111c38');mist.addColorStop(1,'#111c3800');
-    c.fillStyle=mist;c.fillRect(0,50,W,40);
-    const shade=c.createLinearGradient(0,500,0,550);
-    shade.addColorStop(0,'#08132a00');shade.addColorStop(1,'#101d38');
-    c.fillStyle=shade;c.fillRect(0,480,W,240);
-  }
-  else {
-    c.fillStyle='#476850';c.fillRect(0,0,W,H);
-    for(const lane of R.LANES){trace(c,world,lane);c.lineWidth=45;c.strokeStyle='#dfbb80';c.stroke()}
-  }
-  deckTime=reduce?0:S.snap?(S.snap.elapsed||0)+Math.min(50,Math.max(0,now-S.arrival)):now;
-  field(c,world,deckTime);
-  drawWeather(c,reduce?0:now,world,reduce);
-  markings(c,world,fast,deckTime);
+  drawGround(c,view,{world,routes:R.LANES,fast,time:deckTime,choosing});
+  drawAir(c,view,world,reduce?0:now,reduce,false);
   // structures and units, back to front
   const items = [];
   for (const s of S.structs.values()) items.push({ y: s.y - (s.kind === 'castle' ? 30 : 0), s });
@@ -486,96 +516,32 @@ function draw(now, dt) {
   }
   items.sort((a, b) => a.y - b.y);
   for (const it of items) {
-    if (it.comp) { const M = it.M, k = Math.min(1, (now - M.at) / 1200); if (k >= 1) M.mood = 'idle'; drawCompanion(c, it.comp, it.comp === 'a' ? 169 : W - 169, it.y, now, reduce && M.mood !== 'idle' ? 'idle' : M.mood, k, 1); continue; }
-    if (it.s) { const s = it.s;
-      c.save();c.translate(s.x,s.y);
-      const scale=s.kind==='castle'?.78:.76;
-      c.scale(scale,scale);c.translate(-s.x,-s.y);
-      if (s.kind === 'castle') drawCastle(c, s.side, s.x, s.y, s.hp / s.max, s.dead, s.awake, now, s.hitAt); else drawSpire(c, s.side, s.x, s.y, s.hp / s.max, s.dead, now, s.hitAt); c.restore();continue; }
-    const u = it.u;
-    const size=({elder:.67,archer:.78,beetle:.85,rex:.86,koi:.85,mender:.88})[u.type]||1;
-    if(u.gone){
-      const k=(now-u.fall)/640, dir=u.push||(u.side==='a'?-1:1);
-      const a=Math.min(1,k*1.55), h=4*a*(1-a);
-      c.save(); c.globalAlpha=1-k*k;
-      c.translate(u.sx+dir*(1-(1-a)**2)*35,u.sy-21*h+4*a);
-      c.rotate(dir*1.48*a); c.scale(size,size);
-      drawUnit(c,u.type,u.side,0,0,{t:now,walk:0,atk:1000,hit:now-u.fall,born:9999,f:u.face||-dir});
-      c.restore(); continue;
-    }
-    if (SPRITES.img['unit:' + u.type + ':' + u.side]) {
-      c.save(); c.translate(u.sx,u.sy+2); c.scale(size,size);
-      c.fillStyle='#20203644'; c.beginPath();c.ellipse(-7,1,21,6,-.13,0,Math.PI*2);c.fill();
-      c.scale(.56,.56);
-      c.fillStyle = TEAM[u.side].main; c.strokeStyle='#fff'; c.lineWidth=1.5;
-      c.beginPath();
-      if (u.side === 'a') c.ellipse(0,0,14,5,0,0,Math.PI*2);
-      else { c.moveTo(-16,0); c.lineTo(0,-6); c.lineTo(16,0); c.lineTo(0,6); c.closePath(); }
-      c.fill(); c.stroke(); c.restore();
-    }
-    const face=u.face || (u.side==='a'?1:-1);
-    const phase=(now-u.atk)/(SPRITES.man?.units?.[u.type]?.attackMs||300);
-    const move=gesture(c,u.type,phase,face,reduce);
-    const target=S.units.get(u.mark);
-    const combo=!reduce && u.combo%2===0 && phase<1 && phase>=0 && ['beetle','elder','koi'].includes(u.type);
-    const slash=combo?Math.sin(phase*Math.PI):0;
-    if(target && phase<1 && phase>=0 && !reduce && ['beetle','elder','koi'].includes(u.type)){
-      const contact=Math.sin(Math.PI*Math.min(1,Math.max(0,(phase-.24)/.46)));
-      move.dy+=Math.max(-22,Math.min(22,(target.sy-u.sy)*.73))*contact;
-      move.dx*=Math.min(1,Math.abs(target.sx-u.sx)/20);
-    }
-    const recoil=reduce?0:Math.sin(Math.PI*Math.min(1,(now-u.hit)/205))*(u.force||5);
-    const ax=u.sx+move.dx+recoil*(u.push||-face), ay=u.sy+move.dy-recoil*.4-u.lift+slash*5;
-
-    c.save();c.translate(ax,ay);c.rotate(recoil*.014*(u.push||-face)+face*(u.pitch+u.lean+slash*.27));c.scale(size,size);
-    if(!reduce)flourish(c,u,face,phase,now);
-    drawUnit(c, u.type, u.side, 0, 0, { t: now + u.seed, travel: u.travel/size, walk: u.moving ? 1 : 0, atk: now - u.atk, hit: now - u.hit, born: now - u.born, f: u.face || (u.side === 'a' ? 1 : -1) });
-    if(!reduce){
-      if(combo){c.translate(0,u.type==='elder'?-84:u.type==='koi'?-118:-38);c.scale(1,-1)}
-      weapon(c,u.type,0,u.type==='koi'?-38:0,face,phase);
-    }
-    c.restore();
-    if (u.hp < u.max) { const w = u.type === 'elder' ? 46 : 30, top = { beetle: 34, archer: 62, rex: 61, elder: 97, koi: 84, mender: 49 }[u.type]; bar(c, u.side, u.sx, u.sy - u.lift - top*size, w*size, u.hp / u.max); }
+    const at=it.u?{x:it.u.sx,y:it.u.sy}:it.s||{x:it.comp==='a'?169:W-169,y:it.y};
+    stand(c,at.x,at.y,()=>drawItem(c,it,now));
   }
   // projectiles
   for(const p of S.shots){
     if(now<p.t0)continue;
     if(p.kind==='archer'&&!p.released){sfxx.shot();p.released=true}
     const dest=posOfId(p.to);
-    if(dest){p.x1=dest.x;p.y1=dest.y}
+    if(dest){p.x1=dest.x;p.y1=dest.y;p.g1=dest.ground}
     const k=(now-p.t0)/p.d;
     if(k>=1){
-      if(p.kind==='mender')flash(p.kind,p.x1,p.y1,now);
-    }else projectile(c,p.kind,p.x0,p.y0,p.x1,p.y1,k,p.side);
+      if(p.kind==='mender')flash(p.kind,p.x1,p.y1,now,p.g1);
+    }else stand(c,p.x0+(p.x1-p.x0)*k,p.g0+(p.g1-p.g0)*k,()=>projectile(c,p.kind,p.x0,p.y0,p.x1,p.y1,k,p.side));
   }
   S.shots=S.shots.filter(p=>now-p.t0<p.d);
   for(let i=blasts.length-1;i>=0;i--){
     const f=blasts[i], k=(now-f.at)/f.life;
     if(k>=1)blasts.splice(i,1);
-    else impact(c,f.kind,f.x,f.y,k,reduce);
+    else stand(c,f.x,f.ground,()=>impact(c,f.kind,f.x,f.y,k,reduce));
   }
-  if(choosing)markings(c,world,fast,deckTime,true,camera);
   // particles
   const f = dt / 1000;
   S.fx = S.fx.filter(p => (p.life += dt) < p.max);
-  for (const p of S.fx) {
-    if (p.life < 0) continue;
-    const k = p.life / p.max;
-    if(p.k==='bonus'){
-      c.save();c.globalAlpha=1-k*k;c.translate(p.x,p.y-39*easeOut(k));c.rotate(-.12);
-      c.font='900 italic 15px system-ui';c.textAlign='center';c.lineWidth=3;
-      c.strokeStyle='#793522';c.fillStyle='#ffec83';c.strokeText('Strong!',0,0);c.fillText('Strong!',0,0);c.restore();continue;
-    }
-    if (p.k === 'ring') { c.strokeStyle = p.col; c.globalAlpha = 1 - k; c.lineWidth = 6 * (1 - k) + 1; c.beginPath(); c.ellipse(p.x, p.y, p.r0 + (p.r1 - p.r0) * easeOut(k), (p.r0 + (p.r1 - p.r0) * easeOut(k)) * 0.42, 0, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1; continue; }
-    if (p.k === 'flash') { c.globalAlpha = (1 - k) * 0.9; star4(c, p.x, p.y - 40, 26 + 40 * easeOut(k), '#fff6c8', null); c.globalAlpha = (1 - k) * 0.5; c.fillStyle = '#ffe27a'; c.beginPath(); c.arc(p.x, p.y - 30, 30 + 30 * k, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; continue; }
-    p.vy += (p.g || 0) * f; p.x += p.vx * f; p.y += p.vy * f;
-    c.globalAlpha = 1 - k;
-    if (p.k === 'star') star4(c, p.x, p.y, p.s * 2.2, p.col, null);
-    else if (p.k === 'plus') { c.fillStyle = p.col; c.fillRect(p.x - 1.5, p.y - p.s, 3, p.s * 2); c.fillRect(p.x - p.s, p.y - 1.5, p.s * 2, 3); }
-    else if (p.k === 'dust') { c.fillStyle = p.col; c.beginPath(); c.arc(p.x, p.y, p.s * (0.6 + k), 0, Math.PI * 2); c.fill(); }
-    else { c.fillStyle = p.col; c.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
-    c.globalAlpha = 1;
-  }
+  for (const p of S.fx) if (p.life >= 0) stand(c,p.gx,p.gy,()=>drawParticle(c,p,f));
+  if(!reduce && !busyView)drawAir(c,view,world,now,false,true);
+  if(choosing)routeLabels(c,world,fast,deckTime,view);
   c.restore();
   navigatorStrip(c);
 }
@@ -635,7 +601,7 @@ window.__LANES__ = {
   get state() {
     return {
       phase: S.phase, energy: S.energy, window: S.window, pane: S.pane,
-      camera:{following:camera.on,x:camera.x,y:camera.y,zoom:camera.z}, world:S.setup.world, fps: S.fps, clock: S.snap && S.snap.t,
+      camera:{following:camera.on,x:view.x,y:view.y,zoom:view.z,tilt:view.tilt,lane:camera.lane}, world:S.setup.world, fps: S.fps, clock: S.snap && S.snap.t,
       qid: S.q && S.q.qid, units: [...S.units.values()].map(u => ({ id: u.id, type: u.type, side: u.side, lane: u.lane, x: u.tx, hp: u.hp })),
       towers: [...S.structs.values()].map(s => ({ id: s.id, side: s.side, kind: s.kind, lane: s.lane, hp: s.hp })),
       result: S.result || null,
@@ -749,7 +715,7 @@ async function start() {
   $('#goB').disabled = false;
 }
 function resetBattle() {
-  Object.assign(camera,{on:true,x:640,y:290,z:1,lane:null,until:0});syncCamera();
+  Object.assign(camera,createCamera());syncCamera();
   S.comp = { a: { mood: 'idle', at: 0 }, b: { mood: 'idle', at: 0 } };
   S.units.clear(); fallen.length = blasts.length = 0; S.fx = []; S.shots = []; S.queue = []; S.snap = null; S.window = false; S.q = null; S.cdShown = null; lastE = -1;
   for (const [id, s] of STRUCTS) S.structs.set(id, { ...s, id, hp: s.max, awake: false, dead: false, hitAt: 0 });
