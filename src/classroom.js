@@ -22,12 +22,18 @@ const sha = t => createHash('sha256').update(String(t)).digest('hex');
 const emailOk = e => typeof e === 'string' && e.length <= 254 && /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[a-z]{2,}$/i.test(e);
 const mask = e => { const [u, d] = e.split('@'); return (u.length <= 2 ? u[0] + '*' : u.slice(0, 2) + '*'.repeat(Math.min(6, u.length - 2))) + '@' + d; };
 
-// Email through Resend when RESEND_API_KEY and MAIL_FROM are set. Without them the teacher copies the link.
-async function resendMail({ to, subject, text }) {
-  if (!process.env.RESEND_API_KEY || !process.env.MAIL_FROM) return false;
-  const r = await fetch('https://api.resend.com/emails', {
-    method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: process.env.MAIL_FROM, to: [to], subject, text }),
+// Email through Nylas (v3 send, from the school mailbox connected as a Nylas grant)
+// when NYLAS_API_KEY and NYLAS_GRANT_ID are set. Without them the teacher copies the link.
+const mailReady = () => !!(process.env.NYLAS_API_KEY && process.env.NYLAS_GRANT_ID);
+async function nylasMail({ to, subject, text }) {
+  if (!mailReady()) return false;
+  const base = (process.env.NYLAS_API_URI || 'https://api.us.nylas.com').replace(/\/$/, '');
+  const body = { to: [{ email: to }], subject, body: text, is_plaintext: true };
+  // Optional sender: an address the grant may send as. Without it Nylas uses the grant's own address and name.
+  if (process.env.MAIL_FROM) body.from = [{ email: process.env.MAIL_FROM, ...(process.env.MAIL_FROM_NAME ? { name: process.env.MAIL_FROM_NAME } : {}) }];
+  const r = await fetch(`${base}/v3/grants/${encodeURIComponent(process.env.NYLAS_GRANT_ID)}/messages/send`, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + process.env.NYLAS_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
   });
   if (!r.ok) throw new Error('The email service did not accept the invite');
   return true;
@@ -43,7 +49,7 @@ function planner(config, store, opts = {}) {
   const { students, staff } = prepare(config);
   const now = opts.now || (() => Date.now());
   const ask = opts.aiBuild || aiBuild;
-  const send = opts.sendMail || resendMail;
+  const send = opts.sendMail || nylasMail;
   const emailsOf = opts.emailsOf || clerkEmails;
   const termStart = Date.parse(config.termStart || '');
   const scope = name => [config.school, config.grade, config.term, name];
@@ -117,7 +123,7 @@ function planner(config, store, opts = {}) {
     const list = (await loadInv(c)).filter(i => i.status !== 'removed').map(i => inviteView(i, t)).sort((a, b) => b.sentAt - a.sentAt);
     const seats = [];
     for (const s of c.students) { const e = await store.get(seatKey(config, c, s)); seats.push({ seat: s.seat, status: (e && e.status) || 'waiting' }); }
-    return { invites: list, seats, emailReady: !!(opts.sendMail || (process.env.RESEND_API_KEY && process.env.MAIL_FROM)) };
+    return { invites: list, seats, emailReady: !!(opts.sendMail || mailReady()) };
   }
   // A new single-use link: the old one stops working
   async function issue(c, i, origin) {
@@ -562,4 +568,4 @@ function mount(ctx, config, opts) {
   app.get('/api/class/s/pack/:id', run((uid, req) => P.pack(uid, req.params.id)));
   return P;
 }
-module.exports = { planner, mount };
+module.exports = { planner, mount, nylasMail };

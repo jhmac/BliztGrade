@@ -235,3 +235,20 @@ test('game pack only for released play', async () => {
   assert.equal(pk.items.length, 4);
   assert.equal(pk.title, 'Fractions week');
 });
+
+test('invite email goes through Nylas v3 send when configured', async () => {
+  const { nylasMail } = require('../src/classroom');
+  const env = { ...process.env }, realFetch = global.fetch; let call = null;
+  try {
+    delete process.env.NYLAS_API_KEY; delete process.env.NYLAS_GRANT_ID;
+    assert.equal(await nylasMail({ to: 'a@b.org', subject: 's', text: 't' }), false, 'not configured: teacher copies the link');
+    Object.assign(process.env, { NYLAS_API_KEY: 'key', NYLAS_GRANT_ID: 'grant 1', MAIL_FROM: 'noreply@school.org', MAIL_FROM_NAME: 'Blitz Grade' });
+    global.fetch = async (url, o) => { call = { url, o }; return { ok: true }; };
+    assert.equal(await nylasMail({ to: 'a@b.org', subject: 'Hi', text: 'Link' }), true);
+    assert.equal(call.url, 'https://api.us.nylas.com/v3/grants/grant%201/messages/send');
+    assert.equal(call.o.headers.Authorization, 'Bearer key');
+    assert.deepEqual(JSON.parse(call.o.body), { to: [{ email: 'a@b.org' }], subject: 'Hi', body: 'Link', is_plaintext: true, from: [{ email: 'noreply@school.org', name: 'Blitz Grade' }] });
+    global.fetch = async () => ({ ok: false });
+    await assert.rejects(nylasMail({ to: 'a@b.org', subject: 'Hi', text: 'Link' }), /did not accept/);
+  } finally { global.fetch = realFetch; for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k]; Object.assign(process.env, env); }
+});

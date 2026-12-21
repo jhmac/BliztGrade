@@ -25,7 +25,7 @@ Teachers open **/teach** after signing in. They only see the classes the roster 
 ### Email invitations
 
 - A link works once, for 7 days, and only for a signed-in account whose verified email (from Clerk) matches the invited address. Teacher accounts can't accept. For students under 13, invite the parent's email the student signs in with.
-- To send the emails, set RESEND_API_KEY and MAIL_FROM (a verified sender at resend.com). Without them the teacher copies the link and sends it themselves. Set SITE_URL so links point at the right address.
+- Invites are sent through Nylas from the mailbox connected as a Nylas grant (for example a no-reply school or Blitz Grade address). Set NYLAS_API_KEY and NYLAS_GRANT_ID; NYLAS_API_URI only for a non-US Nylas region (default https://api.us.nylas.com); MAIL_FROM (an address the grant can send as) and MAIL_FROM_NAME optionally to change the sender shown. Without the Nylas settings the teacher copies the link and sends it themselves. Set SITE_URL so links point at the right address.
 - "Opened" means the link was visited. No tracking pixels are used.
 - This stores each invited student's email and the optional name the teacher typed. Cover it in the school's privacy review and the privacy policy.
 
