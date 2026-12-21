@@ -515,13 +515,79 @@ function planner(config, store, opts = {}) {
     if (!q || q.qid !== b.qid || !Number.isInteger(b.choice) || b.choice < 0 || b.choice >= q.choices.length) fail('That question changed. Tap Next for a new one.', 409);
     const c = list.find(x => x.name === q.cls); if (!c) denied();
     q.qid = null; // each question scores once
-    const correct = b.choice === q.ans, k = mastKey(c, uid);
-    const rec = await serial(k, async () => {
-      const d = (await store.get(k)) || { m: {} };
-      d.m[q.mk] = PLAN.step(d.m[q.mk], correct, now());
-      await store.set(k, d); return d.m[q.mk];
-    });
+    const correct = b.choice === q.ans, rec = await writeMark(c, uid, q.mk, correct);
     return { correct, answer: q.choices[q.ans], why: q.it.why || '', steps: q.it.steps || [], box: rec.b, mastered: rec.b >= PLAN.MASTER };
+  }
+  /* ---------- games (football practice and Castle Riot) ---------- */
+  // The games ask the class's released questions and the server keeps the answers. Every graded answer moves the
+  // same readiness record as practice, so the teacher's levels include game play. Games are against the computer only.
+  const GAME_TIERS = { kr: 'easy', run: 'easy', pass: 'med', bomb: 'hard', fg: 'med', kick: 'easy', two: 'hard', def: 'any' };
+  // A practice question in the games' format: HTML-safe text, the answer index, and the teaching bits for after a miss
+  function gameQuestion(a, it) {
+    const q = question(a, it), e = QB.esc;
+    const long = q.choices.some(c => String(c).length > 24);
+    return { cat: 'class', kind: 'mc', prompt: e(q.prompt), show: q.show ? `<span class="def">${e(q.show)}</span>` : '', choices: q.choices.map(e), ans: q.ans,
+      txt: long ? 1 : 0, why: it.why ? e(it.why) : `The answer is <b>${e(q.choices[q.ans])}</b>.`, w: { pk: 1, steps: (it.steps || []).map(e), why: it.why ? e(it.why) : '' } };
+  }
+  async function writeMark(c, uid, mk, ok) {
+    const k = mastKey(c, uid);
+    return serial(k, async () => {
+      const d = (await store.get(k)) || { m: {} };
+      d.m[mk] = PLAN.step(d.m[mk], ok, now());
+      await store.set(k, d); return d.m[mk];
+    });
+  }
+  // One assignment as a question source for a game. Checked when the game starts: open for play, in one of the student's classes.
+  async function gameSource(uid, aid, tz) {
+    const { all, t } = await studentData(uid);
+    const row = all.find(x => x.p.assignments.some(a => a.id === aid));
+    const a = row && row.p.assignments.find(x => x.id === aid);
+    if (!a || !playOpen(a, t) || !a.items.length) fail('That game is not open yet', 404);
+    const list = practiceList([row], t, tzOf(tz), aid), mast = {};
+    for (const [k, v] of Object.entries(row.m)) mast[row.c.name + '\n' + k] = v;
+    let recent = [];
+    return {
+      cls: row.c.name, id: a.id, title: a.title, subject: a.subject || 'Study', questions: a.items.length,
+      // Smart pick (what the student misses comes back more), nudged toward the play's difficulty when the class has enough of it
+      make(tier) {
+        const fits = list.filter(x => (x.it.diff || 'med') === tier);
+        const use = tier && tier !== 'any' && fits.length >= 3 ? fits : list;
+        const choice = PLAN.pick(use, mast, recent);
+        recent = [choice.key, ...recent].slice(0, Math.min(4, use.length - 1));
+        const q = gameQuestion(choice.a, choice.it);
+        Object.defineProperty(q, 'src', { value: { key: choice.key, mk: choice.mk }, enumerable: false });
+        return q;
+      },
+      // A graded answer. Timeouts are left out: a game can keep a student busy, and that isn't a wrong answer.
+      async record(q, ok) {
+        if (!q || !q.src) return null;
+        const rec = await writeMark(row.c, uid, q.src.mk, !!ok);
+        mast[q.src.key] = rec;
+        return rec;
+      },
+    };
+  }
+  // Football practice: one question per play, graded here. Matches the friends league "drill" shape the football page uses.
+  const drills = new Map();
+  async function drill(uid, b = {}) {
+    if (b.key) {
+      const d = drills.get(uid);
+      if (!d || d.key !== b.key) fail('That play changed. Try a fresh question.', 409);
+      drills.delete(uid);
+      const value = b.value === null || b.value === undefined ? null : b.value;
+      const ok = value !== null && QB.check(d.q, value);
+      const rec = value === null ? null : await d.src.record(d.q, ok);
+      return { ok, earned: 0, solution: d.q, why: d.q.why, correct: d.q.ans, mastered: !!(rec && rec.b >= PLAN.MASTER) };
+    }
+    if (!Object.hasOwn(GAME_TIERS, b.play)) fail('Pick a play first');
+    const aid = typeof b.assignment === 'string' ? b.assignment : '';
+    let d = drills.get(uid);
+    // Keep the question source for the game, so the smart pick remembers this game's answers
+    const src = d && d.src.id === aid && now() - d.at < 2 * 3600e3 ? d.src : await gameSource(uid, aid, b.tz);
+    const q = src.make(GAME_TIERS[b.play]);
+    d = { key: id() + id(), q, src, at: d && d.src === src ? d.at : now() };
+    drills.set(uid, d);
+    return { key: d.key, q: QB.pub(q), label: src.title };
   }
   /* ---------- student requests (preset nudges) ---------- */
   // A student taps one of PLAN.NUDGES, optionally about an assignment they can see or an upcoming test.
@@ -678,16 +744,14 @@ function planner(config, store, opts = {}) {
     return sent;
   }
 
-  // The released questions as a study pack, for the games to use once they open in school mode
+  // What a game screen needs to say before it starts. No questions or answers here: games get those one at a time.
   async function pack(uid, aid) {
-    const { all, t } = await studentData(uid);
-    const a = all.flatMap(x => x.p.assignments).find(x => x.id === aid);
-    if (!a || !playOpen(a, t)) fail('That game is not open yet', 404);
-    return { id: 'class' + a.id, subject: a.subject || 'Study', title: a.title, items: a.items.map(({ id: _id, ...it }) => it) };
+    const src = await gameSource(uid, aid);
+    return { id: src.id, group: src.cls, title: src.title, subject: src.subject, questions: src.questions };
   }
 
   return { me, plan, build, saveAssignment, moveAssignment, copyAssignment, deleteAssignment, saveTest, deleteTest, readiness, exportPlan, importPlan,
-    invites, invite, resendInvite, removeInvite, openInvite, acceptInvite, week, next, answer, pack,
+    invites, invite, resendInvite, removeInvite, openInvite, acceptInvite, week, next, answer, pack, gameSource, drill,
     nudge, nudges, markNudges, emailSettings, saveEmailSettings, digest, testEmail, weeklyTick };
 }
 
@@ -730,6 +794,7 @@ function mount(ctx, config, opts) {
   app.post('/api/class/s/next', run((uid, req) => P.next(uid, req.body)));
   app.post('/api/class/s/answer', run((uid, req) => P.answer(uid, req.body)));
   app.get('/api/class/s/pack/:id', run((uid, req) => P.pack(uid, req.params.id)));
+  app.post('/api/class/s/drill', run((uid, req) => P.drill(uid, req.body)));
   app.post('/api/class/s/nudge', run((uid, req) => { if (!opens(req.ip)) too(); return P.nudge(uid, req.body); }));
   // teacher: student requests and the weekly email
   app.get('/api/class/t/:cls/nudges', run((uid, req) => P.nudges(uid, cls(req))));

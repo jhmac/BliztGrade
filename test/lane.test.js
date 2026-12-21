@@ -248,3 +248,44 @@ test('heroes: the power charges after 3 right in a row and each power works', ()
   const lim0 = m.p.a.q.lim; SIM.usePower(m, 'a');
   assert.strictEqual(m.p.a.q.lim, lim0 + RULES.WARP_EXTRA_SEC * 1000, 'Time Warp adds time to the question on screen');
 });
+
+test('school mode: battles use only the class assignment, and graded answers go to the readiness record', async t => {
+  const express = require('express'), http = require('http'), { Server } = require('socket.io');
+  const { io: client } = require('socket.io-client');
+  const app = express(); app.use(express.json());
+  const server = http.createServer(app), io = new Server(server);
+  io.use((_s, next) => next(new Error('Not available'))); // as server.js does in school mode
+  const recorded = [], asked = [];
+  const classGames = { gameSource: async (uid, aid) => {
+    if (uid !== 'kid' || aid !== 'abc123') throw Object.assign(new Error('That game is not open yet'), { status: 404 });
+    return { title: 'Fractions week', make: () => { const q = fixedQ(); Object.defineProperty(q, 'src', { value: { mk: 'abc123:q1' } }); asked.push(q); return q; },
+      record: async (q, ok) => { recorded.push([q.src.mk, ok]); } };
+  } };
+  const ctx = { app, io, QB, STARTER: require('../public/starter.js'), authMode: 'clerk', userOf: req => req.get('x-user') || null, bad: (res, msg, code = 400) => res.status(code).json({ error: msg }), classGames };
+  const L = require('../src/lane')(ctx);
+  await new Promise(ok => server.listen(0, ok)); t.after(() => { io.close(); server.close(); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const ticket = async user => (await (await fetch(base + '/api/lane/ticket', { method: 'POST', headers: user ? { 'x-user': user } : {} })).json());
+  assert.ok((await ticket(null)).error, 'signed-out students get no ticket');
+  assert.deepStrictEqual((await (await fetch(base + '/api/lane/info')).json()).subjects, [], 'no built-in subjects in school mode');
+  const main = client(base, { transports: ['websocket'], reconnection: false }); t.after(() => main.close());
+  const err = await new Promise(ok => main.on('connect_error', ok));
+  assert.match(err.message, /Not available/, 'the friends-league namespace is closed');
+  const c = client(base + '/lane', { transports: ['websocket'] }); t.after(() => c.close());
+  const once = ev => new Promise((ok, no) => { const tm = setTimeout(() => no(new Error('timed out: ' + ev)), 10000); c.once(ev, m => { clearTimeout(tm); ok(m); }); });
+  const math = await new Promise(async ok => c.emit('lane:start', { ticket: (await ticket('kid')).ticket, subject: 'math' }, ok));
+  assert.strictEqual(math.ok, false, 'built-in subjects are off');
+  const other = await new Promise(async ok => c.emit('lane:start', { ticket: (await ticket('kid')).ticket, subject: 'class:fff000' }, ok));
+  assert.strictEqual(other.ok, false); assert.match(other.err, /not open/);
+  const start = await new Promise(async ok => c.emit('lane:start', { ticket: (await ticket('kid')).ticket, subject: 'class:abc123' }, ok));
+  assert.ok(start.ok, start.err);
+  assert.strictEqual(start.subject, 'Fractions week');
+  const q = await once('lane:q');
+  assert.strictEqual(q.q.prompt, 'What is 2 + 2?'); assert.strictEqual(q.q.ans, undefined);
+  c.emit('lane:answer', { qid: q.qid, ans: 1, ms: 3000 });
+  const res = await once('lane:result');
+  assert.strictEqual(res.ok, true);
+  await new Promise(r => setTimeout(r, 50));
+  assert.deepStrictEqual(recorded, [['abc123:q1', true]]);
+  assert.strictEqual(L.count(), 1);
+});

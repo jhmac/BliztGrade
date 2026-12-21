@@ -31,7 +31,15 @@ Teachers open **/teach** after signing in. They only see the classes the roster 
 
 Students who joined by email or by roster seat see "This week" at the school address: reminders, focus topics, notes and key terms, readiness levels, and smart practice (graded on the server; missed questions come back more, up to 4x in the two weeks before a test). A student can be in several classes.
 
-Optional roster field: "termStart" (an ISO date) shows students "Week N". A class can list no students and use email invitations only. The football and Castle Riot games stay off in school mode; GET /api/class/s/pack/:id returns an open assignment as a study pack for when they are approved for school use.
+Optional roster field: "termStart" (an ISO date) shows students "Week N". A class can list no students and use email invitations only. ### Class games
+
+Each assignment that is open for practice also shows **Play football** and **Play Castle Riot** on the student's page. Both are against the computer only, with that assignment's questions:
+
+- Football (/football?class=…): the student picks 5 to 30 minutes and a team. Every play asks one class question from the server, which grades it.
+- Castle Riot (/lane/?class=…): a battle against the bot. Only class assignments can be picked; the built-in subjects are off.
+- Every graded answer moves the same readiness record as smart practice, so the teacher's levels include game play. A question left to time out doesn't count either way.
+- Questions are picked the same way as smart practice (what the student misses comes back more). Answers never reach the browser before grading. GET /api/class/s/pack/:id now returns only the title and question count.
+- No contact with anyone: no leagues, friends, chat, emotes, watching or online lists. The live friends-game connection is closed in school mode; only the Castle Riot battle connection (one student against the bot) is open.
 
 ## Fair competition
 

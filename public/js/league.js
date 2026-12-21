@@ -74,6 +74,7 @@ async function lgNew(){SCR='lgnew';P.innerHTML='<p class="lab">One moment…</p>
  ${AUTH.clerk?`<div class="row"><button class="btn go" data-a="au-up">Create an account</button><button class="btn dk" data-a="au-in">I already have an account</button></div>`:`<p class="note bad3">Sign-in couldn't load. Check your connection and try again.</p>`}<div class="row"><button class="btn dk" data-a="lg-home">Back</button></div>`;
  lgForm()}
 function onAuthChange(){syncAcct();const now=signedIn();if(now===AUTH.was)return;AUTH.was=now;
+ if(CLASS)return classGame(CLASS.id);
  if(!now&&AUTH.mode==='clerk'){goneHome();return gateScreen()}
  if(SCR==='gate'){restoreMine();const c=PENDING_JOIN;PENDING_JOIN='';return c?lgJoin(c):homeScreen()}if(SCR==='account')return accountScreen();if(SCR==='lgnew')lgNew();else if(SCR===''&&$('#authbar'))lgHome();if(signedIn())restoreMine()}
 function lgForm(){teamForm('Create a league',[],'lg-create',`${signedIn()?`<p class="note">Signed in as <b>${esc(userEmail())}</b>. You'll be the commissioner.</p>`:''}<label class="lab" for="lname">League name</label><input id="lname" class="inp" maxlength="30" placeholder="Finals Week League">
@@ -362,7 +363,7 @@ function startPractice(team,minutes=studyMinutes,subject=studyChoice()?.subject)
  PRAC={minutes,xp:0,saved:SEA,savedG,opp:team,clock:LG.settings.clock||20,av:me.av};stopLeague();leaveGame();SCR='prac';
  SEA={subjects:subject?[subject]:[...(LG.settings.subjects||['math'])],team:me.team,games:1,len:2,clock:'normal',week:0,sched:[team],res:[],rec:Object.fromEntries(TEAMS.map(x=>[x.id,{w:0,l:0,pf:0,pa:0}])),phase:'practice',po:null,stats:{},pw:Object.fromEntries(TEAMS.map(x=>[x.id,0]))};
  savedG=null;startGame(team,'practice')}
-function endPractice(){const g=G,me=TM[SEA.team],op=TM[g.opp],win=g.me>g.them,P0=PRAC;G.phase='over';
+function endPractice(){if(CLASS)return endClassGame();const g=G,me=TM[SEA.team],op=TM[g.opp],win=g.me>g.them,P0=PRAC;G.phase='over';
  crowdOff();$('#wk').hidden=true;$('#hQ').textContent='FINAL';SEA=P0.saved;savedG=P0.savedG;PRAC=null;
  api(`/api/league/${LME.code}/practice`,{cats:g.stats}).catch(()=>{});
  if(win){boom([me.p,me.s,'#ffe14d','#fff']);sfx.td(me.id)}else{sfx.whistle('long');sfx.bad()}say(`PRACTICE: ${me.id} ${g.me}, ${op.id} ${g.them}`);
