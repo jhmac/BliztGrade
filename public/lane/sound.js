@@ -1,4 +1,4 @@
-/* Kingdom Riot sound: all made with Web Audio, nothing to download.
+/* Castle Riot sound: all made with Web Audio, nothing to download.
    Music ducks while a question is on screen (same idea as the football game's audio.js). */
 let AC = null, master = null, sfx = null, music = null, musicOut = null;
 export const SND = { on: true, music: true, ducked: false };

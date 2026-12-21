@@ -1,4 +1,4 @@
-// Kingdom Riot on the server: practice battles against the bot over Socket.IO (namespace /lane).
+// Castle Riot on the server: practice battles against the bot over Socket.IO (namespace /lane).
 // The server owns the clock, energy, units and towers, and checks every answer.
 const crypto = require('crypto');
 const RULES = require('../public/lane/rules.js');

@@ -1,4 +1,4 @@
-// Kingdom Riot: rules file, battle simulation, and a real socket battle against the bot
+// Castle Riot: rules file, battle simulation, and a real socket battle against the bot
 const test = require('node:test');
 const assert = require('node:assert');
 const RULES = require('../public/lane/rules.js');

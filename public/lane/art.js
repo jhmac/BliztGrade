@@ -1,4 +1,4 @@
-/* Kingdom Riot art: everything is painted in code, so there is nothing to download.
+/* Castle Riot art: everything is painted in code, so there is nothing to download.
    World: Bloomhaven. Your living castle on the left, the rival's clockwork castle on the right,
    two stone bridges over a waterfall. Gold four-pointed stars mark every banner and castle. */
 import { SPRITES } from './sprites.js';

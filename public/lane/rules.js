@@ -1,11 +1,11 @@
-/* Kingdom Riot rules: every number you might want to tune lives here.
+/* Castle Riot rules: every number you might want to tune lives here.
    Works in the browser (window.LANE_RULES) and in Node (require).
    Distances are in "steps": the battlefield runs from 0 (your castle) to 100 (the rival's castle).
    Times are in seconds unless the name ends in _MS. */
 (function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(); else root.LANE_RULES = factory(); })(typeof self !== 'undefined' ? self : this, function () {
   const RULES = {
     // Working title. Change it here and every screen follows.
-    GAME_NAME: 'Kingdom Riot',
+    GAME_NAME: 'Castle Riot',
     WORLD: 'bloomhaven',
 
     // Match clock
