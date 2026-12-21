@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d2a4a">
+<title>Kingdom Riot · Blitz Grade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Lexend:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/lane/lane.css">
+</head>
+<body>
+<div id="fit">
+<div id="box" class="lobby">
+  <canvas id="cv" width="1280" height="720" aria-label="Battlefield: two bridges between your castle on the left and the rival's castle on the right"></canvas>
+
+  <!-- Top: you, the clock, the rival -->
+  <header id="hud" aria-label="Score">
+    <div class="who you"><span class="mark" aria-hidden="true">●</span><span class="nm" id="youN">You</span><div class="hp"><i id="youHp"></i></div></div>
+    <div class="clock"><span class="st" aria-hidden="true">✦</span><b id="clock" role="timer" aria-live="off">3:00</b><span class="st" aria-hidden="true">✦</span><em id="ot" hidden>OVERTIME · 2× ENERGY</em></div>
+    <div class="who foe"><div class="hp"><i id="foeHp"></i></div><span class="nm" id="foeN">Bot</span><span class="mark" aria-hidden="true">◆</span></div>
+  </header>
+  <div id="banner" aria-live="assertive"></div>
+  <button id="menuB" class="corner" aria-label="Menu">☰</button>
+
+  <!-- Bottom: energy, the question (or the deploy choice), and the unit cards -->
+  <section id="bar" aria-label="Question and units">
+    <div id="energy" aria-label="Energy"><b id="eNum">4</b><span class="lab">ENERGY</span><div id="pips"></div></div>
+    <div id="mid">
+      <div id="qv" class="pane" aria-live="polite">
+        <div id="qt"></div>
+        <div id="qa" role="group" aria-label="Answers"></div>
+        <div class="qtime"><i id="qbar"></i></div>
+      </div>
+      <div id="dv" class="pane" hidden>
+        <div class="dhead"><b id="dmsg">Right! Pick a unit, then a bridge.</b><span id="dgain"></span></div>
+        <div class="lanes"><button class="lane" data-lane="top">▲ Top bridge</button><button class="lane" data-lane="bottom">▼ Bottom bridge</button><button id="saveB" class="save">Save energy ▸</button></div>
+        <div class="qtime win"><i id="wbar"></i></div>
+      </div>
+      <div id="lv" class="pane" hidden aria-live="assertive">
+        <div class="miss"><b>Not quite.</b> The answer is <span id="lcor"></span></div>
+        <div id="lwhy"></div>
+        <div class="qtime lock"><i id="lbar"></i></div>
+      </div>
+    </div>
+    <div id="cards" role="group" aria-label="Units"></div>
+  </section>
+
+  <!-- Before the battle -->
+  <section id="lobby" class="sheet">
+    <h1><span class="star" aria-hidden="true">✦</span> <span id="title">Kingdom Riot</span> <span class="star" aria-hidden="true">✦</span></h1>
+    <p class="tag">Answer right to power your castle. Send units over the bridges. Knock down the rival's castle.</p>
+    <div id="signin" hidden><p>Sign in with your Blitz Grade account to play.</p><button class="big go" id="signB">Sign in</button></div>
+    <div id="setup">
+      <div class="lab">What are you studying?</div>
+      <div id="subj" class="chips" role="radiogroup" aria-label="Study subject"></div>
+      <div class="lab">Practice rival</div>
+      <div id="bots" class="chips" role="radiogroup" aria-label="Practice rival"></div>
+      <div class="row"><button class="big go" id="goB">Battle!</button></div>
+      <ul class="how">
+        <li><b>Right answer</b> = energy. Fast and right = a bonus.</li>
+        <li><b>Then tap a bridge</b> to send a unit. Or save your energy for a big one.</li>
+        <li><b>Wrong answer</b> = a 2 second pause and the right answer. Slow and right always beats fast and wrong.</li>
+      </ul>
+    </div>
+    <div class="row small"><a href="/" class="lnk">← Football</a><button class="lnk" id="motionB" aria-pressed="false">Reduce motion: off</button><button class="lnk" id="soundB" aria-pressed="true">Sound: on</button><button class="lnk" id="musicB" aria-pressed="true">Music: on</button></div>
+    <p class="err" id="lerr" aria-live="polite"></p>
+  </section>
+
+  <!-- After the battle -->
+  <section id="end" class="sheet" hidden>
+    <h1 id="endT"><span class="star">✦</span> Victory! <span class="star">✦</span></h1>
+    <p id="endSub" class="tag"></p>
+    <div id="endStats" class="stats"></div>
+    <div class="row"><button class="big go" id="againB">Rematch</button><button class="big" id="revB">Review</button><button class="big" id="backB">Back</button></div>
+    <div id="review" hidden></div>
+  </section>
+
+  <!-- Paused menu -->
+  <section id="menu" class="sheet small" hidden>
+    <h2>Paused?</h2>
+    <p class="tag">The battle keeps going. (It's a live battle, like playing a friend.)</p>
+    <div class="row"><button class="big go" id="resumeB">Keep playing</button><button class="big" id="quitB">Leave battle</button></div>
+    <div class="row small"><button class="lnk" id="motionB2">Reduce motion</button><button class="lnk" id="soundB2">Sound</button><button class="lnk" id="musicB2">Music</button></div>
+  </section>
+  <div id="net" hidden>Reconnecting… your battle is paused.</div>
+</div>
+</div>
+<script>const $=s=>document.querySelector(s);</script>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/lane/rules.js"></script>
+<script src="/js/auth.js"></script>
+<script type="module" src="/lane/main.js"></script>
+</body>
+</html>

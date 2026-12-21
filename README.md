@@ -71,6 +71,18 @@ Quotient: the answer to a division problem
 
 Buttons use `data-a="action"`, and each file adds its handlers to the `ACT` table.
 
+## Kingdom Riot (second game, working title)
+
+A lane-battle game at `/lane/`. Right answers earn energy; after each right answer you pick a unit and a bridge (or save the energy). Units march and fight on their own; knock down the rival's castle, or do more tower damage by the end of 3 minutes.
+
+- `public/lane/rules.js`: every number to tune (energy, timers, units, towers, bot). The game's name is `GAME_NAME` here.
+- `src/lane-sim.js`: the battle itself (pure logic, 20 steps a second, no sockets).
+- `src/lane.js`: Socket.IO namespace `/lane`, sign-in ticket, reconnect.
+- `src/answer.js`: the shared answer engine (right or wrong, how fast, streaks, adaptive difficulty).
+- `public/lane/`: the battle screen (`main.js`), painted art (`art.js`) and sound (`sound.js`). No build step and nothing to download.
+
+Test scenes: `/lane/?scene=deploy`, `overtime`, `lowend`, `victory`, `review`. `window.__LANES__.state` shows live state for automated checks (never the answer). `node tools/lane-e2e.js http://localhost:3000` plays a battle in a real browser if Playwright is installed.
+
 ## How a league works
 
 1. One person taps **Friends league → Create a league**. They become the commissioner.

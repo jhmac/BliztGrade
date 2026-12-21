@@ -1,0 +1,467 @@
+/* Kingdom Riot: the battle screen. The server runs the battle; this page shows it and sends taps. */
+import { W, H, LANE_Y, CASTLE_Y, X, TEAM, unitPos, buildBackground, drawWaterfall, drawSpire, drawCastle, drawUnit, drawCardIcon, star4 } from './art.js';
+import { sfxx, wake, musicStart, musicStop, duck, setSound, setMusic, SND } from './sound.js';
+
+const R = window.LANE_RULES;
+const box = $('#box'), cv = $('#cv'), ctx = cv.getContext('2d');
+const qs = new URLSearchParams(location.search);
+const SCENE = qs.get('scene');
+document.title = `${R.GAME_NAME} · Blitz Grade`;
+$('#title').textContent = R.GAME_NAME;
+
+/* ---------- fit the 1280x720 box to the screen ---------- */
+function fit() {
+  const k = Math.min(innerWidth / W, innerHeight / H);
+  box.style.transform = `scale(${k})`;
+  // crisp canvas on hi-dpi screens, capped so cheap Chromebooks stay smooth
+  const d = Math.min(2, (window.devicePixelRatio || 1) * k);
+  const pw = Math.round(W * d), ph = Math.round(H * d);
+  if (cv.width !== pw) { cv.width = pw; cv.height = ph; }
+  ctx.setTransform(pw / W, 0, 0, ph / H, 0, 0);
+}
+addEventListener('resize', fit); fit();
+
+/* ---------- settings ---------- */
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } };
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+let reduce = load('kr-reduce', matchMedia('(prefers-reduced-motion: reduce)').matches);
+const syncSettings = () => {
+  box.classList.toggle('reduce', reduce);
+  for (const b of [$('#motionB'), $('#motionB2')]) { b.textContent = `Reduce motion: ${reduce ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(reduce)); }
+  for (const b of [$('#soundB'), $('#soundB2')]) { b.textContent = `Sound: ${SND.on ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(SND.on)); }
+  for (const b of [$('#musicB'), $('#musicB2')]) { b.textContent = `Music: ${SND.music ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(SND.music)); }
+};
+for (const id of ['#motionB', '#motionB2']) $(id).onclick = () => { reduce = !reduce; store('kr-reduce', reduce); syncSettings(); };
+for (const id of ['#soundB', '#soundB2']) $(id).onclick = () => { setSound(!SND.on); syncSettings(); };
+for (const id of ['#musicB', '#musicB2']) $(id).onclick = () => { setMusic(!SND.music); syncSettings(); };
+syncSettings();
+
+/* ---------- state ---------- */
+const S = {
+  phase: 'lobby', match: null, snap: null, queue: [],
+  units: new Map(), structs: new Map(), fx: [], shots: [], shake: 0,
+  q: null, pane: 'q', window: false, energy: R.ENERGY_START, sel: load('kr-card', 'beetle'),
+  setup: { subject: load('kr-subject', 'math'), bot: load('kr-bot', 'normal') },
+  fps: 60, frames: 0, fpsAt: performance.now(), lastCount: 0, hitSoundAt: 0, cdShown: null,
+};
+const INTERP = 100; // ms behind the server, so movement is smooth
+const STRUCTS = (() => {
+  // ids match the server: a top, a bottom, a castle, b top, b bottom, b castle
+  const m = new Map(); let id = 1;
+  for (const side of ['a', 'b']) {
+    for (const lane of R.LANES) m.set(id++, { side, kind: 'spire', lane, x: X(side === 'a' ? R.SPIRE_AT : 100 - R.SPIRE_AT), y: LANE_Y[lane] - 4, max: R.SPIRE.hp });
+    m.set(id++, { side, kind: 'castle', lane: null, x: side === 'a' ? 104 : W - 104, y: CASTLE_Y + 18, max: R.CASTLE.hp });
+  }
+  return m;
+})();
+for (const [id, s] of STRUCTS) S.structs.set(id, { ...s, id, hp: s.max, awake: false, dead: false, hitAt: 0 });
+
+/* ---------- cards ---------- */
+const cardsEl = $('#cards');
+for (const t of R.DECK) {
+  const U = R.UNITS[t], b = document.createElement('button');
+  b.className = 'card'; b.dataset.unit = t; b.disabled = true;
+  b.setAttribute('aria-label', `${U.name}, costs ${U.cost} energy. ${U.tip}`);
+  b.innerHTML = `<span class="cost"><b>${U.cost}</b></span><canvas></canvas><span class="cn">${U.short}</span><span class="role">${U.role}</span>`;
+  drawCardIcon(b.querySelector('canvas'), t);
+  b.onclick = () => pickCard(t, true);
+  cardsEl.appendChild(b);
+}
+const pips = $('#pips'); for (let i = 0; i < R.ENERGY_MAX; i++) pips.appendChild(document.createElement('i'));
+function syncCards() {
+  const lit = S.window && S.phase === 'live';
+  for (const b of cardsEl.children) {
+    const U = R.UNITS[b.dataset.unit], can = lit && S.energy + 1e-9 >= U.cost;
+    b.classList.toggle('lit', can); b.disabled = !can;
+    b.classList.toggle('sel', can && S.sel === b.dataset.unit);
+  }
+  const ok = lit && S.sel && S.energy + 1e-9 >= R.UNITS[S.sel].cost;
+  document.querySelectorAll('.lane').forEach(b => { b.disabled = !ok; });
+}
+function pickCard(t, tapped) {
+  if (!S.window || S.energy + 1e-9 < R.UNITS[t].cost) return;
+  S.sel = t; store('kr-card', t); if (tapped) sfxx.select(); syncCards();
+}
+// The card picked for you after a right answer: your last one if you can afford it, else the best you can
+function autoPick() {
+  const can = t => S.energy + 1e-9 >= R.UNITS[t].cost;
+  if (S.sel && can(S.sel)) return;
+  const opts = R.DECK.filter(can).sort((a, b) => R.UNITS[b].cost - R.UNITS[a].cost);
+  S.sel = opts[0] || S.sel;
+}
+let lastE = -1;
+function syncEnergy(e) {
+  S.energy = e; const n = Math.floor(e + 1e-9);
+  if (n !== lastE) { $('#eNum').textContent = n; if (n > lastE && lastE >= 0) { const el = $('#energy'); el.classList.remove('gain'); void el.offsetWidth; el.classList.add('gain'); } lastE = n; syncCards(); }
+  [...pips.children].forEach((p, i) => { p.className = i < n ? 'on' : i === n ? 'part' : ''; if (i === n) p.style.setProperty('--f', `${Math.round((e - n) * 100)}%`); });
+}
+
+/* ---------- the question bar ---------- */
+const qt = $('#qt'), qa = $('#qa');
+function showPane(p) { S.pane = p; $('#qv').hidden = p !== 'q'; $('#dv').hidden = p !== 'd'; $('#lv').hidden = p !== 'l'; duck(p === 'q' && !!S.q); }
+function renderQuestion(m) {
+  const q = m.q; S.q = { qid: m.qid, lim: m.lim, at: performance.now() - (m.lim - (m.left || m.lim)), kind: q.kind, picked: null, order: [] };
+  showPane('q');
+  const show = q.kind === 'cmp' ? `${q.a.h} <span class="blank">___</span> ${q.b.h}` : (q.show || '');
+  qt.innerHTML = `<span class="pr">${q.prompt}</span>${show ? ` <span class="show">${show}</span>` : ''}`;
+  qt.classList.toggle('long', qt.textContent.length > 70);
+  qa.className = q.kind === 'ord' ? 'ord' : '';
+  let html = '';
+  if (q.kind === 'mc') html = q.choices.map((c, i) => `<button data-i="${i}">${c}</button>`).join('');
+  else if (q.kind === 'cmp') html = ['<', '=', '>'].map(s => `<button data-v="${s}" aria-label="${{ '<': 'less than', '=': 'equal to', '>': 'greater than' }[s]}">${s === '<' ? '&lt;' : s === '>' ? '&gt;' : '='}</button>`).join('');
+  else if (q.kind === 'ord') html = q.items.map((it, i) => `<button data-o="${i}"><span class="n"></span>${it.h}</button>`).join('');
+  qa.innerHTML = html;
+  for (const b of qa.children) { const len = b.textContent.length, word = Math.max(...b.textContent.split(/\s+/).map(w => w.length)); b.classList.toggle('long', len > 34 || word > 13); b.classList.toggle('mid', !b.classList.contains('long') && (len > 14 || word > 8)); b.onclick = () => tapAnswer(b); }
+}
+function tapAnswer(b) {
+  const Q = S.q; if (!Q || Q.picked != null) return;
+  sfxx.tap();
+  if (Q.kind === 'ord') {
+    const i = +b.dataset.o; if (Q.order.includes(i)) return;
+    Q.order.push(i); b.querySelector('.n').textContent = Q.order.length; b.disabled = true;
+    if (Q.order.length < qa.children.length) return;
+    Q.picked = Q.order;
+  } else Q.picked = b.dataset.i != null ? +b.dataset.i : b.dataset.v;
+  b.classList.add('picked');
+  for (const x of qa.children) x.disabled = true;
+  sock.emit('lane:answer', { qid: Q.qid, ans: Q.picked, ms: Math.round(performance.now() - Q.at) });
+}
+function onResult(r) {
+  if (!S.q || r.qid !== S.q.qid) return;
+  const picked = qa.querySelector('.picked');
+  if (r.ok) {
+    picked && picked.classList.add('ok');
+    sfxx.correct(r.fast);
+    S.window = true; autoPick();
+    $('#dmsg').textContent = r.fast ? 'Fast and right! Pick a bridge.' : 'Right! Pick a bridge.';
+    $('#dgain').textContent = `+${r.gain} energy${r.streak >= 3 ? ` · ${r.streak} in a row!` : ''}`;
+    S.winUntil = performance.now() + r.window; S.winLen = r.window;
+    setTimeout(() => { if (S.window) { showPane('d'); for (const b of cardsEl.children) if (!b.disabled) { b.classList.remove('wake'); void b.offsetWidth; b.classList.add('wake'); } } }, 220);
+    syncEnergy(r.energy); syncCards();
+    burst(160 / 2 + 14, 600, '#ffcf4a', 14, 'star');
+  } else {
+    picked && picked.classList.add('no');
+    sfxx.wrong();
+    $('#lcor').innerHTML = r.correct;
+    $('.miss b').textContent = r.timeout ? 'Time\'s up.' : r.guess ? 'Too quick! Read it first.' : 'Not quite.';
+    $('#lwhy').innerHTML = r.why || '';
+    S.lockUntil = performance.now() + r.lock; S.lockLen = r.lock;
+    setTimeout(() => showPane('l'), 260);
+  }
+  S.q = null; duck(false);
+}
+function waiting(msg = 'Next question…') { showPane('q'); qt.innerHTML = `<span class="pr" style="opacity:.6">${msg}</span>`; qa.innerHTML = ''; S.q = null; }
+
+/* ---------- deploying ---------- */
+function deployTo(lane) {
+  if (!S.window || !S.sel || S.energy + 1e-9 < R.UNITS[S.sel].cost) return;
+  const t = S.sel, pos = unitPos(R.SPAWN_AT, lane);
+  // Feel it right away: the portal opens while the server confirms
+  sfxx.whoosh(); portal(pos.x, pos.y + 10, 'a');
+  sock.emit('lane:deploy', { unit: t, lane }, r => {
+    if (!r || !r.ok) { if (r && r.err) toast(r.err); return; }
+    syncEnergy(r.energy); S.mine = new Set(r.ids);
+  });
+}
+document.querySelectorAll('.lane').forEach(b => { b.onclick = () => deployTo(b.dataset.lane); });
+$('#saveB').onclick = () => { sfxx.tap(); sock.emit('lane:next'); };
+cv.addEventListener('pointerdown', e => {
+  if (S.pane !== 'd' || !S.window) return;
+  const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) * H / r.height;
+  if (y > 520) return;
+  deployTo(y < (LANE_Y.top + LANE_Y.bottom) / 2 + 10 ? 'top' : 'bottom');
+});
+addEventListener('keydown', e => {
+  if (S.phase !== 'live' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (S.pane === 'q' && S.q && /^[1-6]$/.test(e.key)) { const b = qa.children[+e.key - 1]; if (b && !b.disabled) { e.preventDefault(); b.click(); } }
+  else if (S.pane === 'q' && S.q && ['<', '>', '='].includes(e.key)) { const b = qa.querySelector(`[data-v="${e.key}"]`); b && b.click(); }
+  else if (S.pane === 'd') {
+    if (/^[1-4]$/.test(e.key)) pickCard(R.DECK[+e.key - 1], true);
+    else if (['ArrowUp', 'w', 'W', 't', 'T'].includes(e.key)) { e.preventDefault(); deployTo('top'); }
+    else if (['ArrowDown', 's', 'S', 'b', 'B'].includes(e.key)) { e.preventDefault(); deployTo('bottom'); }
+    else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); $('#saveB').click(); }
+  }
+});
+
+/* ---------- effects ---------- */
+const FXMAX = () => (reduce ? 120 : 420);
+function add(p) { if (S.fx.length < FXMAX()) S.fx.push(p); }
+function burst(x, y, col, n = 10, kind = 'spark', speed = 1) {
+  n = reduce ? Math.ceil(n / 2) : n;
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = (60 + Math.random() * 160) * speed; add({ k: kind, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, g: 380, life: 0, max: 420 + Math.random() * 300, s: 2 + Math.random() * 3, col }); }
+}
+function portal(x, y, side) {
+  const col = side === 'a' ? '#8cc0ff' : '#ffc27a';
+  add({ k: 'ring', x, y, life: 0, max: 520, col: '#ffcf4a', r0: 6, r1: 62 });
+  add({ k: 'ring', x, y, life: -60, max: 560, col, r0: 4, r1: 44 });
+  add({ k: 'flash', x, y, life: 0, max: 380 });
+  burst(x, y - 10, '#ffe27a', 14, 'star', 1.1);
+  burst(x, y - 10, col, 8, 'spark');
+  if (!reduce) S.shake = Math.max(S.shake, side === 'a' ? 5 : 3);
+}
+function dust(x, y, n = 10, col = 'rgba(230,220,200,.8)') { for (let i = 0; i < (reduce ? n / 2 : n); i++) add({ k: 'dust', x: x + (Math.random() - 0.5) * 40, y: y + (Math.random() - 0.5) * 10, vx: (Math.random() - 0.5) * 60, vy: -20 - Math.random() * 40, g: 0, life: 0, max: 700 + Math.random() * 500, s: 8 + Math.random() * 12, col }); }
+let toastT = 0;
+function toast(msg) { const b = $('#banner'); b.style.fontSize = '40px'; b.textContent = msg; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => { b.style.fontSize = ''; }, 1100); }
+function bigBanner(msg) { const b = $('#banner'); b.style.fontSize = ''; b.textContent = msg; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); }
+
+/* ---------- applying server snapshots ---------- */
+function posOfId(id) {
+  const u = S.units.get(id); if (u) return { x: u.sx, y: u.sy - 24 };
+  const s = S.structs.get(id); if (s) return { x: s.x, y: s.y - (s.kind === 'castle' ? 120 : 110) };
+  return null;
+}
+function applySnap(sn, now) {
+  S.snap = sn;
+  const seen = new Set();
+  for (const [id, type, side, li, x, hp, moving, slot] of sn.u) {
+    seen.add(id);
+    let u = S.units.get(id);
+    if (!u) {
+      u = { id, type, side, lane: R.LANES[li], x, px: x, tx: x, t0: now, born: now, hp, max: R.UNITS[type].hp, atk: -1e9, hit: -1e9, slot, seed: Math.random() * 1000 };
+      S.units.set(id, u);
+      const p = unitPos(x, u.lane);
+      setTimeout(() => sfxx.land(type === 'elder' || type === 'rex'), 200);
+      setTimeout(() => { dust(p.x, p.y + 12, 6); if (!reduce) S.shake = Math.max(S.shake, type === 'elder' ? 6 : 3); }, 220);
+    }
+    u.px = u.cur ?? u.x; u.tx = x; u.t0 = now; u.hp = hp; u.moving = moving;
+  }
+  for (const [id, u] of S.units) if (!seen.has(id)) { if (!u.gone) poof(u); S.units.delete(id); }
+  for (const [id, hp, awake] of sn.s) { const s = S.structs.get(id); if (s) { s.hp = hp; s.awake = !!awake; if (hp <= 0) s.dead = true; } }
+  for (const e of sn.ev) onEvent(e, now);
+  syncEnergy(sn.e);
+}
+function poof(u) { burst(u.sx || 0, (u.sy || 0) - 16, '#ffffff', 10, 'spark', 0.7); dust(u.sx || 0, u.sy || 0, 5); }
+function onEvent(e, now) {
+  if (e.k === 'deploy' && e.side === 'b') { const p = unitPos(100 - R.SPAWN_AT, e.lane); portal(p.x, p.y + 10, 'b'); sfxx.whoosh(); }
+  else if (e.k === 'shot') {
+    const a = posOfId(e.from), b = posOfId(e.to); if (!a || !b) return;
+    S.shots.push({ x0: a.x, y0: a.y, x1: b.x, y1: b.y, t0: now, d: e.tower ? 260 : 220, tower: !!e.tower, side: (S.units.get(e.from) || S.structs.get(e.from) || {}).side, to: e.to });
+    const u = S.units.get(e.from); if (u) u.atk = now;
+    if (e.tower) sfxx.zap(); else sfxx.shot();
+  } else if (e.k === 'hit') {
+    const u = S.units.get(e.from); if (u && !e.splash) u.atk = now;
+    later(e.to, now, !!e.crit, e.splash ? 0 : 1);
+  } else if (e.k === 'die') { const u = S.units.get(e.id); if (u) { u.gone = true; poof(u); } }
+  else if (e.k === 'down') {
+    const s = S.structs.get(e.id); if (!s) return;
+    s.dead = true; sfxx.crumble(); dust(s.x, s.y, 24); burst(s.x, s.y - 60, '#ffcf4a', 18, 'star');
+    if (!reduce) S.shake = 14;
+    toast(e.side === 'a' ? (e.kind === 'castle' ? 'Your castle fell!' : 'Your spire fell!') : (e.kind === 'castle' ? 'Castle down!' : 'Spire down!'));
+  } else if (e.k === 'overtime') { bigBanner('Overtime!'); sfxx.overtime(); $('#ot').hidden = false; }
+}
+function later(id, now, crit, sound) {
+  const u = S.units.get(id), s = S.structs.get(id), tgt = u || s; if (!tgt) return;
+  if (u) u.hit = now; else s.hitAt = now;
+  const p = posOfId(id); if (p) burst(p.x, p.y, crit ? '#ffe27a' : '#ffffff', crit ? 8 : 4, 'spark', 0.6);
+  if (sound && now - S.hitSoundAt > 70) { S.hitSoundAt = now; sfxx.hit(!!s || crit); }
+}
+
+/* ---------- drawing ---------- */
+let BG = null;
+function draw(now, dt) {
+  if (!BG) BG = buildBackground();
+  const c = ctx;
+  c.save();
+  if (S.shake > 0.3 && !reduce) { c.translate((Math.random() - 0.5) * S.shake, (Math.random() - 0.5) * S.shake); }
+  S.shake *= Math.pow(0.002, dt / 1000);
+  c.drawImage(BG, 0, 0, W, H);
+  drawWaterfall(c, now, reduce);
+  // bridges glow when it's time to pick one
+  if (S.pane === 'd' && S.window) {
+    const pulse = 0.35 + 0.25 * Math.sin(now / 160);
+    for (const lane of R.LANES) {
+      c.save(); c.globalAlpha = pulse; c.fillStyle = '#ffe27a';
+      c.beginPath(); c.roundRect(X(R.SPAWN_AT) - 30, LANE_Y[lane] - 14, X(68) - X(R.SPAWN_AT) + 40, 50, 18); c.fill();
+      c.globalAlpha = 1; c.font = '700 22px Fredoka, sans-serif'; c.fillStyle = '#3a2200'; c.textAlign = 'center';
+      c.fillText(lane === 'top' ? '▲ TAP TOP BRIDGE' : '▼ TAP BOTTOM BRIDGE', 640, LANE_Y[lane] + 18);
+      c.restore();
+    }
+  }
+  // structures and units, back to front
+  const items = [];
+  for (const s of S.structs.values()) items.push({ y: s.y - (s.kind === 'castle' ? 30 : 0), s });
+  for (const u of S.units.values()) {
+    const k = Math.min(1, (now - u.t0) / (1000 / R.TICK_HZ));
+    u.cur = u.px + (u.tx - u.px) * k;
+    const p = unitPos(u.cur, u.lane), off = R.UNITS[u.type].count > 1 ? (u.slot - 1) * 11 : ((u.id % 3) - 1) * 6;
+    u.sx = p.x + (u.slot ? (u.slot % 2 ? 6 : -6) : 0); u.sy = p.y + 10 + off;
+    items.push({ y: u.sy, u });
+  }
+  items.sort((a, b) => a.y - b.y);
+  for (const it of items) {
+    if (it.s) { const s = it.s; if (s.kind === 'castle') drawCastle(c, s.side, s.x, s.y, s.hp / s.max, s.dead, s.awake, now, s.hitAt); else drawSpire(c, s.side, s.x, s.y, s.hp / s.max, s.dead, now, s.hitAt); continue; }
+    const u = it.u;
+    drawUnit(c, u.type, u.side, u.sx, u.sy, { t: now + u.seed, walk: u.moving ? 1 : 0, atk: now - u.atk, hit: now - u.hit, born: now - u.born, f: u.side === 'a' ? 1 : -1 });
+    if (u.hp < u.max) { const w = u.type === 'elder' ? 46 : 30, top = { beetle: 34, archer: 62, rex: 58, elder: 116 }[u.type]; bar(c, u.side, u.sx, u.sy - top, w, u.hp / u.max); }
+  }
+  // projectiles
+  S.shots = S.shots.filter(p => now - p.t0 < p.d);
+  for (const p of S.shots) {
+    const k = (now - p.t0) / p.d, x = p.x0 + (p.x1 - p.x0) * k, y = p.y0 + (p.y1 - p.y0) * k - Math.sin(k * Math.PI) * (p.tower ? 10 : 30);
+    if (p.tower) { c.fillStyle = p.side === 'a' ? '#bfe0ff' : '#ffd9a8'; c.beginPath(); c.arc(x, y, 6, 0, Math.PI * 2); c.fill(); c.fillStyle = TEAM[p.side || 'a'].main; c.beginPath(); c.arc(x, y, 3.5, 0, Math.PI * 2); c.fill(); }
+    else { const ang = Math.atan2(p.y1 - p.y0 - Math.cos(k * Math.PI) * 30 * Math.PI, p.x1 - p.x0); c.save(); c.translate(x, y); c.rotate(ang); c.strokeStyle = '#d8ffe0'; c.lineWidth = 3; c.beginPath(); c.moveTo(-12, 0); c.lineTo(4, 0); c.stroke(); c.fillStyle = '#5fd47a'; c.beginPath(); c.moveTo(8, 0); c.lineTo(2, -4); c.lineTo(2, 4); c.fill(); c.restore(); }
+  }
+  // particles
+  const f = dt / 1000;
+  S.fx = S.fx.filter(p => (p.life += dt) < p.max);
+  for (const p of S.fx) {
+    if (p.life < 0) continue;
+    const k = p.life / p.max;
+    if (p.k === 'ring') { c.strokeStyle = p.col; c.globalAlpha = 1 - k; c.lineWidth = 6 * (1 - k) + 1; c.beginPath(); c.ellipse(p.x, p.y, p.r0 + (p.r1 - p.r0) * easeOut(k), (p.r0 + (p.r1 - p.r0) * easeOut(k)) * 0.42, 0, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1; continue; }
+    if (p.k === 'flash') { c.globalAlpha = (1 - k) * 0.9; star4(c, p.x, p.y - 40, 26 + 40 * easeOut(k), '#fff6c8', null); c.globalAlpha = (1 - k) * 0.5; c.fillStyle = '#ffe27a'; c.beginPath(); c.arc(p.x, p.y - 30, 30 + 30 * k, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; continue; }
+    p.vy += (p.g || 0) * f; p.x += p.vx * f; p.y += p.vy * f;
+    c.globalAlpha = 1 - k;
+    if (p.k === 'star') star4(c, p.x, p.y, p.s * 2.2, p.col, null);
+    else if (p.k === 'dust') { c.fillStyle = p.col; c.beginPath(); c.arc(p.x, p.y, p.s * (0.6 + k), 0, Math.PI * 2); c.fill(); }
+    else { c.fillStyle = p.col; c.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
+    c.globalAlpha = 1;
+  }
+  c.restore();
+}
+const easeOut = k => 1 - (1 - k) * (1 - k);
+function bar(c, side, x, y, w, frac) {
+  c.fillStyle = 'rgba(10,15,35,.8)'; c.fillRect(x - w / 2 - 1, y - 1, w + 2, 6);
+  c.fillStyle = side === 'a' ? '#4f93ff' : '#ff8a1f'; c.fillRect(x - w / 2, y, w * Math.max(0, frac), 4);
+}
+
+/* ---------- HUD ---------- */
+function hud(now) {
+  const sn = S.snap; if (!sn) return;
+  const t = sn.t, el = $('#clock');
+  el.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  el.parentElement.classList.toggle('hurry', t <= 20);
+  const hpOf = side => { let a = 0; for (const s of S.structs.values()) if (s.side === side) a += Math.max(0, s.hp); return a / R.TOTAL_HP; };
+  $('#youHp').style.width = `${hpOf('a') * 100}%`; $('#foeHp').style.width = `${hpOf('b') * 100}%`;
+  // countdown
+  if (sn.cd > 0) { const n = Math.ceil(sn.cd / 1000); if (S.cdShown !== n) { S.cdShown = n; bigBanner(String(n)); sfxx.countdown(false); } }
+  else if (S.cdShown && S.cdShown > 0 && sn.phase !== 'countdown') { S.cdShown = 0; bigBanner('Riot!'); sfxx.countdown(true); }
+  // timers in the bar
+  if (S.q) $('#qbar').style.width = `${Math.max(0, 100 - (now - S.q.at) / S.q.lim * 100)}%`;
+  if (S.pane === 'd') $('#wbar').style.width = `${Math.max(0, (S.winUntil - now) / S.winLen * 100)}%`;
+  if (S.pane === 'l') $('#lbar').style.width = `${Math.max(0, (S.lockUntil - now) / S.lockLen * 100)}%`;
+}
+
+/* ---------- main loop ---------- */
+let lastT = performance.now();
+function frame(now) {
+  const dt = Math.min(100, now - lastT); lastT = now;
+  while (S.queue.length && S.queue[0].due <= now) applySnap(S.queue.shift().sn, now);
+  draw(now, dt);
+  hud(now);
+  S.frames++; if (now - S.fpsAt > 1000) { S.fps = Math.round(S.frames * 1000 / (now - S.fpsAt)); S.frames = 0; S.fpsAt = now; }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// For automated tests: live state, never the answer
+window.__LANES__ = {
+  get state() {
+    return {
+      phase: S.phase, energy: S.energy, window: S.window, pane: S.pane, fps: S.fps, clock: S.snap && S.snap.t,
+      qid: S.q && S.q.qid, units: [...S.units.values()].map(u => ({ id: u.id, type: u.type, side: u.side, lane: u.lane, x: u.tx, hp: u.hp })),
+      towers: [...S.structs.values()].map(s => ({ id: s.id, side: s.side, kind: s.kind, lane: s.lane, hp: s.hp })),
+      result: S.result || null,
+    };
+  },
+};
+
+/* ---------- network ---------- */
+const sock = io('/lane', { transports: ['websocket', 'polling'] });
+sock.on('lane:snap', sn => { S.queue.push({ due: performance.now() + INTERP, sn }); if (S.queue.length > 12) S.queue.splice(0, S.queue.length - 12); });
+sock.on('lane:q', m => { if (S.phase === 'live') { S.window = false; syncCards(); renderQuestion(m); } });
+sock.on('lane:result', onResult);
+sock.on('lane:window', m => { if (!m.open) { S.window = false; syncCards(); waiting(); } });
+sock.on('lane:overtime', () => {});
+sock.on('lane:end', showEnd);
+sock.on('disconnect', () => { if (S.phase === 'live') $('#net').hidden = false; });
+sock.on('connect', () => {
+  if (S.phase !== 'live' || !S.match) return;
+  sock.emit('lane:resume', { id: S.match.id, key: S.match.key }, r => {
+    $('#net').hidden = true;
+    if (!r || !r.ok) { toast('That battle ended.'); return backToLobby(); }
+    if (r.q) renderQuestion(r.q);
+  });
+});
+
+/* ---------- lobby ---------- */
+let INFO = null;
+async function lobby() {
+  S.phase = 'lobby'; box.className = 'lobby' + (reduce ? ' reduce' : '');
+  $('#lobby').hidden = false; $('#end').hidden = true; $('#menu').hidden = true;
+  if (typeof AUTH !== 'undefined') await AUTH.ready;
+  const needSign = typeof AUTH !== 'undefined' && AUTH.mode === 'clerk' && !signedIn();
+  $('#signin').hidden = !needSign; $('#setup').hidden = needSign;
+  if (needSign) return;
+  if (!INFO) { try { INFO = await fetch('/api/lane/info').then(r => r.json()); } catch (e) { $('#lerr').textContent = 'Could not reach the server. Check your connection.'; return; } }
+  const chips = (el, list, cur, key) => {
+    el.innerHTML = list.map(x => `<button role="radio" aria-checked="${x.id === cur}" data-id="${x.id}">${escHtml(x.name)}</button>`).join('');
+    for (const b of el.children) b.onclick = () => { S.setup[key] = b.dataset.id; store('kr-' + key, b.dataset.id); for (const o of el.children) o.setAttribute('aria-checked', String(o === b)); };
+  };
+  if (!INFO.subjects.some(s => s.id === S.setup.subject)) S.setup.subject = 'math';
+  chips($('#subj'), INFO.subjects, S.setup.subject, 'subject');
+  chips($('#bots'), INFO.bots, S.setup.bot, 'bot');
+  if (SCENE && !S.sceneRan) { S.sceneRan = true; start(); }
+}
+const escHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+$('#signB').onclick = () => { if (typeof openSignIn === 'function') openSignIn(); };
+window.onAuthChange = () => { if (S.phase === 'lobby') lobby(); };
+$('#goB').onclick = () => start();
+
+async function start() {
+  wake(); $('#lerr').textContent = ''; $('#goB').disabled = true;
+  try {
+    const head = typeof authHeader === 'function' ? await authHeader() : {};
+    const r = await fetch('/api/lane/ticket', { method: 'POST', headers: { 'content-type': 'application/json', ...head }, body: '{}' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Could not start a battle.');
+    const res = await new Promise(ok => sock.emit('lane:start', { ticket: j.ticket, subject: S.setup.subject, bot: S.setup.bot, scene: SCENE }, ok));
+    if (!res || !res.ok) throw new Error((res && res.err) || 'Could not start a battle.');
+    S.match = res; S.result = null;
+    resetBattle();
+    $('#foeN').textContent = res.foe; $('#youN').textContent = 'You';
+    S.phase = 'live'; box.className = reduce ? 'reduce' : '';
+    $('#lobby').hidden = true; $('#end').hidden = true;
+    waiting(`Studying: ${res.subject}. Get ready…`);
+    if (SND.music) musicStart();
+  } catch (e) { $('#lerr').textContent = e.message; }
+  $('#goB').disabled = false;
+}
+function resetBattle() {
+  S.units.clear(); S.fx = []; S.shots = []; S.queue = []; S.snap = null; S.window = false; S.q = null; S.cdShown = null; lastE = -1;
+  for (const [id, s] of STRUCTS) S.structs.set(id, { ...s, id, hp: s.max, awake: false, dead: false, hitAt: 0 });
+  $('#ot').hidden = true; syncEnergy(R.ENERGY_START); syncCards();
+}
+function backToLobby() { sock.emit('lane:leave'); musicStop(); duck(false); S.match = null; resetBattle(); lobby(); }
+
+/* ---------- menu ---------- */
+$('#menuB').onclick = () => { $('#menu').hidden = false; $('#resumeB').focus(); };
+$('#resumeB').onclick = () => { $('#menu').hidden = true; };
+$('#quitB').onclick = () => { $('#menu').hidden = true; backToLobby(); };
+
+/* ---------- after the battle ---------- */
+function showEnd(r) {
+  // let the last explosions play
+  setTimeout(() => {
+    S.phase = 'over'; S.result = r; S.window = false; S.q = null; syncCards(); duck(false);
+    box.className = 'over' + (reduce ? ' reduce' : '');
+    const title = { win: 'Victory!', loss: 'Defeat', draw: 'Draw!' }[r.result];
+    $('#endT').innerHTML = `<span class="star">✦</span> ${title} <span class="star">✦</span>`;
+    const why = r.reason === 'castle' ? (r.result === 'win' ? 'You knocked down the castle!' : 'Your castle fell. Rematch?') : r.result === 'draw' ? 'Even after overtime. So close!' : `Time! Tower damage: you ${r.you.damage}%, ${escHtml(r.foe.name)} ${r.foe.damage}%.`;
+    $('#endSub').innerHTML = `${why}<br><b style="color:var(--gold)">+${r.trophies} practice trophies</b> <span style="opacity:.75">(practice rounds aren't saved yet)</span>`;
+    $('#endStats').innerHTML = [[r.you.right, 'right answers'], [r.you.best, 'best streak'], [r.you.deployed, 'units sent'], [`${r.you.damage}%`, 'tower damage']].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
+    $('#revB').textContent = r.review.length ? `Review (${r.review.length})` : 'Review';
+    $('#revB').disabled = !r.review.length;
+    $('#review').hidden = true;
+    $('#review').innerHTML = r.review.map(m => `<div class="rv"><div class="rq">${m.prompt} ${m.show ? `<span>${m.show}</span>` : ''}</div><div class="ra">Answer: ${m.correct}</div>${m.why ? `<div class="rw">${m.why}</div>` : ''}${m.steps && m.steps.length ? `<ol>${m.steps.map(s => `<li>${s}</li>`).join('')}</ol>` : ''}</div>`).join('');
+    $('#end').hidden = false;
+    if (r.result === 'win') { sfxx.fanfare(); for (let i = 0; i < 4; i++) setTimeout(() => burst(300 + Math.random() * 680, 200 + Math.random() * 200, '#ffcf4a', 24, 'star', 1.4), i * 250); } else sfxx.sad();
+    musicStop();
+    if (SCENE === 'review') revealReview();
+  }, r.scene === 'review' ? 0 : 1400);
+}
+function revealReview() { $('#review').hidden = false; $('#review').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); }
+$('#revB').onclick = revealReview;
+$('#againB').onclick = () => start();
+$('#backB').onclick = () => backToLobby();
+
+lobby();

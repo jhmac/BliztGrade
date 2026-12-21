@@ -58,6 +58,7 @@ ctx.progress = require('./src/progress')(ctx);
 ctx.packs = require('./src/packs')(ctx);
 ctx.leagues = require('./src/league')(ctx);
 ctx.game = require('./src/game')(ctx);
+ctx.lane = require('./src/lane')(ctx); // Kingdom Riot (second game)
 require('./src/routes')(ctx);
 }
 
