@@ -63,10 +63,10 @@ module.exports = function routes(ctx) {
       const L = await lg.get(code); if (!L) continue;
       for (const p of L.players.filter(x => x.user === uid || (L.owner === uid && x.id === L.ownerPlayer))) {
         const live = L.games.some(g => (g.a === p.id || g.b === p.id) && ctx.game.isLive(g.id));
-        if (!L.locked && !live && p.id !== L.ownerPlayer) {
+        if (!L.locked && !live && !ctx.seasons.has(L) && p.id !== L.ownerPlayer) {
           L.players = L.players.filter(x => x !== p); L.games = L.games.filter(g => g.a !== p.id && g.b !== p.id); removed++;
         } else {
-          p.name = 'Former player'; p.user = null; p.token = tok(); p.av = cleanAvatar({}); delete p.cats; delete p.practice; anonymized++;
+          p.name = 'Former player'; p.user = null; p.token = tok(); p.av = cleanAvatar({}); p.gone = true; delete p.cats; delete p.practice; delete p.learning; anonymized++;
         }
       }
       if (L.owner === uid) { L.owner = null; L.admin = tok(); }
@@ -143,6 +143,13 @@ module.exports = function routes(ctx) {
     if (!Number.isFinite(req.body.at)) return bad(res, 'Pick a date and time');
     g.at = req.body.at; changed(req.L); res.json({ ok: true });
   });
+  // Weekly seasons for the other games (src/seasons.js)
+  app.post('/api/league/:code/season/:game/:action(start|stop)', load('admin'), (req, res) => {
+    const { game, action } = req.params;
+    const e = action === 'start' ? ctx.seasons.start(req.L, game, (req.body || {}).weeks) : ctx.seasons.stop(req.L, game);
+    if (e) return bad(res, e);
+    changed(req.L); res.json({ ok: true });
+  });
   app.post('/api/league/:code/settings', load('admin'), (req, res) => {
     const L = req.L, s = req.body.settings || {};
     if (s.name != null) L.name = clean(s.name, 30) || L.name;
@@ -161,6 +168,7 @@ module.exports = function routes(ctx) {
     const L = req.L, p = L.players.find(x => x.id === req.params.pid);
     if (!p) return bad(res, 'No such player');
     if (L.locked) return bad(res, 'Reset the schedule before removing players');
+    if (ctx.seasons.running(L)) return bad(res, 'End the season before removing players');
     if (p === L.players[0]) return bad(res, 'The commissioner can\'t be removed');
     L.players = L.players.filter(x => x !== p); L.games = L.games.filter(g => g.a !== p.id && g.b !== p.id);
     changed(L); res.json({ ok: true });

@@ -60,6 +60,7 @@ Quotient: the answer to a division problem
 
 - `server.js`: starts everything.
 - `src/league.js`: standings, schedule, playoffs, forfeits.
+- `src/seasons.js`: weekly seasons for every game except football.
 - `src/game.js`: live games (plays, timing, pausing, watchers, chat).
 - `src/routes.js`: league API.
 - `src/packs.js`: study uploads.
@@ -94,6 +95,18 @@ Test scenes: `/lane/?scene=deploy`, `overtime`, `lowend`, `victory`, `review`. `
 5. Anyone not there 10 minutes after kickoff forfeits. If neither shows, it's a loss for both. The player who did show can still play the computer for practice.
 6. After the rounds, the top 2, 4 or 8 (the commissioner picks) play a seeded bracket. Playoff games use a shorter clock: quarterfinals 3 seconds less, semifinals 5 less, the championship 8 less.
 7. The commissioner can move any unplayed game, or tap **Play now** if both kids are ready early.
+
+## Leagues for each game
+
+A friends league has a tab for each game. Football keeps its schedule and playoffs. Every other game runs a **weekly season** with the same invited players:
+
+- The commissioner starts a season of 1 to 12 weeks. Each week, players are paired by subject mastery.
+- Everyone plays on their own time. A player's best 3 battles that week add up, and the higher total wins the matchup. If neither plays, both take a loss.
+- League battles use the league's subjects and the same rival for everyone. The server picks both, so test scenes and easier rivals can't be used to win trophies.
+- Answers count toward the same private mastery divisions (Rookie to Legend) as football.
+- Seasons don't exist in school mode.
+
+To add a game, list it in `GAMES` in `src/seasons.js`, then have its server code call `ctx.seasons.source()` when a league player starts (see `src/lane.js`). The league page picks up the new tab by itself.
 
 ## Head-to-head scoring
 

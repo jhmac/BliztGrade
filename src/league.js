@@ -172,6 +172,7 @@ module.exports = function leagues(ctx) {
       if (room) ctx.game.close(room, 'forfeit');
     }
     if (maybePlayoffs(L)) changed = true;
+    if (ctx.seasons?.tick(L)) changed = true;
     if (changed) { save(L); ctx.emitLeague(L); }
     return changed;
   }
@@ -211,6 +212,7 @@ module.exports = function leagues(ctx) {
         const live = ctx.game.liveInfo(g.id);
         return { id: g.id, round: g.round, minutes:g.minutes, subject:g.subject, kind: g.kind, stage: g.stage, slot: g.slot, a: g.a, b: g.b, at: g.at, seedA: g.seedA, seedB: g.seedB, status: live ? 'live' : g.status, sa: g.sa, sb: g.sb, w: g.w, recap: g.recap || null, challenge: g.challenge || null, live };
       }),
+      seasons: ctx.seasons?.view(L, me) || [],
       packs: L.packMeta, standings: standings(L), me: me ? me.id : null, isAdmin: !!isAdmin, now: Date.now(),
     };
   }

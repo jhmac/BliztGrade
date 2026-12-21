@@ -131,6 +131,7 @@ function renderHub(){const me=pl(LG.me),now=Date.now(),n=LG.players.length,full=
   if(g.challenge==='pending'&&g.b===LG.me)top+=`<div class="card chal">${pav(op)}<div><b>${pname(op)} invited you · ${studyLabel(g)}</b><p class="note">Your answers earn XP. Standings stay the same.</p><div class="row"><button class="btn go" data-a="lg-chyes" data-v="${g.id}">Accept</button><button class="btn dk" data-a="lg-chno" data-v="${g.id}">No thanks</button></div></div></div>`;
   else if(g.challenge==='pending')top+=`<div class="card chal"><div>Waiting for <b>${pname(op)}</b> to accept · ${studyLabel(g)}…<div class="row"><button class="btn dk sm" data-a="lg-chcancel" data-v="${g.id}">Cancel</button></div></div></div>`;
   else top+=`<div class="card chal"><div><b>Exhibition vs ${pname(op)}</b>${g.status==='live'?' is LIVE':''}<div class="row"><button class="btn go" data-a="lg-game" data-v="${g.id}">Go to the game</button></div></div></div>`}
+ const chal=top; // challenges show on every game's tab
  if(LG.champion)top+=`<div class="card champ">${pav(LG.champion,'av lg')}<b>${pname(LG.champion)} (${esc(TM[pl(LG.champion).team].n)}) are league champions!</b></div>`;
  if(!LG.locked){const t=new Date(now+864e5),ds=`${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`;
   top+=`<div class="card"><h3 class="h3">Players (${n})</h3><div class="chips2">${LG.players.map(p=>`<span>${avImg(p.team,p.av,'av xs')}${esc(p.name)}${A&&p.id!==LG.players[0].id?`<button class="lnk" data-a="lg-kick" data-v="${p.id}" aria-label="Remove ${esc(p.name)}">×</button>`:''}</span>`).join('')}</div>
@@ -176,7 +177,7 @@ function renderHub(){const me=pl(LG.me),now=Date.now(),n=LG.players.length,full=
   ${(LG.packs||[]).length?`<div class="lab">Remove study material</div><div class="row">${LG.packs.map(p=>`<button class="tog" data-a="lg-packdel" data-v="${p.id}">✕ ${esc(p.subject)} · ${esc(p.title)}</button>`).join('')}</div>`:''}
   <p class="note" id="terr" aria-live="polite"></p></details>`:'';
  P.innerHTML=`<h2>${esc(LG.name)}</h2><div class="invite">Invite code <b class="ps">${LG.code}</b><button class="btn dk sm" data-a="lg-copy">Copy invite link</button><span class="note" id="cpn" aria-live="polite"></span></div>
- ${trainingCard()}${top}${onH}${liveH}${meCard}${potw()}${stand}${bracketHTML()}${lead}${sched}${study}${scout}${tools}
+ ${gameTabs()}${trainingCard()}${hubGame()?chal+seasonPage(hubGame())+meCard+study:`${top}${onH}${liveH}${meCard}${potw()}${stand}${bracketHTML()}${lead}${sched}${study}${scout}${tools}`}
  <div class="row" style="margin-top:16px"><button class="btn dk" data-a="lg-ics">Add my games to calendar</button><button class="btn dk" data-a="lg-md">Copy results</button><button class="btn dk" data-a="lg-device">Play on another device</button></div>
  <div class="row"><button class="btn dk" data-a="pb">Playbook</button><button class="btn dk" data-a="lg-home">All leagues</button><button class="btn dk" data-a="lg-forget" data-v="${LG.code}">Remove from this device</button></div><div id="devbox"></div>`}
 async function lgSched(){const[y,mo,d]=$('#sd').value.split('-').map(Number),[h,mi]=$('#stm').value.split(':').map(Number),R0=+$('#srd').value;
