@@ -23,6 +23,7 @@
   </header>
   <div id="banner" aria-live="assertive"></div>
   <button id="menuB" class="corner" aria-label="Menu">☰</button>
+  <button id="heroB" class="hero" aria-label="Hero power" disabled><canvas width="88" height="88"></canvas><span class="hn" id="heroN"></span><span class="pips" id="heroPips"><i></i><i></i><i></i></span></button>
 
   <!-- Bottom: energy, the question (or the deploy choice), and the unit cards -->
   <section id="bar" aria-label="Question and units">
@@ -48,15 +49,27 @@
   </section>
 
   <!-- Before the battle -->
-  <section id="lobby" class="sheet">
+  <section id="lobby" class="sheet wide">
     <h1><span class="star" aria-hidden="true">✦</span> <span id="title">Kingdom Riot</span> <span class="star" aria-hidden="true">✦</span></h1>
     <p class="tag">Answer right to power your castle. Send units over the bridges. Knock down the rival's castle.</p>
     <div id="signin" hidden><p>Sign in with your Blitz Grade account to play.</p><button class="big go" id="signB">Sign in</button></div>
     <div id="setup">
-      <div class="lab">What are you studying?</div>
-      <div id="subj" class="chips" role="radiogroup" aria-label="Study subject"></div>
-      <div class="lab">Practice rival</div>
-      <div id="bots" class="chips" role="radiogroup" aria-label="Practice rival"></div>
+      <div class="cols">
+        <div>
+          <div class="lab">What are you studying?</div>
+          <div id="subj" class="chips" role="radiogroup" aria-label="Study subject"></div>
+          <div class="lab">Practice rival</div>
+          <div id="bots" class="chips" role="radiogroup" aria-label="Practice rival"></div>
+        </div>
+        <div>
+          <div class="lab">Your hero</div>
+          <div id="heroes" class="heroes" role="radiogroup" aria-label="Hero"></div>
+          <div class="lab">Your 4 units <span class="hint" id="deckN"></span></div>
+          <div id="deck" class="deckpick" role="group" aria-label="Pick 4 units"></div>
+          <div class="lab">World <span class="hint">(just the look)</span></div>
+          <div id="worlds" class="chips" role="radiogroup" aria-label="World"></div>
+        </div>
+      </div>
       <div class="row"><button class="big go" id="goB">Battle!</button></div>
       <ul class="how">
         <li><b>Right answer</b> = energy. Fast and right = a bonus.</li>

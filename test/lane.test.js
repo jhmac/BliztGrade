@@ -180,3 +180,71 @@ test('server: a practice battle over sockets (start, question, answer, deploy)',
     assert.strictEqual(d.ok, false);
   }
 });
+
+test('decks: pick 4 different units; bad decks fall back to the starter deck', () => {
+  assert.deepStrictEqual(SIM.cleanDeck(RULES, ['koi', 'mender', 'beetle', 'elder']), ['koi', 'mender', 'beetle', 'elder']);
+  assert.deepStrictEqual(SIM.cleanDeck(RULES, ['koi', 'koi', 'beetle', 'elder']), RULES.DECK, 'no doubles');
+  assert.deepStrictEqual(SIM.cleanDeck(RULES, ['koi', 'dragon', 'beetle', 'elder']), RULES.DECK, 'no made-up units');
+  const m = human({ scene: 'deploy', sides: { a: { kind: 'human', deck: ['koi', 'mender', 'beetle', 'elder'] }, b: { kind: 'bot' } } });
+  run(m, RULES.COUNTDOWN_SEC * 1000 + 50);
+  SIM.answer(m, 'a', m.p.a.qid, 1, 6000);
+  assert.strictEqual(SIM.deploy(m, 'a', 'archer', 'top').ok, false, 'only units in your deck');
+  assert.ok(SIM.deploy(m, 'a', 'koi', 'top').ok);
+});
+
+test('flyers: ground fighters cannot hit a Koi Dragon, archers can', () => {
+  const m = human(); m.p.b.bot.idle = true; m.p.a.bot = null;
+  run(m, RULES.COUNTDOWN_SEC * 1000 + 50);
+  m.units = [];
+  const fakeSpawn = (side, type, x) => { const U = RULES.UNITS[type]; const u = { id: m.nextId++, type, side, lane: 'top', x, hp: U.hp, max: U.hp, cd: 0, role: U.role, flying: !!U.flying, slot: 0 }; m.units.push(u); return u; };
+  const koi = fakeSpawn('b', 'koi', 50), beetle = fakeSpawn('a', 'beetle', 49);
+  koi.hp = koi.max = 1e6; // keep it alive so we can watch who hits it
+  for (let i = 0; i < 20; i++) SIM.step(m, 50);
+  assert.strictEqual(koi.hp, 1e6, 'beetles cannot reach a flyer');
+  assert.ok(beetle.hp < RULES.UNITS.beetle.hp, 'but the flyer can hit beetles');
+  const archer = fakeSpawn('a', 'archer', 40);
+  for (let i = 0; i < 40; i++) SIM.step(m, 50);
+  assert.ok(koi.hp < 1e6, 'archers shoot flyers');
+  assert.ok(archer);
+});
+
+test('menders heal hurt friends and stay behind', () => {
+  const m = human(); m.p.b.bot.idle = true;
+  run(m, RULES.COUNTDOWN_SEC * 1000 + 50);
+  m.units = [];
+  const mk = (type, x) => { const U = RULES.UNITS[type]; const u = { id: m.nextId++, type, side: 'a', lane: 'bottom', x, hp: U.hp, max: U.hp, cd: 0, role: U.role, slot: 0 }; m.units.push(u); return u; };
+  const tank = mk('elder', 30), mend = mk('mender', 27);
+  tank.hp = 500;
+  for (let i = 0; i < 40; i++) SIM.step(m, 50);
+  assert.ok(tank.hp > 500, 'the tank got healed');
+  assert.ok(mend.x < tank.x, 'the mender stays behind the tank');
+});
+
+test('heroes: the power charges after 3 right in a row and each power works', () => {
+  const setup = hero => { const m = human({ sides: { a: { kind: 'human', hero }, b: { kind: 'bot' } } }); m.p.b.bot.idle = true; run(m, RULES.COUNTDOWN_SEC * 1000 + 50); return m; };
+  const right = m => { const P = m.p.a; P.q.at = m.time - 8000; const r = SIM.answer(m, 'a', P.qid, 1, 8000); SIM.closeWindow(m, 'a'); run(m, 800); return r; };
+  const wrong = m => { const P = m.p.a; P.q.at = m.time - 8000; const r = SIM.answer(m, 'a', P.qid, 0, 8000); run(m, 6000); return r; };
+  // charging
+  let m = setup('sol');
+  assert.strictEqual(SIM.usePower(m, 'a').ok, false, 'not charged at the start');
+  right(m); right(m); assert.strictEqual(m.p.a.charged, false);
+  right(m); assert.strictEqual(m.p.a.charged, true, 'charged after 3 in a row');
+  m.p.a.energy = 1; SIM.usePower(m, 'a');
+  assert.ok(Math.abs(m.p.a.energy - (1 + RULES.SURGE_ENERGY)) < 0.2, 'Energy Surge adds energy');
+  assert.strictEqual(m.p.a.charged, false, 'used up');
+  // a miss resets the run
+  m = setup('sol'); right(m); right(m); wrong(m); right(m); assert.strictEqual(m.p.a.charged, false);
+  // shield
+  m = setup('kaia'); right(m); right(m); right(m); SIM.usePower(m, 'a');
+  const r = wrong(m);
+  assert.ok(r.shielded && m.p.a.ans.streak === 3, 'Answer Shield forgives a miss and keeps the streak');
+  assert.ok(r.lock < RULES.LOCKOUT_SEC * 1000, 'no full lockout');
+  // double
+  m = setup('bramble'); right(m); right(m); right(m); SIM.usePower(m, 'a');
+  m.p.a.energy = 0; const d = right(m);
+  assert.ok(d.doubled && d.gain === RULES.ENERGY_CORRECT * 2, 'Double Strike doubles the next right answer');
+  // warp
+  m = setup('zephyr'); right(m); right(m); right(m);
+  const lim0 = m.p.a.q.lim; SIM.usePower(m, 'a');
+  assert.strictEqual(m.p.a.q.lim, lim0 + RULES.WARP_EXTRA_SEC * 1000, 'Time Warp adds time to the question on screen');
+});

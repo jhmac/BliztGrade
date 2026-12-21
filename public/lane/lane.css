@@ -121,6 +121,29 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 #review .def{display:inline}
 #net{position:absolute;left:50%;top:110px;transform:translateX(-50%);background:#000c;border:2px solid var(--gold);padding:10px 20px;border-radius:14px;font:600 18px Lexend}
 
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:26px;text-align:left}
+.cols .lab{text-align:left}.cols .chips{justify-content:flex-start}
+.hint{text-transform:none;letter-spacing:0;font-weight:400;opacity:.75;color:#fff}
+.heroes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.heroes button{min-height:62px;border-radius:14px;border:3px solid #ffffff33;background:#ffffff10;text-align:left;padding:6px 10px;display:flex;gap:8px;align-items:center}
+.heroes button canvas{width:40px;height:40px;flex:none}
+.heroes button b{display:block;font:700 18px Fredoka}.heroes button small{display:block;font:400 12px/1.2 Lexend;opacity:.85}
+.heroes button[aria-checked=true]{border-color:var(--gold);background:#ffcf4a22}
+.deckpick{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.deckpick button{border-radius:12px;border:3px solid #ffffff33;background:#ffffff10;padding:4px 2px;display:flex;flex-direction:column;align-items:center;min-height:96px;position:relative}
+.deckpick button canvas{width:56px;height:56px}
+.deckpick button b{font:700 13px/1.1 Fredoka}.deckpick button i{position:absolute;top:2px;left:4px;font:700 13px Fredoka;font-style:normal;color:var(--gold)}
+.deckpick button[aria-pressed=true]{border-color:var(--gold);background:#ffcf4a26;box-shadow:0 0 0 2px var(--gold)}
+.sheet.wide{width:1180px}
+.hero{position:absolute;left:16px;bottom:214px;width:104px;height:120px;border-radius:20px;border:4px solid #8a7a52;background:linear-gradient(#2c3b63,#1a2442);display:flex;flex-direction:column;align-items:center;padding:4px;box-shadow:0 5px 0 #0008}
+.hero canvas{width:62px;height:62px}
+.hero .hn{font:700 13px/1.1 Fredoka;text-align:center}
+.hero .pips{display:flex;gap:5px;margin-top:3px}.hero .pips i{width:12px;height:12px;border-radius:50%;background:#0b1226;border:2px solid #ffffff44}.hero .pips i.on{background:var(--gold);border-color:#fff}
+.hero.ready{border-color:var(--gold);box-shadow:0 0 0 3px #fff8,0 0 30px #ffcf4acc;animation:ready 1s ease-in-out infinite}
+.hero.active{border-color:#7affe0}
+@keyframes ready{50%{transform:scale(1.06)}}
+#box.lobby .hero,#box.over .hero{display:none}
+
 /* Lobby / end: hide the battle UI */
 #box.lobby #bar,#box.lobby #hud,#box.lobby .corner,#box.over #bar,#box.over .corner{display:none}
 #box.reduce #banner.on{animation:none;opacity:1}

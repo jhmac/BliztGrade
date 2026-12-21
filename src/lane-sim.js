@@ -8,6 +8,17 @@ const other = s => (s === 'a' ? 'b' : 'a');
 const dirOf = s => (s === 'a' ? 1 : -1);
 const posFor = (side, x) => (side === 'a' ? x : 100 - x);
 
+// A deck is 4 different units. Bots get a random one; anyone else who sends a bad deck gets the starter deck.
+function cleanDeck(R, deck, rng) {
+  const all = Object.keys(R.UNITS);
+  if (Array.isArray(deck)) {
+    const d = [...new Set(deck.filter(t => typeof t === 'string' && R.UNITS[t]))];
+    if (d.length === R.DECK_SIZE) return d;
+  }
+  if (rng) { const pool = all.slice(); const d = []; while (d.length < R.DECK_SIZE && pool.length) d.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]); return d; }
+  return R.DECK.slice();
+}
+
 function createMatch(opts = {}) {
   const R = opts.rules || RULES;
   const rng = opts.rng || Math.random;
@@ -28,6 +39,9 @@ function createMatch(opts = {}) {
       energy: R.ENERGY_START, tier: 'easy', ans: ANS.tracker(),
       q: null, qid: 0, window: null, lockUntil: 0, nextQAt: null,
       missed: [], deployed: {}, deployCount: 0,
+      deck: cleanDeck(R, o.deck, o.kind === 'bot' ? rng : null),
+      hero: R.HEROES[o.hero] ? o.hero : (o.kind === 'bot' ? Object.keys(R.HEROES)[Math.floor(rng() * Object.keys(R.HEROES).length)] : null),
+      charged: false, heroRun: 0, shield: false, double: false, warpUntil: 0, powersUsed: 0,
       bot: o.kind === 'bot' ? { level: o.level || 'normal', answerAt: null, willBeRight: false, actAt: null } : null,
     };
   }
@@ -60,7 +74,7 @@ const send = (m, side, ev, data) => { if (m.p[side].kind === 'human') m.out.push
 const evt = (m, e) => m.events.push(e);
 
 /* ---------- questions ---------- */
-function limitFor(m, q) { return m.R.QUESTION_SEC * 1000 * (q && q.kind === 'ord' ? 2 : 1); }
+function limitFor(m, q, P) { return (m.R.QUESTION_SEC * (q && q.kind === 'ord' ? 2 : 1) + (P && m.time < P.warpUntil ? m.R.WARP_EXTRA_SEC : 0)) * 1000; }
 
 function ask(m, side) {
   const P = m.p[side]; if (m.over) return;
@@ -68,13 +82,13 @@ function ask(m, side) {
   if (P.kind === 'bot') {
     const B = m.R.BOT[P.bot.level], think = B.think[0] + m.rng() * (B.think[1] - B.think[0]);
     const tierAdj = (B.tierBoost ?? 0.1) * ({ easy: 1, med: 0, hard: -1 }[P.tier] || 0);
-    P.q = { qid: P.qid, at: m.time, lim: m.R.QUESTION_SEC * 1000 };
+    P.q = { qid: P.qid, at: m.time, lim: limitFor(m, null, P) };
     P.bot.answerAt = m.time + Math.min(think * 1000, P.q.lim - 200);
     P.bot.willBeRight = m.rng() < B.accuracy + tierAdj;
     return;
   }
   const q = m.makeQuestion(side, P.tier);
-  P.q = { qid: P.qid, q, at: m.time, lim: limitFor(m, q) };
+  P.q = { qid: P.qid, q, at: m.time, lim: limitFor(m, q, P) };
   send(m, side, 'q', { qid: P.qid, lim: P.q.lim, tier: P.tier });
 }
 
@@ -88,15 +102,23 @@ function answer(m, side, qid, ans, clientMs, botRight) {
   let r;
   if (P.kind === 'bot') r = { ok: !!botRight, ms: Math.min(serverMs, Q.lim), timeout: false, fast: !!botRight && serverMs <= Q.lim * R.FAST_FRACTION };
   else r = ANS.grade({ q: Q.q, ans, clientMs, serverMs, limMs: Q.lim, lagMs: R.ANSWER_LAG_MS, fastFraction: R.FAST_FRACTION });
+  // Answer Shield: a wrong answer is forgiven (no pause, streak kept), but still goes in the review
+  const shielded = !r.ok && P.shield;
+  const keepStreak = P.ans.streak;
   ANS.record(P.ans, r, R.ADAPT_WINDOW);
+  if (shielded) { P.shield = false; P.ans.streak = keepStreak; }
   P.q = null;
   const mult = m.ot ? R.OVERTIME_ENERGY_MULT : 1;
-  let gain = 0, lock = 0, guess = false;
+  let gain = 0, lock = 0, guess = false, doubled = false;
   if (r.ok) {
     P.guessRun = 0;
     gain = (R.ENERGY_CORRECT + (r.fast ? R.ENERGY_FAST_BONUS : 0)) * mult;
+    if (P.double) { P.double = false; doubled = true; gain *= 2; }
     P.energy = Math.min(R.ENERGY_MAX, P.energy + gain);
     P.window = { until: m.time + R.DEPLOY_WINDOW_SEC * 1000, used: 0 };
+  } else if (shielded) {
+    P.lockUntil = m.time + R.NEXT_QUESTION_DELAY_MS + 600;
+    lock = P.lockUntil - m.time;
   } else {
     gain = R.ENERGY_WRONG * mult;
     P.energy = Math.min(R.ENERGY_MAX, P.energy + gain);
@@ -108,7 +130,12 @@ function answer(m, side, qid, ans, clientMs, botRight) {
     P.lockUntil = m.time + lock;
   }
   P.tier = ANS.tierFor(P.ans, R.ADAPT_UP, R.ADAPT_DOWN, P.tier);
-  const msg = { qid, ok: r.ok, fast: r.fast, timeout: r.timeout, gain, streak: P.ans.streak, energy: P.energy, window: r.ok ? R.DEPLOY_WINDOW_SEC * 1000 : 0, lock, guess };
+  // Hero power: charges after a run of right answers
+  if (P.hero) {
+    if (r.ok) P.heroRun++; else if (!shielded) P.heroRun = 0;
+    if (!P.charged && P.heroRun >= R.HERO_CHARGE_STREAK) { P.charged = true; P.heroRun = 0; send(m, side, 'hero', { charged: true }); evt(m, { k: 'charged', side }); }
+  }
+  const msg = { qid, ok: r.ok, fast: r.fast, timeout: r.timeout, gain, streak: P.ans.streak, energy: P.energy, window: r.ok ? R.DEPLOY_WINDOW_SEC * 1000 : 0, lock, guess, shielded, doubled };
   if (!r.ok && Q.q) {
     const rv = ANS.reveal(Q.q);
     Object.assign(msg, rv);
@@ -117,6 +144,24 @@ function answer(m, side, qid, ans, clientMs, botRight) {
   send(m, side, 'result', msg);
   evt(m, { k: 'ans', side, ok: r.ok, fast: r.fast });
   return msg;
+}
+
+// Use the hero's power once it is charged
+function usePower(m, side) {
+  const R = m.R, P = m.p[side];
+  if (m.over || m.phase === 'countdown' || !P.hero || !P.charged) return { ok: false, err: 'Not charged yet' };
+  const power = R.HEROES[P.hero].power;
+  P.charged = false; P.powersUsed++;
+  if (power === 'shield') P.shield = true;
+  else if (power === 'double') P.double = true;
+  else if (power === 'warp') {
+    P.warpUntil = m.time + R.WARP_LASTS_SEC * 1000;
+    if (P.q) P.q.lim += R.WARP_EXTRA_SEC * 1000; // the question on screen gets the extra time too
+  } else if (power === 'surge') P.energy = Math.min(R.ENERGY_MAX, P.energy + R.SURGE_ENERGY);
+  evt(m, { k: 'power', side, power });
+  const out = { ok: true, power, energy: P.energy, lim: P.q ? P.q.lim : null };
+  send(m, side, 'hero', { charged: false, used: power, lim: out.lim });
+  return out;
 }
 
 // Close the deploy window (player tapped "Next question" or "Save energy")
@@ -130,7 +175,7 @@ function closeWindow(m, side) {
 function deploy(m, side, type, lane) {
   const R = m.R, P = m.p[side], U = R.UNITS[type];
   if (m.over || m.phase === 'countdown') return { ok: false, err: 'Not yet' };
-  if (!U || !R.DECK.includes(type)) return { ok: false, err: 'Unknown unit' };
+  if (!U || !P.deck.includes(type)) return { ok: false, err: 'That unit isn\'t in your deck' };
   if (!R.LANES.includes(lane)) return { ok: false, err: 'Pick a bridge' };
   if (!P.window || m.time > P.window.until) return { ok: false, err: 'Answer a question first' };
   if (P.energy + 1e-9 < U.cost) return { ok: false, err: 'Not enough energy' };
@@ -141,7 +186,7 @@ function deploy(m, side, type, lane) {
   for (let i = 0; i < U.count; i++) ids.push(spawn(m, side, type, lane, i, U.count));
   evt(m, { k: 'deploy', side, type, lane, ids });
   // Out of energy for anything? The window closes on its own and the next question comes.
-  const cheapest = Math.min(...R.DECK.map(t => R.UNITS[t].cost));
+  const cheapest = Math.min(...P.deck.map(t => R.UNITS[t].cost));
   if (P.energy + 1e-9 < cheapest) closeWindow(m, side);
   return { ok: true, ids, energy: P.energy };
 }
@@ -149,7 +194,7 @@ function deploy(m, side, type, lane) {
 function spawn(m, side, type, lane, i = 0, n = 1) {
   const U = m.R.UNITS[type];
   const back = n > 1 ? (i - (n - 1) / 2) * 1.6 : 0;
-  const u = { id: m.nextId++, type, side, lane, x: posFor(side, m.R.SPAWN_AT) - dirOf(side) * Math.abs(back) * 0.6, hp: U.hp, max: U.hp, cd: 0.4, role: U.role, slot: i, born: m.time };
+  const u = { id: m.nextId++, type, side, lane, x: posFor(side, m.R.SPAWN_AT) - dirOf(side) * Math.abs(back) * 0.6, hp: U.hp, max: U.hp, cd: 0.4, role: U.role, flying: !!U.flying, slot: i, born: m.time };
   m.units.push(u);
   return u.id;
 }
@@ -163,12 +208,14 @@ function canHitStruct(m, u, s) {
   const sp = m.structs.find(x => x.side === s.side && x.kind === 'spire' && x.lane === u.lane);
   return !sp || !alive(sp);
 }
+const canHitAir = U => !!U.flying || U.range > 5;
 function pickTarget(m, u, U) {
   let best = null, bd = Infinity;
   const aggro = Math.max(U.range, 6);
   if (U.hits === 'any') {
     for (const e of m.units) {
       if (e.side === u.side || e.lane !== u.lane || e.hp <= 0) continue;
+      if (e.flying && !canHitAir(U)) continue; // ground fighters can't reach flyers
       const d = Math.abs(e.x - u.x);
       // only enemies in front of us, or right on top of us
       if ((e.x - u.x) * dirOf(u.side) < -1.5) continue;
@@ -200,11 +247,28 @@ function attack(m, u, U, t) {
   evt(m, { k: ranged ? 'shot' : 'hit', from: u.id, to: t.id, dmg, crit: !!(U.bonus && t.role && U.bonus[t.role]) });
   if (U.splash) {
     for (const e of m.units) {
-      if (e === t || e.side === u.side || e.lane !== u.lane || e.hp <= 0) continue;
+      if (e === t || e.side === u.side || e.lane !== u.lane || e.hp <= 0 || e.flying) continue;
       if (Math.abs(e.x - t.x) <= U.splash) { const d2 = damage(m, u, U.role, e, U.dmg * 0.6, U.bonus); evt(m, { k: 'hit', from: u.id, to: e.id, dmg: d2, splash: 1 }); }
     }
   }
 }
+// Menders heal the most hurt friend nearby, and stay a few steps behind the front line
+function healer(m, u, U, dt) {
+  const dir = dirOf(u.side);
+  if (u.cd <= 0) {
+    let best = null;
+    for (const f of m.units) {
+      if (f === u || f.side !== u.side || f.lane !== u.lane || f.hp >= f.max || f.hp <= 0) continue;
+      if (Math.abs(f.x - u.x) <= U.healRange && (!best || f.hp / f.max < best.hp / best.max)) best = f;
+    }
+    if (best) { const h = Math.min(U.heal, best.max - best.hp); best.hp += h; u.cd = U.rate; evt(m, { k: 'heal', from: u.id, to: best.id, amt: Math.round(h) }); }
+  }
+  const front = m.units.some(f => f !== u && f.side === u.side && f.lane === u.lane && !m.R.UNITS[f.type].heal && (f.x - u.x) * dir > 0 && (f.x - u.x) * dir <= U.keepBack);
+  const danger = m.units.some(e => e.side !== u.side && e.lane === u.lane && Math.abs(e.x - u.x) <= 4) || m.structs.some(s => s.side !== u.side && !s.dead && (s.lane === u.lane || !s.lane) && Math.abs(s.x - u.x) <= 6);
+  u.moving = !front && !danger;
+  if (u.moving) u.x = Math.max(0, Math.min(100, u.x + dir * U.speed * dt));
+}
+
 function structAttack(m, s, dt) {
   s.cd -= dt; if (s.cd > 0 || !alive(s) || !s.awake) return;
   let best = null, bd = Infinity;
@@ -226,6 +290,7 @@ function combat(m, dt) {
     if (u.hp <= 0) continue;
     const U = R.UNITS[u.type];
     u.cd -= dt;
+    if (U.heal) { healer(m, u, U, dt); continue; }
     const tg = pickTarget(m, u, U);
     if (tg && tg.d <= U.range + (tg.t.kind ? 1.5 : 0)) {
       u.moving = false;
@@ -261,6 +326,7 @@ function botThink(m, side) {
   const P = m.p[side], R = m.R, B = P.bot;
   if (B.idle) return;
   if (P.q && B.answerAt != null && m.time >= B.answerAt) { B.answerAt = null; answer(m, side, P.q.qid, null, 0, B.willBeRight); B.actAt = m.time + 400 + m.rng() * 900; }
+  if (P.charged) usePower(m, side);
   if (!P.window || B.actAt == null || m.time < B.actAt) return;
   // Decide what to send. It plays by the same energy rules as you.
   const foe = other(side), mine = m.units.filter(u => u.side === side), theirs = m.units.filter(u => u.side === foe);
@@ -271,9 +337,9 @@ function botThink(m, side) {
   const threat = R.LANES.map(l => ({ l, units: near(l), w: near(l).reduce((a, u) => a + R.UNITS[u.type].cost, 0) - mine.filter(u => u.lane === l).reduce((a, u) => a + R.UNITS[u.type].cost, 0) * 0.7 })).sort((a, b) => b.w - a.w)[0];
   if (threat.w > 1) {
     const roles = threat.units.map(u => u.role);
-    const counter = roles.includes('tank') ? 'beetle' : roles.includes('siege') ? 'archer' : roles.includes('swarm') ? 'elder' : 'archer';
-    const order = [counter, 'archer', 'beetle', 'rex', 'elder'];
-    const t = order.find(affordable);
+    const counters = { tank: 'beetle', siege: 'archer', flyer: 'archer', swarm: 'elder', ranged: 'koi', healer: 'koi' };
+    const order = [...roles.map(r => counters[r]), 'archer', 'beetle', 'koi', 'elder', 'rex', 'mender'];
+    const t = order.find(x => P.deck.includes(x) && affordable(x));
     if (t) choice = { t, lane: threat.l };
   }
   // 2. Otherwise save up, then push the lane where their spire is weakest
@@ -285,7 +351,7 @@ function botThink(m, side) {
         const ha = (spires.find(s => s.lane === a) || {}).hp || 0, hb = (spires.find(s => s.lane === b) || {}).hp || 0;
         return ha - hb || m.rng() - 0.5;
       })[0];
-      const opts = R.DECK.filter(affordable);
+      const opts = P.deck.filter(affordable);
       const t = opts.length ? opts[Math.floor(m.rng() * opts.length)] : null;
       if (t) { choice = { t, lane }; B.saveTo = null; }
     }
@@ -320,7 +386,7 @@ function summary(m, side) {
   const pct = s => Math.round(100 * scoreOf(m, s) / R.TOTAL_HP);
   return {
     result, reason: m.over.reason, trophies,
-    you: { name: P.name, right: P.ans.right, wrong: P.ans.wrong + P.ans.timeouts, best: P.ans.best, fast: P.ans.fast, deployed: P.deployCount, damage: pct(side), spires },
+    you: { name: P.name, hero: P.hero, powers: P.powersUsed, right: P.ans.right, wrong: P.ans.wrong + P.ans.timeouts, best: P.ans.best, fast: P.ans.fast, deployed: P.deployCount, damage: pct(side), spires },
     foe: { name: m.p[foe].name, damage: pct(foe), spires: m.p[foe].spires || 0 },
     review: P.missed.slice(0, 30), scene: m.scene,
   };
@@ -351,7 +417,7 @@ function step(m, dtMs) {
   }
   if (m.lowend) {
     for (const side of ['a', 'b']) {
-      while (m.units.filter(u => u.side === side).length < R.MAX_UNITS_PER_SIDE - 3) { const t = R.DECK[m.nextId % 4], lane = R.LANES[m.nextId % 2]; for (let i = 0; i < R.UNITS[t].count; i++) spawn(m, side, t, lane, i, R.UNITS[t].count); }
+      while (m.units.filter(u => u.side === side).length < R.MAX_UNITS_PER_SIDE - 3) { const t = m.p[side].deck[m.nextId % 4], lane = R.LANES[m.nextId % 2]; for (let i = 0; i < R.UNITS[t].count; i++) spawn(m, side, t, lane, i, R.UNITS[t].count); }
     }
     for (const s of m.structs) s.hp = s.max; // keep the field busy
   }
@@ -375,11 +441,13 @@ function snapshot(m, side) {
     win: P.window ? Math.max(0, P.window.until - m.time) : 0,
     lock: P.lockUntil && !P.q ? Math.max(0, P.lockUntil - m.time) : 0,
     streak: P.ans.streak,
+    hero: P.hero ? { charged: P.charged, run: P.heroRun, shield: P.shield, double: P.double, warp: Math.max(0, P.warpUntil - m.time) } : null,
     u: m.units.map(u => [u.id, u.type, u.side, u.lane === 'top' ? 0 : 1, Math.round(u.x * 100) / 100, Math.max(0, Math.round(u.hp)), u.moving ? 1 : 0, u.slot]),
+    foe: { hero: m.p[other(side)].hero, deck: m.p[other(side)].deck },
     s: m.structs.map(s => [s.id, Math.max(0, Math.round(s.hp)), s.awake ? 1 : 0]),
     ev: m.events,
   };
 }
 function flushEvents(m) { m.events = []; }
 
-module.exports = { showOf, createMatch, step, answer, deploy, closeWindow, snapshot, flushEvents, scoreOf, summary, finish, posFor };
+module.exports = { showOf, cleanDeck, usePower, createMatch, step, answer, deploy, closeWindow, snapshot, flushEvents, scoreOf, summary, finish, posFor };

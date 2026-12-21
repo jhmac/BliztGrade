@@ -1,6 +1,7 @@
 /* Kingdom Riot art: everything is painted in code, so there is nothing to download.
    World: Bloomhaven. Your living castle on the left, the rival's clockwork castle on the right,
    two stone bridges over a waterfall. Gold four-pointed stars mark every banner and castle. */
+import { SPRITES } from './sprites.js';
 export const W = 1280, H = 720;
 export const LANE_Y = { top: 232, bottom: 410 };
 export const CASTLE_Y = 352;
@@ -43,20 +44,29 @@ function banner(c, side, x, y, h = 34, w = 18, sway = 0) {
 }
 
 /* ---------- the painted background (drawn once) ---------- */
-export function buildBackground() {
+// Worlds are looks only. Each one is a palette plus its own trees and weather.
+export const WORLDS = {
+  bloomhaven: { sky: ['#6fc1ff', '#b9e3ff', '#ffe3c4'], sun: '#fff8d8', far: 'rgba(120,150,200,', water: ['#9fe0ff', '#4fb6e6', '#1f6a9a'], fall: ['#ffffffee', '#bff0ff66'], land: ['#8fd46a', '#4e9a44'], foe: ['#e7b77c', '#b07740'], tree: 'blossom', flowers: ['#ff9ad5', '#c69bff', '#fff6a8', '#ffffff'], weather: 'petals', music: 0 },
+  glassjungle: { sky: ['#4fd1d9', '#b4f0e0', '#fff1c9'], sun: '#fffbe0', far: 'rgba(90,170,160,', water: ['#b8fff0', '#56d0c8', '#1f7a8a'], fall: ['#ffffffee', '#ffd0f066'], rainbow: true, land: ['#5ccf7a', '#2f8a5a'], foe: ['#dcb07a', '#9a6a3a'], tree: 'glass', flowers: ['#ff7ad0', '#7affe0', '#ffd84a', '#b48cff'], weather: 'sparkles', music: 1 },
+  goldenmonsoon: { sky: ['#4a2a7a', '#a05ab4', '#ffb07a'], sun: '#ffd27a', far: 'rgba(110,70,150,', water: ['#c8a8ff', '#7a5ad0', '#2a1a5a'], fall: ['#ffffffdd', '#ffd8a866'], land: ['#6fbf7a', '#2f6a4a'], foe: ['#c88a5a', '#7a4a2a'], tree: 'pagoda', flowers: ['#ffb0d0', '#ffd27a', '#ff7a7a', '#ffffff'], weather: 'rain', music: 2 },
+  sunspire: { sky: ['#5ab8ff', '#ffe0a8', '#ffc27a'], sun: '#fff0b0', far: 'rgba(200,150,110,', water: ['#8ff0ff', '#3ac0d8', '#1a7a9a'], fall: ['#ffffffee', '#bff8ff66'], land: ['#f0cf8a', '#c99a52'], foe: ['#e0a86a', '#a8703a'], tree: 'palm', flowers: ['#ff8a5a', '#ffd84a', '#ffffff', '#ff6a8a'], weather: 'sand', music: 3 },
+};
+
+export function buildBackground(world = 'bloomhaven') {
+  const WP = WORLDS[world] || WORLDS.bloomhaven;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d'), r = rand(42);
   // sky
   let g = c.createLinearGradient(0, 0, 0, 330);
-  g.addColorStop(0, '#6fc1ff'); g.addColorStop(0.55, '#b9e3ff'); g.addColorStop(1, '#ffe3c4');
+  g.addColorStop(0, WP.sky[0]); g.addColorStop(0.55, WP.sky[1]); g.addColorStop(1, WP.sky[2]);
   c.fillStyle = g; c.fillRect(0, 0, W, H);
   // sun glow
-  g = c.createRadialGradient(640, 120, 10, 640, 120, 380); g.addColorStop(0, '#fff8d8cc'); g.addColorStop(1, '#fff8d800');
+  g = c.createRadialGradient(640, 120, 10, 640, 120, 380); g.addColorStop(0, WP.sun + 'cc'); g.addColorStop(1, WP.sun + '00');
   c.fillStyle = g; c.fillRect(0, 0, W, 500);
   // far floating islands with tiny waterfalls
   for (let i = 0; i < 9; i++) {
     const x = 120 + i * 135 + r() * 60, y = 120 + r() * 90, w = 60 + r() * 90;
-    c.fillStyle = `rgba(120,150,200,${0.35 + r() * 0.2})`;
+    c.fillStyle = `${WP.far}${0.35 + r() * 0.2})`;
     c.beginPath(); c.ellipse(x, y, w, 14, 0, 0, Math.PI * 2); c.fill();
     c.beginPath(); c.moveTo(x - w * 0.8, y); c.quadraticCurveTo(x, y + 60 + r() * 40, x + w * 0.8, y); c.fill();
     c.fillStyle = 'rgba(110,170,140,.5)'; c.beginPath(); c.ellipse(x, y - 5, w * 0.9, 10, 0, Math.PI, 0); c.fill();
@@ -72,11 +82,12 @@ export function buildBackground() {
   }
   // the gorge and the big waterfall behind the bridges
   g = c.createLinearGradient(0, 170, 0, H);
-  g.addColorStop(0, '#9fe0ff'); g.addColorStop(0.45, '#4fb6e6'); g.addColorStop(1, '#1f6a9a');
+  g.addColorStop(0, WP.water[0]); g.addColorStop(0.45, WP.water[1]); g.addColorStop(1, WP.water[2]);
   c.fillStyle = g; c.beginPath(); c.moveTo(GAP[0] - 20, 160); c.lineTo(GAP[1] + 20, 160); c.lineTo(GAP[1] + 40, H); c.lineTo(GAP[0] - 40, H); c.closePath(); c.fill();
   for (let i = 0; i < 3; i++) {
     const x0 = 500 + i * 120, w = 70 + i * 6;
-    const wg = c.createLinearGradient(0, 150, 0, 560); wg.addColorStop(0, '#ffffffee'); wg.addColorStop(1, '#bff0ff66');
+    const wg = c.createLinearGradient(0, 150, 0, 560); wg.addColorStop(0, WP.fall[0]); wg.addColorStop(1, WP.fall[1]);
+    if (WP.rainbow) { const rb = ['#ff8ad0', '#ffd84a', '#7affb0', '#7ad8ff', '#b48cff']; for (let k = 0; k < 5; k++) wg.addColorStop(0.3 + k * 0.1, rb[(k + i) % 5] + 'aa'); }
     c.fillStyle = wg; c.beginPath(); c.moveTo(x0, 150); c.lineTo(x0 + w, 150); c.quadraticCurveTo(x0 + w + 8, 380, x0 + w + 14, 600); c.lineTo(x0 - 14, 600); c.quadraticCurveTo(x0 - 8, 380, x0, 150); c.fill();
   }
   // far rim of the gorge (cliff tops with greenery)
@@ -86,13 +97,13 @@ export function buildBackground() {
   for (let i = 0; i < 26; i++) blob(c, GAP[0] + r() * (GAP[1] - GAP[0]), 560 + r() * 160, 30 + r() * 40, 'rgba(255,255,255,.22)');
 
   // left land: Bloomhaven meadow
-  g = c.createLinearGradient(0, 150, 0, H); g.addColorStop(0, '#8fd46a'); g.addColorStop(1, '#4e9a44');
+  g = c.createLinearGradient(0, 150, 0, H); g.addColorStop(0, WP.land[0]); g.addColorStop(1, WP.land[1]);
   c.fillStyle = g; c.beginPath(); c.moveTo(0, 150);
   c.bezierCurveTo(200, 140, 380, 150, 445, 170);
   for (let y = 180; y <= H; y += 40) c.lineTo(GAP[0] + 10 + Math.sin(y * 0.05) * 14 + (y > 500 ? (y - 500) * 0.08 : 0), y);
   c.lineTo(0, H); c.closePath(); c.fill();
   // right land: the clockwork works (warm stone and brass)
-  g = c.createLinearGradient(0, 150, 0, H); g.addColorStop(0, '#e7b77c'); g.addColorStop(1, '#b07740');
+  g = c.createLinearGradient(0, 150, 0, H); g.addColorStop(0, WP.foe[0]); g.addColorStop(1, WP.foe[1]);
   c.fillStyle = g; c.beginPath(); c.moveTo(W, 150);
   c.bezierCurveTo(1080, 140, 900, 150, 835, 170);
   for (let y = 180; y <= H; y += 40) c.lineTo(GAP[1] - 10 - Math.sin(y * 0.05) * 14 - (y > 500 ? (y - 500) * 0.08 : 0), y);
@@ -110,7 +121,7 @@ export function buildBackground() {
     const x = r() * 420, y = 170 + r() * 550;
     c.fillStyle = r() < 0.5 ? 'rgba(40,110,40,.35)' : 'rgba(180,240,140,.35)';
     c.fillRect(x, y, 2, 5);
-    if (r() < 0.12) blob(c, x, y, 3, ['#ff9ad5', '#c69bff', '#fff6a8', '#ffffff'][Math.floor(r() * 4)]);
+    if (r() < 0.12) blob(c, x, y, 3, WP.flowers[Math.floor(r() * 4)]);
   }
   for (let i = 0; i < 160; i++) { const x = 860 + r() * 420, y = 170 + r() * 550; c.fillStyle = r() < 0.5 ? 'rgba(120,70,30,.3)' : 'rgba(255,230,180,.35)'; c.fillRect(x, y, 3, 3); }
   // roads from each castle gate to the bridges
@@ -120,8 +131,14 @@ export function buildBackground() {
   }
   // blossom trees and lavender (left), gears and pipes (right)
   const tree = (x, y, s, col) => { c.fillStyle = '#6b4a32'; c.fillRect(x - 4 * s, y - 30 * s, 8 * s, 32 * s); for (let k = 0; k < 7; k++) blob(c, x + (r() - 0.5) * 50 * s, y - 40 * s + (r() - 0.5) * 26 * s, (14 + r() * 8) * s, col); blob(c, x, y - 44 * s, 16 * s, '#ffd6ef'); };
-  [[40, 210, 1.1], [330, 175, 0.9], [395, 300, 0.8], [30, 520, 1.3], [250, 495, 1], [380, 520, 0.9], [200, 175, 0.8]].forEach(([x, y, s], i) => tree(x, y, s, i % 2 ? '#f59bd0' : '#c79bff'));
-  for (let i = 0; i < 18; i++) { const x = 20 + r() * 400, y = 300 + r() * 230; if (Math.abs(y - LANE_Y.top - 14) < 30 || Math.abs(y - LANE_Y.bottom - 14) < 30) continue; for (let k = 0; k < 5; k++) { c.fillStyle = '#8d6fe0'; c.fillRect(x + k * 4, y - 10 - r() * 8, 3, 12); } }
+  const glass = (x, y, s) => { c.fillStyle = '#4a6a3a'; c.fillRect(x - 4 * s, y - 40 * s, 8 * s, 42 * s); const cols = ['#ff7ad0', '#7affe0', '#ffd84a', '#b48cff', '#7ad8ff']; for (let k = 0; k < 6; k++) { const a = -Math.PI / 2 + (k - 2.5) * 0.45, L = 34 * s; c.save(); c.translate(x, y - 40 * s); c.rotate(a + Math.PI / 2); c.globalAlpha = 0.75; c.fillStyle = cols[k % 5]; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(14 * s, -L / 2, 0, -L); c.quadraticCurveTo(-14 * s, -L / 2, 0, 0); c.fill(); c.globalAlpha = 1; c.strokeStyle = '#2a3a2a'; c.lineWidth = 1.5; c.stroke(); c.restore(); } };
+  const palm = (x, y, s) => { c.strokeStyle = '#8a5a2a'; c.lineWidth = 7 * s; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 10 * s, y - 30 * s, x + 4 * s, y - 60 * s); c.stroke(); c.fillStyle = '#3f9a4a'; for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; c.beginPath(); c.ellipse(x + 4 * s + Math.cos(a) * 18 * s, y - 62 * s + Math.sin(a) * 6 * s, 22 * s, 6 * s, a, 0, Math.PI * 2); c.fill(); } };
+  const pagoda = (x, y, s) => { tree(x, y, s * 0.8, '#ff9ac0'); c.strokeStyle = '#5a3a1a'; c.lineWidth = 2; c.beginPath(); c.moveTo(x + 22 * s, y - 2); c.lineTo(x + 22 * s, y - 40 * s); c.stroke(); blob(c, x + 22 * s, y - 44 * s, 7 * s, '#ffb347'); blob(c, x + 22 * s, y - 44 * s, 3 * s, '#fff3c0'); };
+  const plant = { blossom: (x, y, s, i) => tree(x, y, s, i % 2 ? '#f59bd0' : '#c79bff'), glass: (x, y, s) => glass(x, y, s), palm: (x, y, s) => palm(x, y, s), pagoda: (x, y, s) => pagoda(x, y, s) }[WP.tree];
+  [[40, 210, 1.1], [330, 175, 0.9], [395, 300, 0.8], [30, 520, 1.3], [250, 495, 1], [380, 520, 0.9], [200, 175, 0.8]].forEach(([x, y, s], i) => plant(x, y, s, i));
+  if (WP.tree === 'palm') { c.fillStyle = 'rgba(200,150,90,.6)'; for (const [x, w] of [[560, 120], [700, 90]]) { c.beginPath(); c.moveTo(x - w, 170); c.lineTo(x, 70); c.lineTo(x + w, 170); c.fill(); } }
+  if (WP.tree === 'pagoda') for (const [x, y] of [[160, 120], [600, 90], [1000, 110], [820, 60]]) { c.fillStyle = 'rgba(60,40,90,.55)'; c.fillRect(x - 18, y, 36, 22); c.beginPath(); c.moveTo(x - 30, y); c.quadraticCurveTo(x, y - 22, x + 30, y); c.fill(); blob(c, x, y + 10, 4, 'rgba(255,200,120,.8)'); }
+  if (WP.tree === 'blossom') for (let i = 0; i < 18; i++) { const x = 20 + r() * 400, y = 300 + r() * 230; if (Math.abs(y - LANE_Y.top - 14) < 30 || Math.abs(y - LANE_Y.bottom - 14) < 30) continue; for (let k = 0; k < 5; k++) { c.fillStyle = '#8d6fe0'; c.fillRect(x + k * 4, y - 10 - r() * 8, 3, 12); } }
   for (const [x, y, s] of [[900, 200, 26], [1240, 470, 40], [960, 520, 30], [1180, 210, 22], [880, 330, 18]]) gearShape(c, x, y, s, 0, '#c7943f', '#7a5320');
   c.strokeStyle = '#8a5a2a'; c.lineWidth = 10; c.beginPath(); c.moveTo(1280, 260); c.lineTo(1200, 260); c.lineTo(1200, 300); c.stroke();
   // the two stone bridges
@@ -180,6 +197,20 @@ export function gearShape(c, x, y, r, rot, fill = '#d6a24a', edge = '#7a5320') {
 }
 
 /* ---------- moving scenery (every frame) ---------- */
+const DROPS = Array.from({ length: 70 }, (_, i) => ({ x: (i * 97) % W, y: (i * 53) % H, s: 0.7 + (i % 5) / 8 }));
+export function drawWeather(c, t, world, calm) {
+  const kind = (WORLDS[world] || WORLDS.bloomhaven).weather, n = calm ? 18 : DROPS.length;
+  c.save();
+  for (let i = 0; i < n; i++) {
+    const d = DROPS[i];
+    if (kind === 'rain') { const y = (d.y + t * 0.6 * d.s) % H, x = (((d.x - t * 0.08) % W) + W) % W; c.strokeStyle = 'rgba(220,230,255,.35)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y); c.lineTo(x - 4, y + 14); c.stroke(); }
+    else if (kind === 'petals') { const y = (d.y + t * 0.03 * d.s) % H, x = (d.x + Math.sin(t / 900 + i) * 30 + t * 0.02) % W; c.fillStyle = i % 2 ? 'rgba(255,170,215,.7)' : 'rgba(255,240,250,.7)'; c.beginPath(); c.ellipse(x, y, 4, 2.5, t / 500 + i, 0, Math.PI * 2); c.fill(); if (i > 24) break; }
+    else if (kind === 'sparkles') { const k = ((t / 1600 + i / 13) % 1); c.globalAlpha = Math.sin(k * Math.PI) * 0.8; star4(c, d.x, (d.y - k * 40 + H) % H, 3 + d.s * 2, ['#ff9ad5', '#7affe0', '#ffd84a'][i % 3], null); c.globalAlpha = 1; if (i > 30) break; }
+    else if (kind === 'sand') { const x = (d.x + t * 0.12 * d.s) % W, y = d.y + Math.sin(t / 600 + i) * 6; c.fillStyle = 'rgba(255,230,180,.45)'; c.fillRect(x, y, 3, 1.5); }
+  }
+  c.restore();
+}
+
 const FALL = Array.from({ length: 46 }, (_, i) => ({ x: 490 + (i * 37) % 360, s: 0.6 + ((i * 13) % 10) / 10, o: (i * 71) % 400, w: 2 + (i % 3) }));
 export function drawWaterfall(c, t, calm) {
   c.save(); c.globalAlpha = 0.55; c.strokeStyle = '#ffffff';
@@ -193,6 +224,7 @@ export function drawWaterfall(c, t, calm) {
 /* ---------- castles and spires ---------- */
 export function drawSpire(c, side, x, y, hpFrac, dead, t, hitAt) {
   const col = TEAM[side];
+  if (SPRITES.building(c, 'spire', side, x, y, dead)) { if (!dead) healthBar(c, side, x, y - 158, 56, hpFrac, false); return; }
   c.save(); c.translate(x, y);
   if (dead) {
     c.fillStyle = '#9b8f7d'; for (const [dx, dy, s] of [[-18, -4, 14], [4, -8, 16], [16, 0, 12], [-6, 2, 12]]) { rr(c, dx - s / 2, dy - s / 2, s, s, 3); c.fill(); }
@@ -223,6 +255,7 @@ export function drawSpire(c, side, x, y, hpFrac, dead, t, hitAt) {
 }
 
 export function drawCastle(c, side, x, y, hpFrac, dead, awake, t, hitAt) {
+  if (SPRITES.building(c, 'castle', side, x, y, dead)) { if (!dead) healthBar(c, side, x, y - 236, 120, hpFrac, true); return; }
   c.save(); c.translate(x, y);
   const shake = hitAt && t - hitAt < 180 ? Math.sin(t * 0.35) * 2.5 : 0;
   c.translate(shake, 0);
@@ -323,11 +356,13 @@ export function drawUnit(c, type, side, x, y, s) {
   // attack lunge
   const lunge = s.atk < 200 ? Math.sin(s.atk / 200 * Math.PI) * (type === 'archer' ? -3 : 9) : 0;
   // shadow
-  c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(0, 2, { beetle: 16, archer: 14, rex: 28, elder: 34 }[type] * (drop < -20 ? 0.6 : 1), 6, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(0, 2, ({ beetle: 16, archer: 14, rex: 28, elder: 34, koi: 20, mender: 14 }[type] || 16) * (drop < -20 || type === 'koi' ? 0.6 : 1), 6, 0, 0, Math.PI * 2); c.fill();
+  if (type === 'koi') drop -= 38 + Math.sin(s.t / 300) * 5; // flyers glide above the bridge
   c.translate(lunge * s.f, drop - bob);
   c.scale(sx * s.f, sy);
   const hit = s.hit < 140;
-  ({ beetle, archer, rex, elder })[type](c, side, s, hit);
+  if (SPRITES.draw && SPRITES.draw(c, type, side, s)) { c.restore(); return; }
+  ({ beetle, archer, rex, elder, koi, mender })[type](c, side, s, hit);
   c.restore();
 }
 const TC = side => TEAM[side];
@@ -415,14 +450,100 @@ function elder(c, side, s, hit) {
   star4(c, 0, -44, 6, '#ffcf4a', '#7a4a00', 1);
 }
 
+function koi(c, side, s, hit) {
+  const col = TC(side), ph = s.t / 160;
+  // flowing fins and tail
+  c.save(); c.globalAlpha = 0.85;
+  for (let k = 0; k < 3; k++) { c.fillStyle = k % 2 ? col.main : col.light; c.beginPath(); c.moveTo(-14, -6); c.quadraticCurveTo(-34 - k * 4, -16 + Math.sin(ph + k) * 10, -44 - k * 3, -2 + Math.sin(ph + k + 1) * 12); c.quadraticCurveTo(-30, 2, -14, 0); c.fill(); }
+  c.restore();
+  // serpent body
+  const g = c.createLinearGradient(0, -14, 0, 6); g.addColorStop(0, hit ? '#fff' : '#fff6ea'); g.addColorStop(1, hit ? '#ffd0d0' : col.main);
+  c.fillStyle = g; c.beginPath(); c.ellipse(0, -4, 20, 9, Math.sin(ph) * 0.12, 0, Math.PI * 2); c.fill();
+  c.fillStyle = col.main; for (let k = -12; k < 12; k += 7) { c.beginPath(); c.arc(k, -9, 3.5, 0, Math.PI); c.fill(); }
+  // whiskered head with a little horn
+  c.fillStyle = hit ? '#fff' : '#fffaf0'; c.beginPath(); c.ellipse(20, -8, 10, 8, -0.2, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#ffcf4a'; c.lineWidth = 2; c.beginPath(); c.moveTo(16, -15); c.quadraticCurveTo(14, -24, 8, -26); c.stroke();
+  c.strokeStyle = '#ffffffcc'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(28, -6); c.quadraticCurveTo(38, -2 + Math.sin(ph) * 3, 42, -8); c.stroke();
+  c.fillStyle = '#222'; c.beginPath(); c.arc(23, -10, 1.8, 0, Math.PI * 2); c.fill();
+  star4(c, 0, -4, 4, '#ffcf4a', null);
+}
+function mender(c, side, s, hit) {
+  const col = TC(side), ph = s.t / 200;
+  const bob = Math.sin(ph) * 1.5;
+  // mossy round body
+  const g = c.createRadialGradient(-3, -22, 2, 0, -18, 16); g.addColorStop(0, hit ? '#fff' : '#b8f0a0'); g.addColorStop(1, hit ? '#ffd0d0' : '#4f9a44');
+  c.fillStyle = g; c.beginPath(); c.arc(0, -16 + bob, 13, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#6b4a2a'; c.fillRect(-5, -4 + bob, 3, 5); c.fillRect(2, -4 + bob, 3, 5);
+  // mushroom cap in team colour with spots
+  c.fillStyle = col.main; c.beginPath(); c.ellipse(0, -28 + bob, 15, 9, 0, Math.PI, 0); c.fill();
+  c.fillStyle = '#fff'; for (const [x, y] of [[-7, -31], [4, -33], [9, -29]]) { c.beginPath(); c.arc(x, y + bob, 2, 0, Math.PI * 2); c.fill(); }
+  // face
+  c.fillStyle = '#20301a'; c.beginPath(); c.arc(-4, -17 + bob, 1.8, 0, Math.PI * 2); c.arc(4, -17 + bob, 1.8, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#20301a'; c.lineWidth = 1.5; c.beginPath(); c.arc(0, -14 + bob, 3, 0.2, Math.PI - 0.2); c.stroke();
+  // glowing staff, brighter while healing
+  const glow = s.atk < 400 ? 1 : 0.45;
+  c.strokeStyle = '#8a5a2a'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(12, -2); c.lineTo(14, -34); c.stroke();
+  c.globalAlpha = glow; blob(c, 14, -36, 6, '#b8ffb0'); c.globalAlpha = 1; star4(c, 14, -36, 4, '#ffcf4a', null);
+}
+
+/* ---------- companions: ride beside each castle ---------- */
+// mood: 'idle' | 'happy' | 'sad' | 'cheer' | 'spin'; k = 0..1 progress through the mood
+export function drawCompanion(c, side, x, y, t, mood, k, stage = 1) {
+  if (SPRITES.companion && SPRITES.companion(c, side, x, y, t, mood, k, stage)) return;
+  c.save(); c.translate(x, y);
+  const hop = mood === 'happy' || mood === 'cheer' ? Math.abs(Math.sin(k * Math.PI * (mood === 'cheer' ? 3 : 2))) * 22 : 0;
+  const droop = mood === 'sad' ? Math.sin(Math.min(1, k * 2) * Math.PI / 2) : 0;
+  c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.ellipse(0, 2, 22 - hop * 0.3, 6, 0, 0, Math.PI * 2); c.fill();
+  c.translate(0, -hop);
+  if (mood === 'spin') c.scale(Math.cos(k * Math.PI * 4), 1);
+  const sc = 0.9 + stage * 0.1; c.scale(sc * (side === 'a' ? 1 : -1), sc);
+  if (side === 'a') {
+    // Lumuff the kit: a fluffy lilac fox-cat with glowing teal markings and a gold star
+    for (let i = 0; i < 3; i++) { c.fillStyle = i === 1 ? '#f3e6ff' : '#d8c4f0'; c.beginPath(); c.ellipse(-20 - i * 3, -16 - i * 6, 14, 6, -0.6 - i * 0.25 + Math.sin(t / 400 + i) * 0.15, 0, Math.PI * 2); c.fill(); }
+    const g = c.createRadialGradient(-2, -18, 3, 0, -14, 20); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#cdb6ee');
+    c.fillStyle = g; c.beginPath(); c.ellipse(0, -14, 17, 13 - droop * 2, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#f6eeff'; c.beginPath(); c.arc(10, -28 + droop * 4, 12, 0, Math.PI * 2); c.fill();
+    for (const ex of [3, 17]) { c.fillStyle = '#d8b4f0'; c.beginPath(); c.moveTo(ex - 5, -34 + droop * 4); c.lineTo(ex + (ex < 10 ? -4 : 4), -50 + droop * 10); c.lineTo(ex + 5, -36 + droop * 4); c.fill(); c.fillStyle = '#ff9ad5'; c.beginPath(); c.moveTo(ex - 2, -36 + droop * 4); c.lineTo(ex + (ex < 10 ? -3 : 3), -46 + droop * 9); c.lineTo(ex + 2, -37 + droop * 4); c.fill(); }
+    const blink = (t % 3600) < 120 || mood === 'happy';
+    c.fillStyle = '#1a9a9a';
+    for (const ex of [6, 15]) { c.beginPath(); if (blink) { c.fillRect(ex - 3, -29 + droop * 4, 6, 1.6); } else { c.ellipse(ex, -28 + droop * 4, 2.6, 3.2, 0, 0, Math.PI * 2); c.fill(); } }
+    c.fillStyle = '#5a3a4a'; c.beginPath(); c.arc(11, -23 + droop * 4, 1.6, 0, Math.PI * 2); c.fill();
+    star4(c, 11, -36 + droop * 4, 4, '#ffcf4a', null);
+    c.strokeStyle = '#7affe0'; c.lineWidth = 2; c.beginPath(); c.moveTo(-8, -18); c.lineTo(-3, -12); c.lineTo(-8, -6); c.stroke();
+  } else {
+    // Tock the clockwork owl
+    const g = c.createLinearGradient(-14, -40, 14, 0); g.addColorStop(0, '#e0b25a'); g.addColorStop(1, '#9a5a2a');
+    c.fillStyle = g; c.beginPath(); c.ellipse(0, -18, 15, 18 - droop * 2, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#c8743e'; c.beginPath(); c.moveTo(-14, -30); c.lineTo(-10, -44); c.lineTo(-4, -32); c.fill(); c.beginPath(); c.moveTo(14, -30); c.lineTo(10, -44); c.lineTo(4, -32); c.fill();
+    for (const ex of [-6, 6]) { c.fillStyle = '#f6e7c4'; c.beginPath(); c.arc(ex, -24 + droop * 3, 6, 0, Math.PI * 2); c.fill(); c.fillStyle = '#ff8a1f'; c.beginPath(); c.arc(ex, -24 + droop * 3, 2.8, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = '#5a3a1a'; c.beginPath(); c.moveTo(-2, -19 + droop * 3); c.lineTo(2, -19 + droop * 3); c.lineTo(0, -14 + droop * 3); c.fill();
+    gearShape(c, -14, -10, 6, t / 300 * (mood === 'idle' ? 1 : 3), '#ffd27a');
+    const flap = mood === 'idle' ? 0 : Math.sin(t / 60) * 0.5;
+    c.fillStyle = '#b06a32'; c.save(); c.translate(13, -16); c.rotate(0.3 + flap); c.beginPath(); c.ellipse(4, 4, 5, 11, 0, 0, Math.PI * 2); c.fill(); c.restore();
+    star4(c, 0, -6, 3.5, '#ffcf4a', null);
+  }
+  c.restore();
+}
+
+/* ---------- hero power icons ---------- */
+export function drawPowerIcon(c, power, x, y, r, lit) {
+  c.save(); c.translate(x, y);
+  c.strokeStyle = lit ? '#fff' : '#ffffff88'; c.fillStyle = lit ? '#ffcf4a' : '#8a93b8'; c.lineWidth = 3; c.lineJoin = 'round';
+  if (power === 'shield') { c.beginPath(); c.moveTo(0, -r); c.lineTo(r * 0.85, -r * 0.6); c.quadraticCurveTo(r * 0.8, r * 0.5, 0, r); c.quadraticCurveTo(-r * 0.8, r * 0.5, -r * 0.85, -r * 0.6); c.closePath(); c.fill(); c.stroke(); star4(c, 0, -r * 0.05, r * 0.4, '#fff', null); }
+  else if (power === 'double') { for (const dx of [-r * 0.32, r * 0.32]) { c.beginPath(); c.moveTo(dx, -r); c.lineTo(dx + r * 0.22, -r * 0.2); c.lineTo(dx + r * 0.12, r * 0.6); c.lineTo(dx - r * 0.12, r * 0.6); c.lineTo(dx - r * 0.22, -r * 0.2); c.closePath(); c.fill(); c.stroke(); } c.font = `700 ${r * 0.7}px Fredoka, sans-serif`; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText('×2', 0, r * 1.05); }
+  else if (power === 'warp') { c.beginPath(); c.moveTo(-r * 0.6, -r); c.lineTo(r * 0.6, -r); c.lineTo(-r * 0.6, r); c.lineTo(r * 0.6, r); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, r * 0.14, 0, Math.PI * 2); c.fill(); }
+  else if (power === 'surge') { c.beginPath(); c.moveTo(r * 0.2, -r); c.lineTo(-r * 0.55, r * 0.12); c.lineTo(-r * 0.05, r * 0.12); c.lineTo(-r * 0.25, r); c.lineTo(r * 0.6, -r * 0.2); c.lineTo(r * 0.08, -r * 0.2); c.closePath(); c.fill(); c.stroke(); }
+  c.restore();
+}
+
 // A unit's picture for its card
 export function drawCardIcon(cv, type) {
   const c = cv.getContext('2d'), d = Math.min(2, window.devicePixelRatio || 1);
   cv.width = 92 * d; cv.height = 92 * d; c.scale(d, d);
   const g = c.createRadialGradient(46, 46, 6, 46, 46, 50); g.addColorStop(0, '#5a7fd0'); g.addColorStop(1, '#1d2a4a');
   c.fillStyle = g; c.fillRect(0, 0, 92, 92);
-  const sc = { beetle: 1.6, archer: 1.35, rex: 1.05, elder: 0.72 }[type];
-  c.save(); c.translate(type === 'rex' ? 50 : 44, 84); c.scale(sc, sc);
+  const sc = { beetle: 1.6, archer: 1.35, rex: 1.05, elder: 0.72, koi: 1.25, mender: 1.6 }[type];
+  c.save(); c.translate(type === 'rex' ? 50 : 44, type === 'koi' ? 112 : 84); c.scale(sc, sc);
   drawUnit(c, type, 'a', 0, 0, { t: 0, walk: 0, atk: 999, hit: 999, born: 999, f: 1 });
   c.restore();
 }

@@ -63,8 +63,8 @@
       },
       archer: {
         name: 'Glassleaf Archer', short: 'Archer', role: 'ranged', cost: 3, count: 1,
-        hp: 120, dmg: 34, rate: 1.0, range: 14, speed: 6, hits: 'any', bonus: { siege: 2.2 },
-        tip: 'Shoots from far away. Stops Tick-Tock Rex.',
+        hp: 120, dmg: 34, rate: 1.0, range: 14, speed: 6, hits: 'any', bonus: { siege: 2.2, flyer: 2 },
+        tip: 'Shoots from far away, even at flyers. Stops Tick-Tock Rex and Koi Dragons.',
       },
       rex: {
         name: 'Tick-Tock Rex', short: 'Rex', role: 'siege', cost: 4, count: 1,
@@ -76,8 +76,51 @@
         hp: 1150, dmg: 70, rate: 1.6, range: 3.5, speed: 4, hits: 'any', splash: 4, bonus: {}, resist: { ranged: 0.5 },
         tip: 'A walking tree. Stomps groups of beetles. Arrows bounce off its bark.',
       },
+      // Flies over the bridge. Only archers, spires, castles and other flyers can hit it.
+      koi: {
+        name: 'Koi Dragon', short: 'Koi', role: 'flyer', cost: 4, count: 1, flying: true,
+        hp: 320, dmg: 42, rate: 1.0, range: 3, speed: 7, hits: 'any', bonus: { ranged: 2, healer: 2 },
+        tip: 'Flies over everything. Dives on archers and menders. Archers shoot it down.',
+      },
+      // Stays behind the front line and heals friends nearby. Does no damage.
+      mender: {
+        name: 'Moss Mender', short: 'Mender', role: 'healer', cost: 3, count: 1,
+        hp: 170, dmg: 0, rate: 1.2, range: 0, speed: 5.5, hits: 'none', heal: 32, healRange: 8, keepBack: 5, bonus: {},
+        tip: 'Heals friends near it. Keep it behind a big unit. Koi Dragons hunt it.',
+      },
     },
-    DECK: ['beetle', 'archer', 'rex', 'elder'], // at most 4 cards on screen
+    // Pick 4 of these before a battle (never more than 4 cards on screen)
+    DECK: ['beetle', 'archer', 'rex', 'elder'],
+    DECK_SIZE: 4,
+
+    // Heroes: pick one before the battle. Its power charges after 3 right answers in a row.
+    HERO_CHARGE_STREAK: 3,
+    HEROES: {
+      kaia:   { name: 'Kaia',   power: 'shield', powerName: 'Answer Shield', tip: 'Your next wrong answer is forgiven: no pause, streak kept.' },
+      bramble:{ name: 'Bramble', power: 'double', powerName: 'Double Strike', tip: 'Your next right answer counts twice.' },
+      zephyr: { name: 'Zephyr', power: 'warp',   powerName: 'Time Warp',     tip: '+5 seconds on every question for 20 seconds.' },
+      sol:    { name: 'Sol',    power: 'surge',  powerName: 'Energy Surge',  tip: '+4 energy right now.' },
+    },
+    WARP_EXTRA_SEC: 5,
+    WARP_LASTS_SEC: 20,
+    SURGE_ENERGY: 4,
+
+    // Companion: rides beside your castle. Grows from study streaks and mastered topics (milestone 4),
+    // never from purchases. Each stage is mostly looks plus one tiny passive.
+    COMPANION_STAGES: [
+      { stage: 1, name: 'Kit', towerHp: 0 },
+      { stage: 2, name: 'Cub', towerHp: 0.05 },
+      { stage: 3, name: 'Guardian', towerHp: 0.08 },
+      { stage: 4, name: 'Legend', towerHp: 0.1 },
+    ],
+
+    // Worlds are looks only. They never change the rules or the questions.
+    WORLDS: {
+      bloomhaven:    { name: 'Bloomhaven' },
+      glassjungle:   { name: 'Glass Jungle' },
+      goldenmonsoon: { name: 'Golden Monsoon' },
+      sunspire:      { name: 'Sunspire Dunes' },
+    },
     MAX_UNITS_PER_SIDE: 40,
 
     // Practice bot. accuracy = chance of a right answer. think = seconds to answer (min, max).

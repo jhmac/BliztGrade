@@ -32,7 +32,7 @@ module.exports = function lane(ctx) {
   };
 
   /* ---- sign-in: the page trades its signed-in session for a short ticket the socket can use ---- */
-  app.get('/api/lane/info', (req, res) => res.json({ name: RULES.GAME_NAME, subjects: subjects(), bots: Object.keys(RULES.BOT).map(k => ({ id: k, name: RULES.BOT[k].name })) }));
+  app.get('/api/lane/info', (req, res) => res.json({ name: RULES.GAME_NAME, subjects: subjects(), worlds: Object.keys(RULES.WORLDS).map(k => ({ id: k, name: RULES.WORLDS[k].name })), heroes: Object.keys(RULES.HEROES).map(k => ({ id: k, ...RULES.HEROES[k] })), bots: Object.keys(RULES.BOT).map(k => ({ id: k, name: RULES.BOT[k].name })) }));
   app.post('/api/lane/ticket', (req, res) => {
     let user = 'guest';
     if (ctx.authMode === 'clerk') { user = ctx.userOf(req); if (!user) return ctx.bad(res, 'Sign in to play.', 401); }
@@ -64,10 +64,10 @@ module.exports = function lane(ctx) {
       const scene = ['deploy', 'overtime', 'lowend', 'victory', 'review'].includes(msg.scene) ? msg.scene : null;
       if (sock.data.match) end(sock.data.match);
       const id = tok(8), key = tok(16);
-      const m = SIM.createMatch({ id, scene, makeQuestion: makeQuestion(subject), sides: { a: { kind: 'human', name: 'You' }, b: { kind: 'bot', level } } });
+      const m = SIM.createMatch({ id, scene, makeQuestion: makeQuestion(subject), sides: { a: { kind: 'human', name: 'You', deck: Array.isArray(msg.deck) ? msg.deck.slice(0, 8).map(String) : null, hero: String(msg.hero || '') }, b: { kind: 'bot', level } } });
       const M = { m, sock, key, user: T.user, subject, last: Date.now(), pausedAt: null };
       matches.set(id, M); sock.data.match = id;
-      ack({ ok: true, id, key, you: 'a', foe: m.p.b.name, subject: QB.SUBJECTS[subject].name, rules: RULES.GAME_NAME });
+      ack({ ok: true, id, key, you: 'a', deck: m.p.a.deck, hero: m.p.a.hero, foeHero: m.p.b.hero, foe: m.p.b.name, subject: QB.SUBJECTS[subject].name, rules: RULES.GAME_NAME });
       if (scene === 'review') {
         // A finished match with a few real missed questions, for checking the review screen
         for (let i = 0; i < 3; i++) { const q = makeQuestion(subject)('a', 'med'); const r = require('./answer').reveal(q); m.p.a.missed.push({ prompt: q.prompt, show: SIM.showOf(q), ...r }); }
@@ -89,6 +89,11 @@ module.exports = function lane(ctx) {
       const M = mine(); if (!M || !msg) return ack({ ok: false, err: 'No battle' });
       const r = SIM.deploy(M.m, 'a', String(msg.unit), String(msg.lane));
       ack(r); emitOut(M);
+    });
+    sock.on('lane:power', (msg, ack) => {
+      ack = typeof ack === 'function' ? ack : () => {};
+      const M = mine(); if (!M) return ack({ ok: false });
+      ack(SIM.usePower(M.m, 'a')); emitOut(M);
     });
     sock.on('lane:next', () => { const M = mine(); if (!M) return; SIM.closeWindow(M.m, 'a'); emitOut(M); });
     sock.on('lane:leave', () => { if (sock.data.match) end(sock.data.match); });

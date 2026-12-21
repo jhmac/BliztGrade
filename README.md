@@ -81,6 +81,8 @@ A lane-battle game at `/lane/`. Right answers earn energy; after each right answ
 - `src/answer.js`: the shared answer engine (right or wrong, how fast, streaks, adaptive difficulty).
 - `public/lane/`: the battle screen (`main.js`), painted art (`art.js`) and sound (`sound.js`). No build step and nothing to download.
 
+- `public/lane/sprites.js` + `public/lane/art/manifest.json`: drop-in slots for painted art. Anything listed replaces the code art; see `docs/lane-art.md` for sizes and file names.
+
 Test scenes: `/lane/?scene=deploy`, `overtime`, `lowend`, `victory`, `review`. `window.__LANES__.state` shows live state for automated checks (never the answer). `node tools/lane-e2e.js http://localhost:3000` plays a battle in a real browser if Playwright is installed.
 
 ## How a league works

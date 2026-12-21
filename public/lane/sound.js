@@ -54,14 +54,29 @@ export const sfxx = {
   countdown(last) { tone(last ? 1046 : 523, last ? 0.5 : 0.18, { type: 'square', v: 0.08 }); },
   fanfare() { [[523, 0], [659, 0.12], [784, 0.24], [1046, 0.4], [784, 0.62], [1046, 0.74]].forEach(([f, at]) => { tone(f, 0.4, { type: 'square', v: 0.07, at }); tone(f / 2, 0.4, { type: 'triangle', v: 0.1, at }); }); tone(1318, 0.9, { type: 'triangle', v: 0.1, at: 0.9 }); },
   sad() { [[392, 0], [349, 0.25], [311, 0.5], [262, 0.8]].forEach(([f, at]) => tone(f, 0.45, { type: 'triangle', v: 0.1, at })); },
+  // Hero powers, healing and flyers
+  power(kind) {
+    noise(0.6, { v: 0.25, f: 300, f2: 5000, q: 2 });
+    const notes = { shield: [523, 784, 1046], double: [659, 988, 1319], warp: [880, 740, 587, 880], surge: [392, 587, 784, 1175] }[kind] || [523, 784];
+    notes.forEach((f, i) => tone(f, 0.3, { type: 'triangle', v: 0.12, at: 0.08 + i * 0.07 }));
+  },
+  charged() { [1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.2, { type: 'sine', v: 0.08, at: i * 0.05 })); },
+  shield() { tone(1568, 0.4, { type: 'sine', v: 0.14 }); tone(2093, 0.5, { type: 'sine', v: 0.08, at: 0.05 }); noise(0.2, { v: 0.12, f: 4000, q: 3 }); },
+  heal() { tone(1318, 0.18, { type: 'sine', v: 0.05 }); tone(1760, 0.22, { type: 'sine', v: 0.04, at: 0.06 }); },
+  flap() { for (let i = 0; i < 3; i++) noise(0.12, { v: 0.18, f: 700, f2: 300, q: 1, at: i * 0.12 }); },
   overtime() { [0, 0.18, 0.36].forEach(at => tone(880, 0.14, { type: 'square', v: 0.08, at })); },
 };
 
 /* ---- music: a gentle, original loop. Pentatonic plucks over a soft pad. ---- */
-const SCALE = [0, 2, 4, 7, 9, 12, 14, 16];
+// One gentle loop per world: [scale, bpm, chords]
+const VARIANTS = [
+  [[0, 2, 4, 7, 9, 12, 14, 16], 104, [[48, 55, 64], [45, 52, 60], [41, 48, 57], [43, 50, 59]]], // Bloomhaven: bright major
+  [[0, 2, 4, 7, 9, 12, 14, 16], 118, [[50, 57, 66], [47, 54, 62], [43, 50, 59], [45, 52, 61]]], // Glass Jungle: quick, sparkly
+  [[0, 3, 5, 7, 10, 12, 15, 17], 92, [[45, 52, 60], [41, 48, 57], [43, 50, 58], [40, 47, 55]]],  // Golden Monsoon: dreamy minor
+  [[0, 1, 4, 5, 7, 8, 11, 12], 100, [[50, 57, 62], [48, 55, 60], [46, 53, 58], [45, 52, 57]]],   // Sunspire Dunes: desert scale
+];
 let musicTimer = null, beat = 0, nextAt = 0;
-const BPM = 104, SPB = 60 / BPM / 2;
-const CHORDS = [[48, 55, 64], [45, 52, 60], [41, 48, 57], [43, 50, 59]];
+let SCALE = VARIANTS[0][0], SPB = 60 / VARIANTS[0][1] / 2, CHORDS = VARIANTS[0][2];
 const hz = m => 440 * Math.pow(2, (m - 69) / 12);
 function scheduleMusic() {
   if (!AC) return;
@@ -74,8 +89,9 @@ function scheduleMusic() {
     beat++; nextAt += SPB;
   }
 }
-export function musicStart() {
+export function musicStart(variant = 0) {
   if (!ac() || musicTimer) return;
+  const V = VARIANTS[variant] || VARIANTS[0]; SCALE = V[0]; SPB = 60 / V[1] / 2; CHORDS = V[2];
   nextAt = now() + 0.1; beat = 0; musicTimer = setInterval(scheduleMusic, 100);
   musicLevel();
 }

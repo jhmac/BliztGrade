@@ -1,6 +1,7 @@
 /* Kingdom Riot: the battle screen. The server runs the battle; this page shows it and sends taps. */
-import { W, H, LANE_Y, CASTLE_Y, X, TEAM, unitPos, buildBackground, drawWaterfall, drawSpire, drawCastle, drawUnit, drawCardIcon, star4 } from './art.js';
+import { W, H, LANE_Y, CASTLE_Y, X, TEAM, unitPos, buildBackground, drawWaterfall, drawWeather, drawSpire, drawCastle, drawUnit, drawCardIcon, drawCompanion, drawPowerIcon, star4, WORLDS } from './art.js';
 import { sfxx, wake, musicStart, musicStop, duck, setSound, setMusic, SND } from './sound.js';
+import { SPRITES, loadArt } from './sprites.js';
 
 const R = window.LANE_RULES;
 const box = $('#box'), cv = $('#cv'), ctx = cv.getContext('2d');
@@ -41,7 +42,8 @@ const S = {
   phase: 'lobby', match: null, snap: null, queue: [],
   units: new Map(), structs: new Map(), fx: [], shots: [], shake: 0,
   q: null, pane: 'q', window: false, energy: R.ENERGY_START, sel: load('kr-card', 'beetle'),
-  setup: { subject: load('kr-subject', 'math'), bot: load('kr-bot', 'normal') },
+  setup: { subject: load('kr-subject', 'math'), bot: load('kr-bot', 'normal'), world: load('kr-world', 'bloomhaven'), hero: load('kr-hero', 'kaia'), deck: load('kr-deck', R.DECK.slice()) },
+  deck: R.DECK.slice(), hero: null, power: null, comp: { a: { mood: 'idle', at: 0 }, b: { mood: 'idle', at: 0 } },
   fps: 60, frames: 0, fpsAt: performance.now(), lastCount: 0, hitSoundAt: 0, cdShown: null,
 };
 const INTERP = 100; // ms behind the server, so movement is smooth
@@ -58,15 +60,20 @@ for (const [id, s] of STRUCTS) S.structs.set(id, { ...s, id, hp: s.max, awake: f
 
 /* ---------- cards ---------- */
 const cardsEl = $('#cards');
-for (const t of R.DECK) {
-  const U = R.UNITS[t], b = document.createElement('button');
-  b.className = 'card'; b.dataset.unit = t; b.disabled = true;
-  b.setAttribute('aria-label', `${U.name}, costs ${U.cost} energy. ${U.tip}`);
-  b.innerHTML = `<span class="cost"><b>${U.cost}</b></span><canvas></canvas><span class="cn">${U.short}</span><span class="role">${U.role}</span>`;
-  drawCardIcon(b.querySelector('canvas'), t);
-  b.onclick = () => pickCard(t, true);
-  cardsEl.appendChild(b);
+function buildCards(deck) {
+  S.deck = deck; cardsEl.innerHTML = '';
+  for (const t of deck) {
+    const U = R.UNITS[t], b = document.createElement('button');
+    b.className = 'card'; b.dataset.unit = t; b.disabled = true;
+    b.setAttribute('aria-label', `${U.name}, costs ${U.cost} energy. ${U.tip}`);
+    b.innerHTML = `<span class="cost"><b>${U.cost}</b></span><canvas></canvas><span class="cn">${U.short}</span><span class="role">${U.role}</span>`;
+    drawCardIcon(b.querySelector('canvas'), t);
+    b.onclick = () => pickCard(t, true);
+    cardsEl.appendChild(b);
+  }
+  if (!deck.includes(S.sel)) S.sel = deck[0];
 }
+buildCards(R.DECK);
 const pips = $('#pips'); for (let i = 0; i < R.ENERGY_MAX; i++) pips.appendChild(document.createElement('i'));
 function syncCards() {
   const lit = S.window && S.phase === 'live';
@@ -86,7 +93,7 @@ function pickCard(t, tapped) {
 function autoPick() {
   const can = t => S.energy + 1e-9 >= R.UNITS[t].cost;
   if (S.sel && can(S.sel)) return;
-  const opts = R.DECK.filter(can).sort((a, b) => R.UNITS[b].cost - R.UNITS[a].cost);
+  const opts = S.deck.filter(can).sort((a, b) => R.UNITS[b].cost - R.UNITS[a].cost);
   S.sel = opts[0] || S.sel;
 }
 let lastE = -1;
@@ -133,17 +140,18 @@ function onResult(r) {
     picked && picked.classList.add('ok');
     sfxx.correct(r.fast);
     S.window = true; autoPick();
-    $('#dmsg').textContent = r.fast ? 'Fast and right! Pick a bridge.' : 'Right! Pick a bridge.';
+    $('#dmsg').textContent = r.doubled ? 'Double Strike! Pick a bridge.' : r.fast ? 'Fast and right! Pick a bridge.' : 'Right! Pick a bridge.';
     $('#dgain').textContent = `+${r.gain} energy${r.streak >= 3 ? ` · ${r.streak} in a row!` : ''}`;
+    mood('a', 'happy');
     S.winUntil = performance.now() + r.window; S.winLen = r.window;
     setTimeout(() => { if (S.window) { showPane('d'); for (const b of cardsEl.children) if (!b.disabled) { b.classList.remove('wake'); void b.offsetWidth; b.classList.add('wake'); } } }, 220);
     syncEnergy(r.energy); syncCards();
     burst(160 / 2 + 14, 600, '#ffcf4a', 14, 'star');
   } else {
     picked && picked.classList.add('no');
-    sfxx.wrong();
+    if (r.shielded) { sfxx.shield(); mood('a', 'spin'); toast('Answer Shield saved you!'); } else { sfxx.wrong(); mood('a', 'sad'); }
     $('#lcor').innerHTML = r.correct;
-    $('.miss b').textContent = r.timeout ? 'Time\'s up.' : r.guess ? 'Too quick! Read it first.' : 'Not quite.';
+    $('.miss b').textContent = r.shielded ? 'Shielded!' : r.timeout ? 'Time\'s up.' : r.guess ? 'Too quick! Read it first.' : 'Not quite.';
     $('#lwhy').innerHTML = r.why || '';
     S.lockUntil = performance.now() + r.lock; S.lockLen = r.lock;
     setTimeout(() => showPane('l'), 260);
@@ -176,7 +184,8 @@ addEventListener('keydown', e => {
   if (S.pane === 'q' && S.q && /^[1-6]$/.test(e.key)) { const b = qa.children[+e.key - 1]; if (b && !b.disabled) { e.preventDefault(); b.click(); } }
   else if (S.pane === 'q' && S.q && ['<', '>', '='].includes(e.key)) { const b = qa.querySelector(`[data-v="${e.key}"]`); b && b.click(); }
   else if (S.pane === 'd') {
-    if (/^[1-4]$/.test(e.key)) pickCard(R.DECK[+e.key - 1], true);
+    if (/^[1-4]$/.test(e.key)) pickCard(S.deck[+e.key - 1], true);
+    else if (e.key === 'h' || e.key === 'H') $('#heroB').click();
     else if (['ArrowUp', 'w', 'W', 't', 'T'].includes(e.key)) { e.preventDefault(); deployTo('top'); }
     else if (['ArrowDown', 's', 'S', 'b', 'B'].includes(e.key)) { e.preventDefault(); deployTo('bottom'); }
     else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); $('#saveB').click(); }
@@ -206,7 +215,7 @@ function bigBanner(msg) { const b = $('#banner'); b.style.fontSize = ''; b.textC
 
 /* ---------- applying server snapshots ---------- */
 function posOfId(id) {
-  const u = S.units.get(id); if (u) return { x: u.sx, y: u.sy - 24 };
+  const u = S.units.get(id); if (u) return { x: u.sx, y: u.sy - (u.type === 'koi' ? 58 : 24) };
   const s = S.structs.get(id); if (s) return { x: s.x, y: s.y - (s.kind === 'castle' ? 120 : 110) };
   return null;
 }
@@ -247,7 +256,20 @@ function onEvent(e, now) {
     s.dead = true; sfxx.crumble(); dust(s.x, s.y, 24); burst(s.x, s.y - 60, '#ffcf4a', 18, 'star');
     if (!reduce) S.shake = 14;
     toast(e.side === 'a' ? (e.kind === 'castle' ? 'Your castle fell!' : 'Your spire fell!') : (e.kind === 'castle' ? 'Castle down!' : 'Spire down!'));
-  } else if (e.k === 'overtime') { bigBanner('Overtime!'); sfxx.overtime(); $('#ot').hidden = false; }
+    mood(e.side === 'a' ? 'b' : 'a', 'cheer'); mood(e.side, 'sad');
+  } else if (e.k === 'heal') {
+    const p = posOfId(e.to), u = S.units.get(e.from); if (u) u.atk = now;
+    if (p) for (let i = 0; i < (reduce ? 2 : 5); i++) add({ k: 'plus', x: p.x + (Math.random() - 0.5) * 20, y: p.y, vx: 0, vy: -40 - Math.random() * 30, g: 0, life: 0, max: 700, s: 5, col: '#7aff8a' });
+    if (now - S.hitSoundAt > 120) { S.hitSoundAt = now; sfxx.heal(); }
+  } else if (e.k === 'power') {
+    mood(e.side, 'spin'); sfxx.power(e.power);
+    const c = e.side === 'a' ? { x: 104, y: CASTLE_Y } : { x: W - 104, y: CASTLE_Y };
+    add({ k: 'ring', x: c.x, y: c.y + 20, life: 0, max: 700, col: '#ffcf4a', r0: 10, r1: 140 });
+    burst(c.x, c.y - 60, '#ffe27a', 20, 'star', 1.3);
+    if (e.side === 'b') toast(`${S.snap && S.snap.foe ? heroName(S.snap.foe.hero) : 'Rival'} used ${powerName(e.power)}!`);
+  } else if (e.k === 'charged' && e.side === 'a') { sfxx.charged(); }
+  else if (e.k === 'deploy' && e.side === 'a' && e.type === 'koi') { sfxx.flap(); }
+  else if (e.k === 'overtime') { bigBanner('Overtime!'); sfxx.overtime(); $('#ot').hidden = false; }
 }
 function later(id, now, crit, sound) {
   const u = S.units.get(id), s = S.structs.get(id), tgt = u || s; if (!tgt) return;
@@ -259,13 +281,14 @@ function later(id, now, crit, sound) {
 /* ---------- drawing ---------- */
 let BG = null;
 function draw(now, dt) {
-  if (!BG) BG = buildBackground();
+  if (!BG || BG.world !== S.setup.world) { const img = SPRITES.background(S.setup.world); BG = img || buildBackground(S.setup.world); BG.world = S.setup.world; }
   const c = ctx;
   c.save();
   if (S.shake > 0.3 && !reduce) { c.translate((Math.random() - 0.5) * S.shake, (Math.random() - 0.5) * S.shake); }
   S.shake *= Math.pow(0.002, dt / 1000);
   c.drawImage(BG, 0, 0, W, H);
   drawWaterfall(c, now, reduce);
+  drawWeather(c, now, S.setup.world, reduce);
   // bridges glow when it's time to pick one
   if (S.pane === 'd' && S.window) {
     const pulse = 0.35 + 0.25 * Math.sin(now / 160);
@@ -287,8 +310,10 @@ function draw(now, dt) {
     u.sx = p.x + (u.slot ? (u.slot % 2 ? 6 : -6) : 0); u.sy = p.y + 10 + off;
     items.push({ y: u.sy, u });
   }
+  for (const side of ['a', 'b']) { const M = S.comp[side]; items.push({ y: 478, comp: side, M }); }
   items.sort((a, b) => a.y - b.y);
   for (const it of items) {
+    if (it.comp) { const M = it.M, k = Math.min(1, (now - M.at) / 1200); if (k >= 1) M.mood = 'idle'; drawCompanion(c, it.comp, it.comp === 'a' ? 186 : W - 186, 478, now, reduce && M.mood !== 'idle' ? 'idle' : M.mood, k, 1); continue; }
     if (it.s) { const s = it.s; if (s.kind === 'castle') drawCastle(c, s.side, s.x, s.y, s.hp / s.max, s.dead, s.awake, now, s.hitAt); else drawSpire(c, s.side, s.x, s.y, s.hp / s.max, s.dead, now, s.hitAt); continue; }
     const u = it.u;
     drawUnit(c, u.type, u.side, u.sx, u.sy, { t: now + u.seed, walk: u.moving ? 1 : 0, atk: now - u.atk, hit: now - u.hit, born: now - u.born, f: u.side === 'a' ? 1 : -1 });
@@ -312,6 +337,7 @@ function draw(now, dt) {
     p.vy += (p.g || 0) * f; p.x += p.vx * f; p.y += p.vy * f;
     c.globalAlpha = 1 - k;
     if (p.k === 'star') star4(c, p.x, p.y, p.s * 2.2, p.col, null);
+    else if (p.k === 'plus') { c.fillStyle = p.col; c.fillRect(p.x - 1.5, p.y - p.s, 3, p.s * 2); c.fillRect(p.x - p.s, p.y - 1.5, p.s * 2, 3); }
     else if (p.k === 'dust') { c.fillStyle = p.col; c.beginPath(); c.arc(p.x, p.y, p.s * (0.6 + k), 0, Math.PI * 2); c.fill(); }
     else { c.fillStyle = p.col; c.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
     c.globalAlpha = 1;
@@ -332,6 +358,7 @@ function hud(now) {
   el.parentElement.classList.toggle('hurry', t <= 20);
   const hpOf = side => { let a = 0; for (const s of S.structs.values()) if (s.side === side) a += Math.max(0, s.hp); return a / R.TOTAL_HP; };
   $('#youHp').style.width = `${hpOf('a') * 100}%`; $('#foeHp').style.width = `${hpOf('b') * 100}%`;
+  syncHero(sn.hero);
   // countdown
   if (sn.cd > 0) { const n = Math.ceil(sn.cd / 1000); if (S.cdShown !== n) { S.cdShown = n; bigBanner(String(n)); sfxx.countdown(false); } }
   else if (S.cdShown && S.cdShown > 0 && sn.phase !== 'countdown') { S.cdShown = 0; bigBanner('Riot!'); sfxx.countdown(true); }
@@ -372,6 +399,7 @@ sock.on('lane:q', m => { if (S.phase === 'live') { S.window = false; syncCards()
 sock.on('lane:result', onResult);
 sock.on('lane:window', m => { if (!m.open) { S.window = false; syncCards(); waiting(); } });
 sock.on('lane:overtime', () => {});
+sock.on('lane:hero', m => { if (m.used === 'warp' && S.q && m.lim) S.q.lim = m.lim; });
 sock.on('lane:end', showEnd);
 sock.on('disconnect', () => { if (S.phase === 'live') $('#net').hidden = false; });
 sock.on('connect', () => {
@@ -400,6 +428,38 @@ async function lobby() {
   if (!INFO.subjects.some(s => s.id === S.setup.subject)) S.setup.subject = 'math';
   chips($('#subj'), INFO.subjects, S.setup.subject, 'subject');
   chips($('#bots'), INFO.bots, S.setup.bot, 'bot');
+  if (!R.WORLDS[S.setup.world]) S.setup.world = 'bloomhaven';
+  chips($('#worlds'), Object.keys(R.WORLDS).map(id => ({ id, name: R.WORLDS[id].name })), S.setup.world, 'world');
+  for (const b of $('#worlds').children) b.addEventListener('click', () => { BG = null; });
+  // heroes
+  if (!R.HEROES[S.setup.hero]) S.setup.hero = 'kaia';
+  const hx = $('#heroes'); hx.innerHTML = '';
+  for (const [id, h] of Object.entries(R.HEROES)) {
+    const b = document.createElement('button'); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(id === S.setup.hero));
+    b.innerHTML = `<canvas width="80" height="80"></canvas><span><b>${escHtml(h.name)} · ${escHtml(h.powerName)}</b><small>${escHtml(h.tip)}</small></span>`;
+    drawPowerIcon(b.querySelector('canvas').getContext('2d'), h.power, 40, 40, 28, true);
+    b.onclick = () => { S.setup.hero = id; store('kr-hero', id); for (const o of hx.children) o.setAttribute('aria-checked', String(o === b)); };
+    hx.appendChild(b);
+  }
+  // deck: pick exactly 4
+  let deck = (Array.isArray(S.setup.deck) ? S.setup.deck : []).filter(t => R.UNITS[t]);
+  if (new Set(deck).size !== R.DECK_SIZE) deck = R.DECK.slice();
+  S.setup.deck = deck;
+  const dx = $('#deck'); dx.innerHTML = '';
+  const syncDeck = () => { $('#deckN').textContent = `(${S.setup.deck.length} of ${R.DECK_SIZE} picked)`; $('#goB').disabled = S.setup.deck.length !== R.DECK_SIZE; for (const o of dx.children) o.setAttribute('aria-pressed', String(S.setup.deck.includes(o.dataset.unit))); };
+  for (const [t, U] of Object.entries(R.UNITS)) {
+    const b = document.createElement('button'); b.dataset.unit = t; b.title = U.tip;
+    b.setAttribute('aria-label', `${U.name}, ${U.cost} energy, ${U.role}. ${U.tip}`);
+    b.innerHTML = `<i>${U.cost}</i><canvas></canvas><b>${escHtml(U.short)}</b>`;
+    drawCardIcon(b.querySelector('canvas'), t);
+    b.onclick = () => {
+      const d = S.setup.deck;
+      if (d.includes(t)) d.splice(d.indexOf(t), 1); else if (d.length < R.DECK_SIZE) d.push(t); else { d.shift(); d.push(t); }
+      store('kr-deck', d); syncDeck(); sfxx.tap();
+    };
+    dx.appendChild(b);
+  }
+  syncDeck();
   if (SCENE && !S.sceneRan) { S.sceneRan = true; start(); }
 }
 const escHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -414,24 +474,66 @@ async function start() {
     const r = await fetch('/api/lane/ticket', { method: 'POST', headers: { 'content-type': 'application/json', ...head }, body: '{}' });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Could not start a battle.');
-    const res = await new Promise(ok => sock.emit('lane:start', { ticket: j.ticket, subject: S.setup.subject, bot: S.setup.bot, scene: SCENE }, ok));
+    const res = await new Promise(ok => sock.emit('lane:start', { ticket: j.ticket, subject: S.setup.subject, bot: S.setup.bot, scene: SCENE, deck: S.setup.deck, hero: S.setup.hero }, ok));
     if (!res || !res.ok) throw new Error((res && res.err) || 'Could not start a battle.');
     S.match = res; S.result = null;
-    resetBattle();
+    buildCards(res.deck || R.DECK); S.hero = res.hero; S.power = res.hero ? R.HEROES[res.hero].power : null;
+    resetBattle(); setupHero();
     $('#foeN').textContent = res.foe; $('#youN').textContent = 'You';
     S.phase = 'live'; box.className = reduce ? 'reduce' : '';
     $('#lobby').hidden = true; $('#end').hidden = true;
     waiting(`Studying: ${res.subject}. Get ready…`);
-    if (SND.music) musicStart();
+    if (SND.music) musicStart(WORLDS[S.setup.world] ? WORLDS[S.setup.world].music : 0);
   } catch (e) { $('#lerr').textContent = e.message; }
   $('#goB').disabled = false;
 }
 function resetBattle() {
+  S.comp = { a: { mood: 'idle', at: 0 }, b: { mood: 'idle', at: 0 } };
   S.units.clear(); S.fx = []; S.shots = []; S.queue = []; S.snap = null; S.window = false; S.q = null; S.cdShown = null; lastE = -1;
   for (const [id, s] of STRUCTS) S.structs.set(id, { ...s, id, hp: s.max, awake: false, dead: false, hitAt: 0 });
   $('#ot').hidden = true; syncEnergy(R.ENERGY_START); syncCards();
 }
 function backToLobby() { sock.emit('lane:leave'); musicStop(); duck(false); S.match = null; resetBattle(); lobby(); }
+
+/* ---------- companions and the hero ---------- */
+function mood(side, m) { S.comp[side] = { mood: m, at: performance.now() }; }
+const heroName = h => (R.HEROES[h] || {}).name || 'Rival';
+const powerName = p => (Object.values(R.HEROES).find(h => h.power === p) || {}).powerName || 'a power';
+const heroB = $('#heroB');
+function setupHero() {
+  heroB.hidden = !S.hero; if (!S.hero) return;
+  const H = R.HEROES[S.hero];
+  $('#heroN').textContent = H.powerName;
+  heroB.setAttribute('aria-label', `${H.name}'s power: ${H.powerName}. ${H.tip}`);
+  heroB.dataset.state = '';
+  paintHero(false);
+}
+function paintHero(lit) {
+  const cv2 = heroB.querySelector('canvas'), c = cv2.getContext('2d');
+  c.clearRect(0, 0, 88, 88);
+  const img = SPRITES.portrait(S.hero);
+  if (img) { c.globalAlpha = lit ? 1 : 0.55; c.drawImage(img, 0, 0, 88, 88); c.globalAlpha = 1; }
+  else drawPowerIcon(c, S.power, 44, 44, 30, lit);
+}
+function syncHero(h) {
+  if (!h || !S.hero) return;
+  const state = h.charged ? 'ready' : (h.shield || h.double || h.warp > 0) ? 'active' : 'run' + h.run;
+  if (heroB.dataset.state === state) return;
+  heroB.dataset.state = state;
+  heroB.classList.toggle('ready', !!h.charged && !reduce); heroB.classList.toggle('active', state === 'active');
+  heroB.disabled = !h.charged || S.phase !== 'live';
+  [...$('#heroPips').children].forEach((p, i) => p.classList.toggle('on', h.charged || i < h.run));
+  paintHero(!!h.charged || state === 'active');
+  if (h.charged) heroB.style.borderColor = ''; 
+}
+heroB.onclick = () => {
+  sock.emit('lane:power', {}, r => {
+    if (!r || !r.ok) return;
+    toast(`${R.HEROES[S.hero].powerName}!`);
+    if (r.power === 'surge') syncEnergy(r.energy);
+    if (r.power === 'warp' && S.q && r.lim) S.q.lim = r.lim;
+  });
+};
 
 /* ---------- menu ---------- */
 $('#menuB').onclick = () => { $('#menu').hidden = false; $('#resumeB').focus(); };
@@ -464,4 +566,5 @@ $('#revB').onclick = revealReview;
 $('#againB').onclick = () => start();
 $('#backB').onclick = () => backToLobby();
 
+loadArt().then(() => { BG = null; });
 lobby();
