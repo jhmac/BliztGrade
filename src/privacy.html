@@ -30,6 +30,7 @@ ul{padding-left:22px}li{margin:4px 0}
 <li><b>Who made the account:</b> whether a parent or a student 13 or older made it, and the date they agreed to this policy.</li>
 <li><b>Game profile:</b> the nickname, team and player look you pick. We ask players not to use their real name as a nickname, and nicknames pass a word filter.</li>
 <li><b>Game results:</b> scores, schedules, standings, how often each kind of question was answered right, and the player's XP, level and study streak.</li>
+<li><b>Class invites (only when a school uses Blitz Grade for class):</b> the student's school email address, the name the teacher typed (optional), whether the invite was sent, opened or joined, and when. See "Classes run by a teacher" below.</li>
 <li><b>Study material:</b> the questions made from material you add. The original photos and PDFs are not kept.</li>
 <li><b>On your device:</b> your solo season, your leagues and your sound settings are saved in the browser on that device.</li>
 </ul>
@@ -41,7 +42,7 @@ ul{padding-left:22px}li{margin:4px 0}
 <li>We don't use players' information to train AI.</li>
 <li>No free-text chat. Players can only send preset messages like "Nice play!" during a game.</li>
 <li>No public profiles. Only people in the same league see a player's nickname, team, player look and results.</li>
-<li>No location tracking, and we don't ask for a real name, address, phone number or school.</li>
+<li>No location tracking. In friends leagues we don't ask for a real name, address, phone number or school. In a class, only the teacher adds a student's school email and, if they choose, a name.</li>
 </ul>
 
 <h2>Who else handles the data</h2>
@@ -50,7 +51,18 @@ ul{padding-left:22px}li{margin:4px 0}
 <li><b>Render</b> hosts the game and its database.</li>
 <li><b>Clerk</b> handles sign-in.</li>
 <li><b>Anthropic</b> reads uploaded study material once to write the questions. Under its commercial terms, Anthropic doesn't use this material to train its AI. Please don't upload anything with a student's name, photo or grades on it.</li>
+<li><b>Nylas</b> sends class invite emails from the school's or teacher's mailbox. It gets the student's email address, the teacher's name for the student (if any) and the invite link.</li>
 <li><b>Google Fonts</b> serves the game's fonts.</li>
+</ul>
+
+<h2>Classes run by a teacher</h2>
+<p>A school can use Blitz Grade for class study. Each school is set up separately, and students never see or contact anyone outside their own class.</p>
+<ul>
+<li><b>Invites:</b> the teacher types a student's school email address, and can add the student's name. We email the student a link through Nylas. The link works once, for 7 days, and only for an account signed in with that same email address. We record whether it was sent, opened (the link was visited) and joined. Emails have no tracking pixels.</li>
+<li><b>What the teacher sees:</b> the student's name or email, invite status, and how ready the student is for each test and topic, from their practice answers. Only the teachers of that class see it.</li>
+<li><b>Consent:</b> the school agrees to Blitz Grade for its students' class use, and acts for parents in doing so. A parent can ask the school or email {{EMAIL}} to see what we keep about their child or to have it deleted.</li>
+<li><b>Removing a student:</b> when a teacher removes a student, the invite link stops working and the student loses access to the class. To have the student's email and class results erased completely, the school or a parent can email {{EMAIL}}.</li>
+<li><b>Study material:</b> teachers upload study guides, which are turned into questions the same way as above. Please don't upload anything with a student's name, photo or grades on it.</li>
 </ul>
 
 <h2>How long we keep it</h2>
