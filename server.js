@@ -27,7 +27,7 @@ if(schoolMode){
 }
 app.use(express.static(path.join(__dirname, 'public'), {
   extensions: ['html'],
-  setHeaders: (res, file) => res.set('Cache-Control', /\.(html|js|css)$/.test(file) ? 'no-cache' : 'public, max-age=300'), // code always revalidates, so updates show up right away
+  setHeaders: (res, file) => res.set('Cache-Control', /\.(html|js|css)$/.test(file) ? 'no-cache' : /court[\\/]people[\\/]\w+(-\d\.webp|\.json)$/.test(file) ? 'public, max-age=2592000' : 'public, max-age=300'), // Chalk Court's player paintings are big and carry a version (PAINT in court/stage.js), so they can be kept. Code always revalidates, so updates show up right away
 }));
 app.get('/healthz', (req, res) => res.send('ok'));
 

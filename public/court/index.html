@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1f4a">
+<title>Chalk Court · Blitz Grade</title>
+<meta name="claude:search" content="Chalk Court, a 3-on-3 playground basketball study game for Blitz Grade played inside thick, splattering paint. Pick three of 24 original characters, then answer study questions: the faster you get one right, the bigger the play your crew makes, from tough shots to steals, alley-oops and slow-motion dunks on five painted courts.">
+<link rel="preload" href="/court/vendor/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/court/court.css">
+</head>
+<body class="lobby">
+<canvas id="cv" role="img" aria-label="A thickly painted playground basketball court, with players in motion"></canvas>
+<div id="call" aria-live="polite"></div>
+<p id="wait" role="status">Mixing the paint…</p>
+
+<header id="hud" hidden>
+  <div class="tm you"><span id="nA">Your crew</span><b id="sA">0</b></div>
+  <div class="mid"><span>first to</span><b id="goalT">21</b></div>
+  <div class="tm foe"><b id="sB">0</b><span id="nB">Rivals</span></div>
+</header>
+<div id="bigB" hidden><span id="bigT">Big Chalk</span><em><i id="bigBar"></i></em></div>
+<button id="pauseB" aria-label="Pause" hidden><i></i><i></i></button>
+
+<section id="q" tabindex="-1" class="sheet" hidden aria-label="Question">
+  <div class="qh"><img id="qface" alt=""><div><b id="qk"></b><span id="qw"></span></div></div>
+  <div id="qclock" aria-hidden="true"><div id="qz"></div><svg id="qball" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17"/><path d="M20 3v34M3 20h34M8 8q12 12 0 24M32 8q-12 12 0 24"/></svg></div>
+  <div id="qp"></div><div id="qs"></div>
+  <div id="qa" role="group" aria-label="Answers"></div>
+  <div id="qr" hidden aria-live="assertive"><p id="qrt"></p><p id="qrw"></p><button class="go" id="qok">Play on</button></div>
+</section>
+
+<main id="lobby">
+  <div class="hero"><h1>Chalk <br>Court</h1></div>
+  <div id="signin" class="panel" hidden><p>Sign in with your Blitz Grade account to play.</p><button class="go" id="signB">Sign in</button></div>
+  <div id="setup">
+    <section class="panel crew"><h2>Pick your three <small id="pickN"></small></h2><div id="kids" role="group" aria-label="Characters"></div><div id="who" aria-live="polite"></div></section>
+    <section class="panel plan">
+      <h2>Where you're playing</h2><div id="foes" role="radiogroup" aria-label="Court and rival crew"></div>
+      <label for="subj">Studying</label><select id="subj"></select>
+      <div class="pair"><div><span class="lb">Question level</span><div id="lvl" class="chips" role="radiogroup" aria-label="Question level"></div></div><div><span class="lb">Play to</span><div id="len" class="chips" role="radiogroup" aria-label="Points to win"></div></div></div>
+      <p id="err" role="alert"></p>
+      <button class="go huge" id="goB">Check ball</button>
+    </section>
+    <section class="panel how"><h2>How to play</h2>
+      <p class="lead">You answer. Your crew makes the play. The faster you're right, the bigger it is.</p>
+      <div class="rules">
+        <div><h3>Your ball</h3><ul><li><b>Fast:</b> a slam or a deep three, worth 3</li><li><b>Medium:</b> an open shot, worth 2</li><li><b>Slow:</b> a tough shot that might miss</li><li><b>Wrong:</b> they get the ball</li></ul></div>
+        <div><h3>Their ball</h3><ul><li><b>Fast:</b> steal it and slam it, worth 2</li><li><b>Medium:</b> block the shot</li><li><b>Slow:</b> they might score</li><li><b>Wrong:</b> they probably score</li></ul></div>
+        <div><h3>Your crew</h3><ul><li>Your three take turns, and each question uses that player's stats.</li><li><b>Speed</b> gives you longer to be fast. <b>Shot</b> helps tough shots drop. <b>Dunk</b> fills Big Chalk. <b>Defense</b> gets stops when you're slow.</li><li><b>Big Chalk:</b> right answers fill the bar. When it's full, you get one hard question for a 4-point slam.</li></ul></div>
+      </div>
+      <p class="keys">On a keyboard, press 1 to 4 to answer and P to pause.</p>
+      <div class="links"><a href="/" id="home">Back to football</a><button id="soundB">Sound: on</button><button id="motionB">Reduce motion: off</button></div>
+    </section>
+  </div>
+</main>
+
+<section id="pause" class="sheet small" hidden><h2>Paused</h2><button class="go" id="resB">Keep playing</button><button class="alt" id="quitB">Leave game</button></section>
+<section id="end" class="sheet" hidden><h2 id="endH"></h2><p id="endS"></p><div id="joined" hidden></div><div id="stats"></div><p id="xp"></p><div class="row"><button class="go" id="nextB">Next court</button><button class="alt" id="againB">Rematch</button><button class="alt" id="backB">Change crew</button></div><div id="rev"></div></section>
+
+<script>const $=s=>document.querySelector(s);</script>
+<script src="/questions.js"></script>
+<script src="/starter.js"></script>
+<script src="/progress.js"></script>
+<script src="/js/auth.js"></script>
+<script src="/court/sound.js"></script>
+<script type="module" src="/court/game.js"></script>
+</body>
+</html>

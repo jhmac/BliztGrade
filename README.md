@@ -85,6 +85,18 @@ A lane-battle game at `/lane/`. Right answers earn energy; after each right answ
 
 Test scenes: `/lane/?scene=deploy`, `overtime`, `lowend`, `victory`, `review`. `window.__LANES__.state` shows live state for automated checks (never the answer). `node tools/lane-e2e.js http://localhost:3000` plays a battle in a real browser if Playwright is installed.
 
+## Chalk Court (third game)
+
+3-on-3 playground basketball at `/court/`, against the computer, played inside thick palette-knife paint. You never steer anyone: every possession is one question, and your answer picks the play. On your ball, a fast right answer is a slam or deep three (3), a medium one is an open shot (2), a slow one is a tough shot that may miss, and a wrong one is a turnover. On theirs, fast is a steal and slam (2), medium is a block, slow means they might score, and wrong means they probably do. Your three players take turns, and each one's stats and perk change the clock and the odds. It uses the same subjects, uploaded packs, question levels and XP as the football game. The game, its characters, crews, courts, art and music are original to Blitz Grade.
+
+- `public/court/roster.js`: the 24 characters (story, stats, perk, jersey) and the five courts with their rival crews. Beating a crew lets you play as its members. The Brick Yard comes first and is played against three kids from your own block. The `REACH` line is written by `tools/paint/reach.mjs`.
+- `public/court/game.js`: rules, questions, plays and screens. `plan()` turns an answer into a play, and each play is a short script (`playSlam`, `playStrip`, and so on). Tune the clock and odds in `T` and the rivals in `RV` at the top. `pose()` picks which painting of a player to show, and `boom()`, `flick()` and `kick()` throw the paint.
+- `public/court/stage.js`: draws it all with plain WebGL2, no libraries. Players are flipbooks of finished paintings. Splatter is live: strokes are laid on a hidden canvas as color and thickness, then lit from the side so the ridges catch the light. Each court's splash colors are in `COURTS`.
+- `public/court/people/`: per player, a card picture, four or five pages of painted moves (about 2 MB) and a small index. Only the players in the current game are downloaded.
+- `public/court/art/`: the five courts, their hoops, the knife strokes and the menu pieces.
+- `tools/paint/`: the painter that made every picture. See its README to change a player, a move or a court, or to add one. The bodies start from the MakeHuman base mesh and shape targets, which are CC0 (public domain).
+- `public/court/vendor/`: the Archivo font (OFL).
+
 ## How a league works
 
 1. One person taps **Friends league → Create a league**. They become the commissioner.

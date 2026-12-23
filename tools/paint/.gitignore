@@ -1,0 +1,4 @@
+makehuman/
+work/
+*.so
+__pycache__/
